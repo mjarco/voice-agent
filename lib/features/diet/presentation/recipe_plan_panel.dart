@@ -113,13 +113,17 @@ class _RecipePlanPanelState extends ConsumerState<RecipePlanPanel> {
         'Zaplanowane: ${widget.meal.name} · ${slotLabel(slot)}, ${made.map((e) => _dayName(e.day)).join(', ')}',
       if (failed.isNotEmpty) 'Nie zaplanowane: ${failed.join('; ')}',
     ];
-    messenger.showSnackBar(SnackBar(
-      content: Text(parts.join(' · ')),
-      duration: const Duration(seconds: 10),
-      action: made.isEmpty
-          ? null
-          : SnackBarAction(label: 'Cofnij', onPressed: () => _unplan(made, messenger)),
-    ));
+    // A message waiting in the queue would show its own Cofnij first, for
+    // an earlier plan (seen on the Pixel, D8): this one replaces them all.
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(parts.join(' · ')),
+        duration: const Duration(seconds: 10),
+        action: made.isEmpty
+            ? null
+            : SnackBarAction(label: 'Cofnij', onPressed: () => _unplan(made, messenger)),
+      ));
     if (mounted) await _loadPlans();
   }
 
@@ -132,9 +136,13 @@ class _RecipePlanPanelState extends ConsumerState<RecipePlanPanel> {
       for (final e in entries) {
         await repo.unplan(e.id);
       }
-      messenger.showSnackBar(const SnackBar(content: Text('Zdjęte z jadłospisu')));
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('Zdjęte z jadłospisu')));
     } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$e')));
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('$e')));
     }
     if (!mounted) return;
     _changed();

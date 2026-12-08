@@ -234,6 +234,31 @@ void main() {
       expect(find.byKey(const Key('recipe-plans')), findsNothing);
     });
 
+    testWidgets("Cofnij after a second plan takes off the second plan's days", (tester) async {
+      // On the Pixel (D8) the snackbars queued: the Cofnij shown was an
+      // earlier plan's, whose days were already off.
+      final diet = _Diet([_gulasz]);
+      await pumpPanel(tester, diet, now);
+      await tester.tap(find.byKey(const Key('recipe-plan-submit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Zdejmij z jadłospisu'));
+      await tester.pumpAndSettle();
+      expect(diet.unplanned, ['entry-1']);
+
+      await tester.tap(find.byKey(const Key('recipe-plan-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(chip(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recipe-plan-submit')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('dziś, jutro'), findsOneWidget);
+
+      await tester.tap(find.text('Cofnij'));
+      await tester.pumpAndSettle();
+      expect(diet.unplanned, ['entry-1', 'entry-2', 'entry-3']);
+      expect(diet.menuEntries, isEmpty);
+    });
+
     testWidgets('no day chosen: the button is off', (tester) async {
       await pumpPanel(tester, _Diet([_gulasz]), now);
       await tester.tap(chip(0));

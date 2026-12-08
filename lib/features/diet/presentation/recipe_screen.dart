@@ -56,22 +56,25 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     try {
       final meal = await repo.eatOwnMeal(m.id);
       _changed();
-      messenger.showSnackBar(SnackBar(
-        content: Text('Zapisane: ${meal.name} · ${meal.estimate.label} kcal'),
-        duration: const Duration(seconds: 10),
-        action: SnackBarAction(
-          label: 'Cofnij',
-          onPressed: () async {
-            try {
-              await repo.removeMeal(meal.id);
-            } on Object catch (e) {
-              messenger.showSnackBar(SnackBar(content: Text('$e')));
-            }
-            // The snackbar outlives the page: the day reads itself again.
-            if (mounted) _changed();
-          },
-        ),
-      ));
+      // Its Cofnij is for this meal, not one waiting in the queue (D8).
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          content: Text('Zapisane: ${meal.name} · ${meal.estimate.label} kcal'),
+          duration: const Duration(seconds: 10),
+          action: SnackBarAction(
+            label: 'Cofnij',
+            onPressed: () async {
+              try {
+                await repo.removeMeal(meal.id);
+              } on Object catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('$e')));
+              }
+              // The snackbar outlives the page: the day reads itself again.
+              if (mounted) _changed();
+            },
+          ),
+        ));
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -146,7 +149,9 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: [for (final t in m.tags) GlassPill(t, minWidth: 0)],
+              // A pill fills the width a Wrap gives it; IntrinsicWidth keeps
+              // it to its text (seen on the Pixel, D8).
+              children: [for (final t in m.tags) IntrinsicWidth(child: GlassPill(t, minWidth: 0))],
             ),
           ),
         Padding(
