@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
+import 'package:voice_agent/features/diet/presentation/recipe_plan_panel.dart';
 
 /// One recipe (assignment 2026-12-08-va-recipes, VA-1 and VA-2): kcal and
 /// portion, the tags, Zaplanuj and Zjedzone teraz, the ingredients with their
@@ -150,17 +151,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('recipe-eat'),
-                onPressed: () => _eat(m),
-                icon: const Icon(Icons.restaurant),
-                label: const Text('Zjedzone teraz'),
-              ),
-            ],
-          ),
+          child: RecipePlanPanel(meal: m, onEat: () => _eat(m)),
         ),
         const SectionLabel('Składniki'),
         if (m.ingredients.isEmpty)
