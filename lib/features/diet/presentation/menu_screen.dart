@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/features/diet/domain/diet_models.dart';
+import 'package:voice_agent/features/diet/domain/recipe_filter.dart';
 import 'package:voice_agent/features/diet/presentation/diet_days.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
+import 'package:voice_agent/features/diet/presentation/recipe_search_field.dart';
 
 /// The menu (05 §3): the days from today on, by mealtime. An empty day says
 /// so and offers to place an own meal; a tap on an entry takes it off. Laying
@@ -193,6 +195,14 @@ class _AddDialog extends StatefulWidget {
 
 class _AddDialogState extends State<_AddDialog> {
   String _slot = 'lunch';
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -212,12 +222,15 @@ class _AddDialogState extends State<_AddDialog> {
               ],
               onChanged: (v) => setState(() => _slot = v ?? _slot),
             ),
+            if (widget.own.length > 5)
+              RecipeSearchField(controller: _search, onChanged: (q) => setState(() => _query = q)),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  for (final m in widget.own)
+                  for (final m in filterOwnMeals(widget.own, query: _query))
                     ListTile(
+                      key: Key('menu-add-meal-${m.id}'),
                       title: Text(m.name),
                       subtitle: Text('${m.estimate.kcal} kcal'),
                       onTap: () => Navigator.pop(context, (_slot, m)),
