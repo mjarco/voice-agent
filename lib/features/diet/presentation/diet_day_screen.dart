@@ -137,7 +137,7 @@ class _DietDayScreenState extends ConsumerState<DietDayScreen> {
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: '/diet/menu', child: Text('Jadłospis')),
-              PopupMenuItem(value: '/diet/own-meals', child: Text('Własne posiłki')),
+              PopupMenuItem(value: '/diet/own-meals', child: Text('Przepisy')),
               PopupMenuItem(value: '/diet/target', child: Text('Cel')),
             ],
           ),

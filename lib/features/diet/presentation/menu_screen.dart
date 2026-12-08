@@ -94,7 +94,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         actions: [
           GlassIconButton(
             icon: Icons.restaurant_menu,
-            tooltip: 'Własne posiłki',
+            tooltip: 'Przepisy',
             onPressed: () => context.push('/diet/own-meals'),
           ),
           const SizedBox(width: 14),
