@@ -22,7 +22,9 @@ import 'package:voice_agent/features/debug/notifications_debug_screen.dart';
 import 'package:voice_agent/features/diet/presentation/diet_day_screen.dart';
 import 'package:voice_agent/features/diet/presentation/meal_action_card.dart';
 import 'package:voice_agent/features/diet/presentation/menu_screen.dart';
+import 'package:voice_agent/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/own_meals_screen.dart';
+import 'package:voice_agent/features/diet/presentation/recipe_screen.dart';
 import 'package:voice_agent/features/diet/presentation/target_screen.dart';
 import 'package:voice_agent/features/recording/presentation/conversation_field.dart';
 import 'package:voice_agent/features/today/presentation/day_story_view.dart';
@@ -205,6 +207,16 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
         GoRoute(
           path: 'own-meals',
           builder: (context, state) => const OwnMealsScreen(),
+          routes: [
+            // One recipe; `extra`: the row it was opened from, shown at once.
+            GoRoute(
+              path: ':id',
+              builder: (context, state) => RecipeScreen(
+                id: state.pathParameters['id']!,
+                initial: state.extra is DietOwnMeal ? state.extra! as DietOwnMeal : null,
+              ),
+            ),
+          ],
         ),
         GoRoute(path: 'target', builder: (context, state) => const TargetScreen()),
       ],

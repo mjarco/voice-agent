@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/features/diet/domain/diet_models.dart';
+import 'package:voice_agent/features/diet/domain/recipe_filter.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
+import 'package:voice_agent/features/diet/presentation/recipe_search_field.dart';
 
 /// Own meals to pick one eaten now, from the diet's day (workspace assignment
 /// 2026-11-18-own-meal-eaten): a tap on a meal returns it, nothing is written
@@ -23,6 +25,14 @@ class _OwnMealPicker extends ConsumerStatefulWidget {
 class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
   List<DietOwnMeal>? _meals;
   String? _error;
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -64,13 +74,18 @@ class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
                 padding: EdgeInsets.all(24),
                 child: Text('Brak własnych posiłków. Powiedz agentowi, np. „zapamiętaj owsiankę: …”.'),
               )
-            else
+            else ...[
+              if (meals.length > 5)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: RecipeSearchField(controller: _search, onChanged: (q) => setState(() => _query = q)),
+                ),
               Flexible(
                 child: ListView(
                   key: const Key('own-meal-picker'),
                   shrinkWrap: true,
                   children: [
-                    for (final m in meals)
+                    for (final m in filterOwnMeals(meals, query: _query))
                       ListTile(
                         key: Key('own-meal-pick-${m.id}'),
                         title: Text(m.name),
@@ -81,6 +96,7 @@ class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
                   ],
                 ),
               ),
+            ],
             const SizedBox(height: 8),
           ],
         ),
