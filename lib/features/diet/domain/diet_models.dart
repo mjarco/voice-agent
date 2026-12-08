@@ -7,6 +7,10 @@ List<Map<String, dynamic>> _list(Object? v) => v is List
     ? [for (final e in v) if (e is Map<String, dynamic>) e]
     : const [];
 
+List<String> _strings(Object? v) => v is List
+    ? [for (final e in v) if (e is String && e.trim().isNotEmpty) e]
+    : const [];
+
 class DietEstimate {
   const DietEstimate({required this.kcal, required this.low, required this.high, this.proteinG});
 
@@ -77,6 +81,7 @@ class DietMenuEntry {
     required this.name,
     required this.estimate,
     required this.eaten,
+    this.ownMealId = '',
   });
 
   final String id;
@@ -86,6 +91,9 @@ class DietMenuEntry {
   final DietEstimate estimate;
   final bool eaten;
 
+  /// The own meal it was planned from; empty for a one-off meal.
+  final String ownMealId;
+
   factory DietMenuEntry.fromMap(Map<String, dynamic> m) => DietMenuEntry(
         id: m['id'] as String? ?? '',
         day: m['day'] as String? ?? '',
@@ -93,6 +101,7 @@ class DietMenuEntry {
         name: m['name'] as String? ?? '',
         estimate: DietEstimate.fromMap(m['estimate'] as Map<String, dynamic>?),
         eaten: (m['eaten_meal_id'] as String? ?? '').isNotEmpty,
+        ownMealId: m['own_meal_id'] as String? ?? '',
       );
 }
 
@@ -183,6 +192,8 @@ class DietIngredient {
   String get label => amount.isEmpty ? item : '$item, $amount';
 }
 
+/// An own meal: since personal-agent's ADR-API-136 a recipe, with its method
+/// in [steps] (a step may hold lines of its own, "\n") and [tags].
 class DietOwnMeal {
   const DietOwnMeal({
     required this.id,
@@ -190,6 +201,8 @@ class DietOwnMeal {
     required this.portion,
     required this.ingredients,
     required this.estimate,
+    this.steps = const [],
+    this.tags = const [],
   });
 
   final String id;
@@ -197,6 +210,8 @@ class DietOwnMeal {
   final String portion;
   final List<DietIngredient> ingredients;
   final DietEstimate estimate;
+  final List<String> steps;
+  final List<String> tags;
 
   factory DietOwnMeal.fromMap(Map<String, dynamic> m) => DietOwnMeal(
         id: m['id'] as String? ?? '',
@@ -204,6 +219,8 @@ class DietOwnMeal {
         portion: m['portion'] as String? ?? '',
         ingredients: [for (final e in _list(m['ingredients'])) DietIngredient.fromMap(e)],
         estimate: DietEstimate.fromMap(m['estimate'] as Map<String, dynamic>?),
+        steps: _strings(m['steps']),
+        tags: _strings(m['tags']),
       );
 }
 

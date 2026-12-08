@@ -22,3 +22,21 @@ String dayLabel(DateTime d, {DateTime? today}) {
   if (diff == -1) return 'Wczoraj, $short';
   return short;
 }
+
+/// The next mealtime from [now], as the web UI's Plan proposes it: after
+/// 21:00, tomorrow's breakfast.
+(DateTime, String) nextMealtime(DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final h = now.hour;
+  if (h >= 21) return (today.add(const Duration(days: 1)), 'breakfast');
+  final slot = h < 10
+      ? 'breakfast'
+      : h < 12
+          ? 'second_breakfast'
+          : h < 15
+              ? 'lunch'
+              : h < 17
+                  ? 'snack'
+                  : 'dinner';
+  return (today, slot);
+}

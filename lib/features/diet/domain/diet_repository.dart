@@ -17,7 +17,8 @@ abstract class DietRepository {
 
   Future<List<DietMenuEntry>> menu(String from, String to);
 
-  Future<void> planOwnMeal({required String day, required String slot, required String ownMealId});
+  /// The menu entry made: an own meal placed on a day at a mealtime.
+  Future<DietMenuEntry> planOwnMeal({required String day, required String slot, required String ownMealId});
 
   Future<void> unplan(String id);
 
