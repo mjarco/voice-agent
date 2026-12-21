@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:desk_agent/features/today/today_screen.dart';
+
 void main() {
   runApp(const ProviderScope(child: DeskAgentApp()));
 }
@@ -77,11 +80,7 @@ class HomeShell extends ConsumerWidget {
                   child: IconButton(
                     tooltip: 'Ustawienia',
                     icon: const Icon(Icons.settings_outlined),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SettingsPlaceholder(),
-                      ),
-                    ),
+                    onPressed: () => _openSettings(context),
                   ),
                 ),
               ),
@@ -95,11 +94,26 @@ class HomeShell extends ConsumerWidget {
             ],
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: SectionPlaceholder(section: selected)),
+          Expanded(child: _sectionBody(context, selected)),
         ],
       ),
     );
   }
+
+  Widget _sectionBody(BuildContext context, DeskSection section) {
+    switch (section) {
+      case DeskSection.dzis:
+        return TodayScreen(onOpenSettings: () => _openSettings(context));
+      default:
+        return SectionPlaceholder(section: section);
+    }
+  }
+}
+
+void _openSettings(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+  );
 }
 
 class _RailLeading extends StatelessWidget {
@@ -135,20 +149,6 @@ class SectionPlaceholder extends StatelessWidget {
                 ?.copyWith(color: theme.colorScheme.outline),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class SettingsPlaceholder extends StatelessWidget {
-  const SettingsPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ustawienia')),
-      body: const Center(
-        child: Text('Adres personal-agent i token — wkrótce (A3 D2).'),
       ),
     );
   }
