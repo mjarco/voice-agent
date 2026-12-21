@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/network/api_client.dart';
-import 'package:voice_agent/features/pins/data/api_pins_repository.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/data/api_pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 class _StubApiClient extends ApiClient {
   _StubApiClient() : super(baseUrl: 'https://test.com/api/v1');

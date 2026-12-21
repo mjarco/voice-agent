@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/features/places/domain/place.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 
 class PlacesState {
   const PlacesState({

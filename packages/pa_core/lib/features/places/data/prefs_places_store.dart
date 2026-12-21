@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:voice_agent/features/places/domain/place.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 
 /// Keeps the snapshot as one JSON value: places are few, and they stand apart
 /// from the transcript database and its migrations (ADR-NET-006).

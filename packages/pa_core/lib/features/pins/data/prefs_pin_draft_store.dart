@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:voice_agent/features/pins/domain/pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
 
 /// Keeps each draft as one JSON value: drafts are few and small, and they stand
 /// apart from the transcript database and its migrations.

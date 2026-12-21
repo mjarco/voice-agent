@@ -39,7 +39,7 @@ import 'package:voice_agent/core/session_control/toaster.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
-import 'package:voice_agent/features/pins/data/api_pin_writer.dart';
+import 'package:pa_core/features/pins/data/api_pin_writer.dart';
 import 'package:pa_core/features/shopping/data/api_shopping_proposals.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
 

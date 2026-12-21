@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/network/api_client.dart';
-import 'package:voice_agent/features/pins/data/pin_api_failure.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/data/pin_api_failure.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 /// `ApiClient`-backed pins repository.
 ///

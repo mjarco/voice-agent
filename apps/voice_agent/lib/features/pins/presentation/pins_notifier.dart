@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
-import 'package:voice_agent/features/pins/domain/pins_state.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_state.dart';
 
 class PinsNotifier extends StateNotifier<PinsListState> {
   PinsNotifier(this._repository) : super(const PinsListInitial()) {

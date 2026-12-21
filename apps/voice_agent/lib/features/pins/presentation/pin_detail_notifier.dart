@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/pin.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
-import 'package:voice_agent/features/pins/domain/pins_state.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_state.dart';
 
 class PinDetailNotifier extends StateNotifier<PinDetailState> {
   PinDetailNotifier(this._repository, this._recordId)

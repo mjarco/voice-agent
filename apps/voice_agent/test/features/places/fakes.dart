@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:voice_agent/features/places/domain/place.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 
 Place place(String id, {String name = 'Leroy', DateTime? at}) {
   final time = at ?? DateTime.utc(2026, 11, 2, 10);

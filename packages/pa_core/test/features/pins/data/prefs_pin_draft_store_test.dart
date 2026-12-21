@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:voice_agent/features/pins/data/prefs_pin_draft_store.dart';
-import 'package:voice_agent/features/pins/domain/pin_draft_store.dart';
+import 'package:pa_core/features/pins/data/prefs_pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:pa_core/core/network/api_client.dart';
-import 'package:voice_agent/features/places/domain/place.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 
 class ApiPlacesRepository implements PlacesRepository {
   ApiPlacesRepository(this._apiClient);

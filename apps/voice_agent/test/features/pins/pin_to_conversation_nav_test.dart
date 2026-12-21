@@ -8,7 +8,7 @@ import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:voice_agent/features/chat/presentation/chat_providers.dart';
 import 'package:voice_agent/features/chat/presentation/conversations_screen.dart';
 import 'package:voice_agent/features/chat/presentation/thread_screen.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:voice_agent/features/pins/presentation/pin_detail_screen.dart';
 import 'package:voice_agent/features/pins/presentation/pin_form_screen.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';

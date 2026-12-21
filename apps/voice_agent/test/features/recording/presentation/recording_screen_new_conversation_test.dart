@@ -35,7 +35,7 @@ import 'package:voice_agent/features/recording/domain/recording_service.dart';
 import 'package:voice_agent/features/recording/domain/stt_service.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
 import 'package:pa_core/core/models/pin.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 

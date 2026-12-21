@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
-import 'package:voice_agent/features/pins/data/api_pins_repository.dart';
-import 'package:voice_agent/features/pins/data/prefs_pin_draft_store.dart';
-import 'package:voice_agent/features/pins/domain/pin_draft_store.dart';
-import 'package:voice_agent/features/pins/domain/pins_repository.dart';
-import 'package:voice_agent/features/pins/domain/pins_state.dart';
+import 'package:pa_core/features/pins/data/api_pins_repository.dart';
+import 'package:pa_core/features/pins/data/prefs_pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
+import 'package:pa_core/features/pins/domain/pins_state.dart';
 import 'package:voice_agent/features/pins/presentation/pin_detail_notifier.dart';
 import 'package:voice_agent/features/pins/presentation/pins_notifier.dart';
 

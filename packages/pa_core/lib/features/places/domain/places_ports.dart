@@ -1,4 +1,4 @@
-import 'package:voice_agent/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/place.dart';
 
 /// A failed call. [temporary] means the next try may work: no link, PA down.
 class PlacesException implements Exception {
