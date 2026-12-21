@@ -1,73 +1,17 @@
-name: voice_agent
-description: Offline-first voice-to-text app that sends transcripts to your API.
+# Workspace root for the voice-agent repository.
+#
+# This repo is a Dart pub workspace (resolved as one): a single .dart_tool and
+# one pubspec.lock cover every member. Members live under apps/ and packages/.
+# Today the only member is apps/voice_agent, the phone app. The shared domain
+# package (packages/pa_core) and the desktop app (apps/desk_agent) join later,
+# for desk-agent (docs/explorations/2026-11/27-pa-macos-app/).
+#
+# This root is not itself a package: it has no dependencies and ships nothing.
+name: voice_agent_workspace
 publish_to: 'none'
-# Single source of truth for the app version. Format: MAJOR.MINOR.PATCH+BUILD.
-# Bump it in the same PR as the change, and tag `vMAJOR.MINOR.PATCH` after merge.
-# See "Versioning & Releases" in CLAUDE.md for the rules.
-version: 2.15.0+84
 
 environment:
   sdk: ^3.11.1
 
-dependencies:
-  flutter:
-    sdk: flutter
-  flutter_riverpod: ^2.6.1
-  go_router: ^14.8.1
-  sqflite: ^2.4.2
-  path: ^1.9.1
-  uuid: ^4.5.1
-  shared_preferences: ^2.3.5
-  record: ^6.0.0
-  permission_handler: ^12.0.1
-  path_provider: ^2.1.5
-  dio: ^5.7.0
-  connectivity_plus: ^6.1.1
-  flutter_secure_storage: ^9.2.4
-  vad: ^0.0.7
-  flutter_tts: ^4.2.5
-  audioplayers: ^6.0.0
-  flutter_foreground_task: ^9.2.2
-  flutter_local_notifications: ^18.0.1
-  timezone: ^0.10.0
-  flutter_timezone: ^3.0.1
-  workmanager: ^0.10.10
-  flutter_markdown_plus: ^1.0.4
-  url_launcher: ^6.3.3
-  opentelemetry: ^0.18.11
-  http: ^1.1.0
-  package_info_plus: ^8.0.0
-  home_widget: ^0.10.0
-
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
-  integration_test:
-    sdk: flutter
-  flutter_driver:
-    sdk: flutter
-  flutter_lints: ^6.0.0
-  sqflite_common_ffi: ^2.3.4+4
-
-dependency_overrides:
-  record_linux: ^1.3.0
-
-flutter:
-  uses-material-design: true
-
-  assets:
-    - assets/models/silero_vad_v5.onnx
-    - assets/audio/
-
-  # Sora, SIL Open Font License 1.1 (assets/fonts/OFL.txt); static weights
-  # cut from the variable font of google/fonts (off-roadmap S1).
-  fonts:
-    - family: Sora
-      fonts:
-        - asset: assets/fonts/Sora-Regular.ttf
-        - asset: assets/fonts/Sora-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Sora-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Sora-Bold.ttf
-          weight: 700
+workspace:
+  - apps/voice_agent
