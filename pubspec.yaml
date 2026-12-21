@@ -2,9 +2,9 @@
 #
 # This repo is a Dart pub workspace (resolved as one): a single .dart_tool and
 # one pubspec.lock cover every member. Members live under apps/ and packages/.
-# Today the only member is apps/voice_agent, the phone app. The shared domain
-# package (packages/pa_core) and the desktop app (apps/desk_agent) join later,
-# for desk-agent (docs/explorations/2026-11/27-pa-macos-app/).
+# Members: apps/voice_agent (the phone app), packages/pa_core (the shared
+# personal-agent domain) and apps/desk_agent (the macOS/Linux desktop app),
+# all for desk-agent (docs/explorations/2026-11/27-pa-macos-app/).
 #
 # This root is not itself a package: it has no dependencies and ships nothing.
 name: voice_agent_workspace
@@ -16,3 +16,4 @@ environment:
 workspace:
   - packages/pa_core
   - apps/voice_agent
+  - apps/desk_agent
