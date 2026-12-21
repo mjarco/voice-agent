@@ -5,7 +5,7 @@ import 'package:voice_agent/features/shopping/domain/shopping_repository.dart';
 import 'package:voice_agent/features/shopping/domain/shopping_state.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_notifier.dart';
 
-import '../../../core/network/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 import '../fake_shopping_repository.dart';
 
 void main() {

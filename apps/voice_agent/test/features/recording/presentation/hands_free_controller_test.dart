@@ -15,7 +15,7 @@ import 'package:pa_core/core/models/transcript_result.dart';
 import 'package:pa_core/core/models/transcript_with_status.dart';
 import 'package:voice_agent/core/providers/session_active_provider.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/core/config/vad_config.dart';
 import 'package:voice_agent/features/recording/domain/hands_free_engine.dart';

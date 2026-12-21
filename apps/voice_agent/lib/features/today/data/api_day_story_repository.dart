@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:pa_core/core/models/day_story.dart';
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/today/domain/day_story_repository.dart';
 import 'package:voice_agent/features/today/domain/today_repository.dart';
 

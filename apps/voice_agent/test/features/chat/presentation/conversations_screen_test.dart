@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/conversation.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 import 'package:voice_agent/features/chat/domain/chat_repository.dart';
 import 'package:voice_agent/features/chat/presentation/chat_providers.dart';
 import 'package:voice_agent/features/chat/presentation/conversations_screen.dart';

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/network/api_client.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 import 'package:voice_agent/features/chat/data/api_chat_repository.dart';
 
 class _StubApiClient extends ApiClient {

@@ -1,7 +1,7 @@
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 
 class ModelInfo {
   const ModelInfo({

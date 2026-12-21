@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/matter.dart';
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/matters/data/api_matters_repository.dart';
 import 'package:voice_agent/features/matters/domain/matters_repository.dart';
 

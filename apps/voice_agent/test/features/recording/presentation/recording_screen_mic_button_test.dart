@@ -13,7 +13,7 @@ import 'package:pa_core/core/models/sync_queue_item.dart';
 import 'package:pa_core/core/models/transcript.dart';
 import 'package:pa_core/core/models/transcript_result.dart';
 import 'package:pa_core/core/models/transcript_with_status.dart';
-import 'package:voice_agent/core/network/connectivity_service.dart';
+import 'package:pa_core/core/network/connectivity_service.dart';
 import 'package:voice_agent/core/providers/agent_reply_provider.dart';
 import 'package:voice_agent/core/providers/api_url_provider.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';

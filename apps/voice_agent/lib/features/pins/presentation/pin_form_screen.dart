@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/pin.dart';
-import 'package:voice_agent/core/network/pin_writer.dart';
+import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:voice_agent/features/pins/domain/pin_draft_store.dart';
 import 'package:voice_agent/features/pins/domain/pins_repository.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';

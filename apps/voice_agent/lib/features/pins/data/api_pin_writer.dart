@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:pa_core/core/models/pin.dart';
-import 'package:voice_agent/core/network/api_client.dart';
-import 'package:voice_agent/core/network/pin_writer.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:voice_agent/features/pins/data/pin_api_failure.dart';
 import 'package:voice_agent/features/pins/domain/pins_repository.dart';
 

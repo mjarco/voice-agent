@@ -33,7 +33,7 @@ import 'package:pa_core/core/models/sync_queue_item.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/transcript.dart';
 import 'package:pa_core/core/models/transcript_with_status.dart';
-import 'package:voice_agent/core/network/connectivity_service.dart';
+import 'package:pa_core/core/network/connectivity_service.dart';
 import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
 import 'package:voice_agent/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';

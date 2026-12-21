@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
 
 export 'package:voice_agent/features/agenda/domain/agenda_repository.dart'

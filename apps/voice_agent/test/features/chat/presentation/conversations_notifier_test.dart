@@ -3,7 +3,7 @@ import 'package:pa_core/core/models/conversation.dart';
 import 'package:voice_agent/features/chat/domain/chat_repository.dart';
 import 'package:voice_agent/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/conversations_notifier.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 
 class _StubRepository implements ChatRepository {
   List<Conversation> nextResult = [];

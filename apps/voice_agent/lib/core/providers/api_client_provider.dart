@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
-import 'package:voice_agent/core/network/api_client.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 import 'package:voice_agent/core/providers/app_version_provider.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) {

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/domain/diet_repository.dart';
 

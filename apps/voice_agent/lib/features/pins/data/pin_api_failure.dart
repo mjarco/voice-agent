@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/pins/domain/pins_repository.dart';
 
 /// The exception for a failed pin call. A `404` becomes [PinNotFoundException];

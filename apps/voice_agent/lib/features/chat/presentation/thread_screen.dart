@@ -10,7 +10,7 @@ import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 import 'package:voice_agent/features/chat/domain/chat_repository.dart';

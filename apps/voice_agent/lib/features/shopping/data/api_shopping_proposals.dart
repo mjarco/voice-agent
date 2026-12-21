@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:pa_core/core/models/shopping_proposal.dart';
-import 'package:voice_agent/core/network/api_client.dart';
-import 'package:voice_agent/core/network/shopping_proposals_port.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/shopping_proposals_port.dart';
 
 /// `ApiClient`-backed [ShoppingProposalsPort] (personal-agent ADR-API-108).
 class ApiShoppingProposals implements ShoppingProposalsPort {

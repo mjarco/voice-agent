@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
-import 'package:voice_agent/core/network/connectivity_service.dart';
+import 'package:pa_core/core/network/connectivity_service.dart';
 import 'package:voice_agent/features/places/presentation/places_providers.dart';
 
 /// Sends what waits while the app is in use, as transcripts are (ADR-NET-002):

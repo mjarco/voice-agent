@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/pins/data/api_pins_repository.dart';
 import 'package:voice_agent/features/pins/domain/pins_repository.dart';
 

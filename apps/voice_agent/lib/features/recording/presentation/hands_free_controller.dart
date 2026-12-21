@@ -23,7 +23,7 @@ import 'package:voice_agent/core/observability/telemetry.dart';
 import 'package:voice_agent/core/session_control/hands_free_control_port.dart';
 import 'package:voice_agent/core/session_control/mic_mode.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/tts/tts_provider.dart';
 import 'package:voice_agent/features/recording/domain/engagement_controller.dart';
 import 'package:voice_agent/features/recording/domain/engagement_state.dart';

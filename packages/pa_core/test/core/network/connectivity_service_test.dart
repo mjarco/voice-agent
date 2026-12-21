@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/network/connectivity_service.dart';
+import 'package:pa_core/core/network/connectivity_service.dart';
 
 class FakeConnectivity implements Connectivity {
   final _controller = StreamController<List<ConnectivityResult>>.broadcast();

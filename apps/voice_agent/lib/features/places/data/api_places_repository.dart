@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/features/places/domain/place.dart';
 import 'package:voice_agent/features/places/domain/places_ports.dart';
 

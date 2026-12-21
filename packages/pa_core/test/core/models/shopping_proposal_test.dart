@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 
-import '../network/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 
 void main() {
   test('reads the contract fields', () {

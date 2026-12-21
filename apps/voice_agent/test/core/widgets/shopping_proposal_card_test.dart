@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 
-import '../network/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 
 void main() {
   var accepts = 0;
