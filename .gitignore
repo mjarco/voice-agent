@@ -1,70 +1,14 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+# Workspace root. The app's own ignores live in apps/voice_agent/.gitignore.
+# One resolved workspace → a single tool dir and lockfile at the root.
 .dart_tool/
 .flutter-plugins-dependencies
-.pub-cache/
-.pub/
 /build/
-/coverage/
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Large binary assets (downloaded via `make model`)
-assets/models/
-
-# Secrets and credentials
+# Secrets and local config
 .env
-.env.mobile
-*.jks
-*.keystore
+.env.*
+!.env.*.example
 .claude/settings.local.json
-
-# Codex CLI session state (local only, not for sharing)
-.codex/
-
-# Claude Code local skills
 .claude/skills/
-
-# Sound effect samples (not production assets)
-mixkit-*.wav
-
-# iOS extensions not yet integrated
-ios/VoiceAgentControl/
-
-# Harness-created agent worktrees (not project files)
 .claude/worktrees/
+.codex/
