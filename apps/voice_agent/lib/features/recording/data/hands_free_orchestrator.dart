@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:voice_agent/core/audio/audio_route_service.dart';
 import 'package:voice_agent/core/config/vad_config.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/features/recording/domain/hands_free_engine.dart';
 import 'package:voice_agent/features/recording/domain/vad_service.dart';
 

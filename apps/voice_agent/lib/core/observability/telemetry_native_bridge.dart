@@ -12,7 +12,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 
 /// Subscribes to the native event channel once at app boot. Lifetime
 /// is the process — there is no `dispose()` because the singleton

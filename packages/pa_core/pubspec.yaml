@@ -26,6 +26,7 @@ dependencies:
   connectivity_plus: ^6.1.1
   path_provider: ^2.1.5
   shared_preferences: ^2.3.5
+  timezone: ^0.10.0
 
 dev_dependencies:
   flutter_test:

@@ -19,7 +19,7 @@ import 'package:voice_agent/core/providers/app_foreground_provider.dart';
 import 'package:voice_agent/core/providers/session_active_provider.dart';
 import 'package:voice_agent/core/config/vad_config.dart';
 import 'package:pa_core/core/models/transcript.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/core/session_control/hands_free_control_port.dart';
 import 'package:voice_agent/core/session_control/mic_mode.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';

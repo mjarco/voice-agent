@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:pa_core/core/models/agenda.dart';
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 
 /// Pure reconciler — turns an [AgendaResponse] into a desired set of OS
 /// notifications and diffs against the [NotificationService] snapshot.

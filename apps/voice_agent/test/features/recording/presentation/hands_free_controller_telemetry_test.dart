@@ -8,7 +8,7 @@
 //     hf.gate_changed(open: true, reason: user_engage, path: cold).
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/features/recording/domain/hands_free_session_state.dart';
 
 void main() {

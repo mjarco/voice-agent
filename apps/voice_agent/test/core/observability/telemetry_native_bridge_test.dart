@@ -5,7 +5,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/core/observability/telemetry_native_bridge.dart';
 
 const _channelName = 'com.voiceagent/telemetry_native_events';

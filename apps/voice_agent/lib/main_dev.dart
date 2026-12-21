@@ -12,7 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:voice_agent/app_main.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/core/observability/telemetry_native_bridge.dart';
 import 'package:voice_agent/core/observability/telemetry_otel.dart';
 

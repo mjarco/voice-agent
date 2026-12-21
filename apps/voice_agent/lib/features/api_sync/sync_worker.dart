@@ -6,7 +6,7 @@ import 'package:voice_agent/core/audio/audio_feedback_service.dart';
 import 'package:voice_agent/core/local_commands/local_command_matcher.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/core/network/connectivity_service.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/core/session_control/haptic_service.dart';
 import 'package:voice_agent/core/session_control/session_control_dispatcher.dart';
 import 'package:voice_agent/core/session_control/session_control_signal.dart';

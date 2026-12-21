@@ -2,7 +2,7 @@ import 'package:voice_agent/core/config/app_config.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/core/notifications/data/local_notification_service.dart';
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart' show deriveBaseUrl;
 import 'package:voice_agent/core/storage/sqlite_storage_service.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';

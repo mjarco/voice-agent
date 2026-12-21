@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
 
 /// In-memory stub for tests pumping any widget that transitively depends on
