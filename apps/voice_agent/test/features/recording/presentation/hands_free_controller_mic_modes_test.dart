@@ -20,7 +20,7 @@ import 'package:voice_agent/core/glasses_control/glasses_control_port.dart';
 import 'package:voice_agent/core/glasses_control/glasses_control_provider.dart';
 import 'package:voice_agent/core/notification_actions/notification_action_port.dart';
 import 'package:voice_agent/core/notification_actions/notification_action_provider.dart';
-import 'package:voice_agent/core/models/transcript_result.dart';
+import 'package:pa_core/core/models/transcript_result.dart';
 import 'package:voice_agent/core/providers/app_foreground_provider.dart';
 import 'package:voice_agent/core/providers/session_active_provider.dart';
 import 'package:voice_agent/core/session_control/mic_mode.dart';

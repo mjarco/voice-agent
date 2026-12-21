@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/core/providers/shopping_list_changes_provider.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';

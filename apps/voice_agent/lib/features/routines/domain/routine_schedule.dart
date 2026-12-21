@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 /// The four schedules of the routine form (#365, the web UI's form of
 /// thought-agent#564). The client builds the RRULE; an rrule outside these

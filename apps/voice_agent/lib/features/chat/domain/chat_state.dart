@@ -1,5 +1,5 @@
-import 'package:voice_agent/core/models/conversation.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/features/chat/domain/chat_repository.dart';
 
 sealed class ChatListState {

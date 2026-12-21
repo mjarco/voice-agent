@@ -1,5 +1,5 @@
-import 'package:voice_agent/core/models/matter.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/matters/domain/matters_repository.dart';
 
 /// An in-memory [MattersRepository] for the matters tests: it records each

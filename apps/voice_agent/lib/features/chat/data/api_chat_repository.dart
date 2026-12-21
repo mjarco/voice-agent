@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:voice_agent/core/models/conversation.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:voice_agent/core/network/api_client.dart';
 import 'package:voice_agent/core/network/sse_client.dart';
 import 'package:voice_agent/features/chat/domain/chat_repository.dart';

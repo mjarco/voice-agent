@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/models/day_story.dart';
+import 'package:pa_core/core/models/day_story.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 
 /// From this hour Dziś shows the day's story (09 §5 of the workspace

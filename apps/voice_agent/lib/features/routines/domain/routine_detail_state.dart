@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 sealed class RoutineDetailState {
   const RoutineDetailState();

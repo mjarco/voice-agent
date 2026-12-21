@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/transcript.dart';
+import 'package:pa_core/core/models/transcript.dart';
 
 void main() {
   group('Transcript', () {

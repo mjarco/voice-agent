@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/home_widget/home_widget_numbers.dart';
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 
 TodayView _view({
   bool hasTarget = true,

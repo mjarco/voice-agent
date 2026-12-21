@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 
 /// Port for shopping proposals (voice-agent#372).
 ///

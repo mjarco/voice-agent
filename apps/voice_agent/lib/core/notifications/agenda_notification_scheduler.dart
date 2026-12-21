@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:voice_agent/core/models/agenda.dart';
+import 'package:pa_core/core/models/agenda.dart';
 import 'package:voice_agent/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/observability/telemetry.dart';
 

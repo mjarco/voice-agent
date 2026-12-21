@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/features/routines/domain/routine_detail_state.dart';

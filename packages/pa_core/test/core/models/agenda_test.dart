@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/agenda.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 void main() {
   group('AgendaResponse', () {

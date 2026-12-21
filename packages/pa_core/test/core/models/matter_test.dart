@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/matter.dart';
+import 'package:pa_core/core/models/matter.dart';
 
 void main() {
   group('MatterSummary.fromMap', () {

@@ -4,7 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
-import 'package:voice_agent/core/models/pin.dart';
+import 'package:pa_core/core/models/pin.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
 import 'package:voice_agent/features/pins/domain/pins_state.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';

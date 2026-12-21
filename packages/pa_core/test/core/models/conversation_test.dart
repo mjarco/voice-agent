@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/conversation.dart';
+import 'package:pa_core/core/models/conversation.dart';
 
 void main() {
   group('Conversation', () {

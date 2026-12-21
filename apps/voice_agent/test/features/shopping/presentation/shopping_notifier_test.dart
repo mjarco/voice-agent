@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/features/shopping/domain/shopping_models.dart';
 import 'package:voice_agent/features/shopping/domain/shopping_repository.dart';
 import 'package:voice_agent/features/shopping/domain/shopping_state.dart';

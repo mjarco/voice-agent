@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/core/network/shopping_proposals_port.dart';
 
 ShoppingProposal sampleProposal({

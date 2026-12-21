@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 /// A routine as personal-agent's API sends it since ADR-CORE-116.
 Map<String, dynamic> _oneOffMap() => {

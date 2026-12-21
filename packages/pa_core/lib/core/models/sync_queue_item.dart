@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/sync_status.dart';
+import 'package:pa_core/core/models/sync_status.dart';
 
 class SyncQueueItem {
   const SyncQueueItem({

@@ -3,10 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import 'package:voice_agent/core/models/agent_action.dart';
-import 'package:voice_agent/core/models/conversation.dart';
-import 'package:voice_agent/core/models/pin.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/agent_action.dart';
+import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/pin.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/core/network/api_client.dart';
 import 'package:voice_agent/core/network/pin_writer.dart';
 import 'package:voice_agent/core/network/shopping_proposals_port.dart';

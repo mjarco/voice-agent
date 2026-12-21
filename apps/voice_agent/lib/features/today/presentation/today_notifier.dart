@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/home_widget/home_widget_numbers.dart';
 import 'package:voice_agent/core/home_widget/home_widget_provider.dart';
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/features/today/domain/today_repository.dart';
 

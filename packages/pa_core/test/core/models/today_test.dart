@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 
 void main() {
   test('reads the view of ADR-API-124 with its calls', () {

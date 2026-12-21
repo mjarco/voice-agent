@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/routines/domain/routines_repository.dart';
 
 /// The state of the routine form (#365). [routine] is the routine being

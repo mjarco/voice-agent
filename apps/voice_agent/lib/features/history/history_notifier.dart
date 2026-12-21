@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/sync_status.dart';
-import 'package:voice_agent/core/models/transcript_with_status.dart';
+import 'package:pa_core/core/models/sync_status.dart';
+import 'package:pa_core/core/models/transcript_with_status.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 

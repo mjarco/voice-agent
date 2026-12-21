@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:voice_agent/core/models/sync_status.dart';
-import 'package:voice_agent/core/models/transcript.dart';
+import 'package:pa_core/core/models/sync_status.dart';
+import 'package:pa_core/core/models/transcript.dart';
 import 'package:voice_agent/core/storage/sqlite_storage_service.dart';
 
 void main() {

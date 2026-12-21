@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/day_story.dart';
+import 'package:pa_core/core/models/day_story.dart';
 import 'package:voice_agent/features/today/domain/day_story_repository.dart';
 
 /// A day's story: the last read, and whether a read or a settle is running

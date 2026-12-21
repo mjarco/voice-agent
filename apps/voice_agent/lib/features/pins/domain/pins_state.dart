@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/pin.dart';
+import 'package:pa_core/core/models/pin.dart';
 
 sealed class PinsListState {
   const PinsListState();

@@ -1,5 +1,5 @@
-import 'package:voice_agent/core/models/agenda.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 class AgendaException implements Exception {
   AgendaException(this.message, {this.statusCode, this.code});

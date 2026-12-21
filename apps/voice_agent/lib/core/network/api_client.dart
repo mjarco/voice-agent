@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:voice_agent/core/models/transcript.dart';
+import 'package:pa_core/core/models/transcript.dart';
 import 'package:voice_agent/core/subject/utterance_subject.dart';
 
 sealed class ApiResult {

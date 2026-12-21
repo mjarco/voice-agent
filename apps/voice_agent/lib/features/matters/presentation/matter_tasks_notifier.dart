@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/matters/domain/matters_repository.dart';
 
 /// One task of a matter's agenda as the screen shows it (04 §4 of the

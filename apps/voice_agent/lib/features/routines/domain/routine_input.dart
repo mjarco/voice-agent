@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/routines/domain/routine_schedule.dart';
 
 /// The schedule of a routine, one per kind (ADR-CORE-116 of personal-agent).

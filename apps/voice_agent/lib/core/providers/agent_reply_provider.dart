@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/agent_action.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 
 /// Latest text reply from the personal-agent backend.
 ///

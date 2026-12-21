@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 
 /// What the home-screen widget shows (V2 of the redesign, workspace
 /// discussion 2026-11-va-meals-dashboard, 06 §4): the owner's three numbers

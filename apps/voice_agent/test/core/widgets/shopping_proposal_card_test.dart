@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 
 import '../network/fake_shopping_proposals.dart';

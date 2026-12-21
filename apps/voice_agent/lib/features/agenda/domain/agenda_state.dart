@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/agenda.dart';
+import 'package:pa_core/core/models/agenda.dart';
 import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
 
 sealed class AgendaState {

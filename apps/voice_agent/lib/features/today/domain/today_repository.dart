@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 
 /// Reads the owner's day and runs the calls it carries.
 abstract class TodayRepository {

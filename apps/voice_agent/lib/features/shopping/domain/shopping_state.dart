@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:voice_agent/features/shopping/domain/shopping_models.dart';
 
 /// The two lists of the tab. Bought holds the last 7 days.

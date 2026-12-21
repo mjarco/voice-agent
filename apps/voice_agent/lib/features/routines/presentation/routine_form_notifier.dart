@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/routines/domain/routine_form_state.dart';
 import 'package:voice_agent/features/routines/domain/routine_schedule.dart';
 import 'package:voice_agent/features/routines/domain/routines_repository.dart';

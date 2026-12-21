@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:voice_agent/core/models/today.dart';
+import 'package:pa_core/core/models/today.dart';
 import 'package:voice_agent/core/network/api_client.dart';
 import 'package:voice_agent/features/today/domain/today_repository.dart';
 

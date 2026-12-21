@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 /// `GET /agenda` of personal-agent: the routines due in the window, the ticks
 /// made in it and the window's meetings (ADR-CORE-116 there retired the

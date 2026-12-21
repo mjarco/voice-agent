@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/features/routines/domain/routine_input.dart';
 
 /// `PATCH /routines/{id}`: only the fields set change. A record field

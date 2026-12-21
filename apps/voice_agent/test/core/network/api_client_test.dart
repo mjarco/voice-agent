@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/transcript.dart';
+import 'package:pa_core/core/models/transcript.dart';
 import 'package:voice_agent/core/network/api_client.dart';
 
 void main() {

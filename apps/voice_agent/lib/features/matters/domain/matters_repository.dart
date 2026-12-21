@@ -1,5 +1,5 @@
-import 'package:voice_agent/core/models/matter.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 sealed class MattersException implements Exception {
   String get message;

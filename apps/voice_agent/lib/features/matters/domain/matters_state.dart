@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/matter.dart';
+import 'package:pa_core/core/models/matter.dart';
 
 sealed class MattersListState {
   const MattersListState();

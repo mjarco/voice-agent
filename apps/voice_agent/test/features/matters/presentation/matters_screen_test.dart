@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/models/matter.dart';
+import 'package:pa_core/core/models/matter.dart';
 import 'package:voice_agent/features/matters/domain/matters_repository.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 import 'package:voice_agent/features/matters/presentation/matters_screen.dart';

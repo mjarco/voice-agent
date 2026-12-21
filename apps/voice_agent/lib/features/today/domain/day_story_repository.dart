@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/day_story.dart';
+import 'package:pa_core/core/models/day_story.dart';
 
 /// Reads a day's story and settles what waits (ADR-NET-010).
 abstract class DayStoryRepository {

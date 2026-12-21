@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 
 /// The sections of the routines list, as the web UI groups them
 /// (ADR-CORE-116 of personal-agent): live recurring routines, one-off tasks

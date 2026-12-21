@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:voice_agent/core/models/matter.dart';
+import 'package:pa_core/core/models/matter.dart';
 
 /// The owner's answer to a proposed matter: accept it as active, accept it as
 /// already closed, or drop it. Shown on the list and on the matter's screen.
