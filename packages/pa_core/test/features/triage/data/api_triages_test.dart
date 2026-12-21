@@ -59,6 +59,7 @@ void main() {
     expect(api.lastParams, {'state': 'open'});
     expect(got.single.routineId, 'r1');
     expect(got.single.why(DateTime(2026, 12, 21)), 'nic się nie dzieje od 24 dni');
+    expect(got.single.why(DateTime(2026, 11, 28)), 'nic się nie dzieje od 1 dnia');
   });
 
   test('postpone sends the reason, the words, the day and the phone as source', () async {
@@ -93,5 +94,14 @@ void main() {
   test('offline is a TriageException', () async {
     api.nextResult = const ApiTransientFailure(reason: 'offline');
     await expectLater(triages.open(), throwsA(isA<TriageException>()));
+  });
+
+  test('days stuck count calendar days over the spring clock change', () {
+    final t = Triage.fromMap(const {
+      'id': 't', 'subject_kind': 'task', 'subject_id': 'r', 'title': 'x',
+      'routine_id': 'r', 'day': '2026-04-01', 'slot': '12:30',
+      'picked': 'late_task', 'stuck_since': '2026-03-20', 'open': true,
+    });
+    expect(t.daysStuck(DateTime(2026, 4, 1)), 12);
   });
 }

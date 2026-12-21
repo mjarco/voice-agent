@@ -13,37 +13,41 @@ import 'package:voice_agent/core/widgets/glass.dart';
 const triageStarter = 'Triaż: zajmijmy się tą sprawą.';
 
 /// Opens the talk of [triage]: PA names the matter (a loose task gets one
-/// now) and a new thread on it starts with [triageStarter]. With [replace]
-/// the current route gives way to the thread (a reminder's tap).
-Future<void> openTriageTalk(
+/// now) and a new thread on it starts with [triageStarter]; true when the
+/// thread opened. With [fromReminder] the thread opens over Dziś, so Back
+/// lands there (a reminder's tap leaves no other route), and PA gets [wait]
+/// to name the matter.
+Future<bool> openTriageTalk(
   BuildContext context,
   WidgetRef ref,
   Triage triage, {
-  bool replace = false,
+  bool fromReminder = false,
+  Duration? wait,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final router = GoRouter.of(context);
+  final port = ref.read(triagePortProvider);
   try {
-    final t = triage.matterId.isEmpty
-        ? await ref.read(triagePortProvider).talk(triage.id)
-        : triage;
+    var t = triage;
+    if (t.matterId.isEmpty) {
+      final talk = port.talk(triage.id);
+      t = await (wait == null ? talk : talk.timeout(wait));
+    }
     if (t.matterId.isEmpty) throw TriageException('PA nie podało sprawy');
     if (t.matterId != triage.matterId) ref.invalidate(openTriagesProvider);
     final route = '/conversation/new?matter=${t.matterId}';
-    if (replace) {
-      router.pushReplacement(route, extra: triageStarter);
-    } else {
-      unawaited(router.push(route, extra: triageStarter));
-    }
-  } on TriageException catch (e) {
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          e.closed ? 'Ten triaż jest już zamknięty' : 'Triaż: ${e.message}',
-        ),
-      ),
-    );
+    if (fromReminder) router.go('/today');
+    unawaited(router.push(route, extra: triageStarter));
+    return true;
+  } on Object catch (e) {
+    final text = switch (e) {
+      TriageException(closed: true) => 'Ten triaż jest już zamknięty',
+      TriageException(:final message) => 'Triaż: $message',
+      _ => 'Triaż: PA nie odpowiada',
+    };
+    messenger?.showSnackBar(SnackBar(content: Text(text)));
     ref.read(agendaChangesProvider.notifier).state++;
+    return false;
   }
 }
 
@@ -103,6 +107,11 @@ class _Postponement {
   final DateTime until;
 }
 
+/// The date [n] calendar days after [day]; not n×24 h, which a day of 23 or
+/// 25 hours (the clock change) would land on the wrong date.
+DateTime calendarDaysAfter(DateTime day, int n) =>
+    DateTime(day.year, day.month, day.day + n);
+
 /// The sheet of "Przełóż": a reason, optional words, the day.
 class TriagePostponeSheet extends StatefulWidget {
   const TriagePostponeSheet({super.key, required this.title, this.clock});
@@ -126,6 +135,8 @@ class _TriagePostponeSheetState extends State<TriagePostponeSheet> {
     return DateTime(n.year, n.month, n.day);
   }
 
+  DateTime _inDays(int n) => calendarDaysAfter(_today, n);
+
   @override
   void dispose() {
     _text.dispose();
@@ -135,9 +146,9 @@ class _TriagePostponeSheetState extends State<TriagePostponeSheet> {
   Future<void> _pickDay() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _until ?? _today.add(const Duration(days: 1)),
-      firstDate: _today.add(const Duration(days: 1)),
-      lastDate: _today.add(const Duration(days: 365)),
+      initialDate: _until ?? _inDays(1),
+      firstDate: _inDays(1),
+      lastDate: _inDays(365),
     );
     if (picked != null) setState(() => _until = picked);
   }
@@ -152,7 +163,7 @@ class _TriagePostponeSheetState extends State<TriagePostponeSheet> {
       'Za 2 tygodnie': 14,
     };
     final quick = {
-      for (final e in days.entries) e.key: _today.add(Duration(days: e.value)),
+      for (final e in days.entries) e.key: _inDays(e.value),
     };
     final custom = _until != null && !quick.values.contains(_until);
     return Padding(

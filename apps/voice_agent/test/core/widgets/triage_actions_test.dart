@@ -71,6 +71,14 @@ void main() {
     expect(find.textContaining('Przełożone na'), findsOneWidget);
   });
 
+  test('the days after today are calendar days, also over the clock change', () {
+    // 2026-10-25 has 25 hours in Warsaw, 2026-03-29 has 23.
+    expect(calendarDaysAfter(DateTime(2026, 10, 25), 1), DateTime(2026, 10, 26));
+    expect(calendarDaysAfter(DateTime(2026, 10, 23), 3), DateTime(2026, 10, 26));
+    expect(calendarDaysAfter(DateTime(2026, 3, 28), 1), DateTime(2026, 3, 29));
+    expect(calendarDaysAfter(DateTime(2026, 12, 28), 7), DateTime(2027, 1, 4));
+  });
+
   testWidgets('no bar on a matter without an open triage', (tester) async {
     await tester.pumpWidget(_app(_Port([_t]), const TriageBar(matterId: 'm2')));
     await tester.pumpAndSettle();

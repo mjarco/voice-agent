@@ -44,16 +44,18 @@ class Triage {
   int daysStuck(DateTime today) {
     final since = DateTime.tryParse(stuckSince);
     if (since == null) return 0;
-    final t = DateTime(today.year, today.month, today.day);
-    return t.difference(DateTime(since.year, since.month, since.day)).inDays;
+    // UTC midnights: local ones are 23 h apart across the spring clock change.
+    final t = DateTime.utc(today.year, today.month, today.day);
+    return t.difference(DateTime.utc(since.year, since.month, since.day)).inDays;
   }
 
   /// Why PA took it, in the owner's words.
   String why(DateTime today) {
-    final days = daysStuck(today);
+    final n = daysStuck(today);
+    final days = n == 1 ? '1 dnia' : '$n dni';
     return switch (picked) {
-      'quiet_matter' => 'nic się nie dzieje od $days dni',
-      _ => 'zadanie zaległe od $days dni',
+      'quiet_matter' => 'nic się nie dzieje od $days',
+      _ => 'zadanie zaległe od $days',
     };
   }
 

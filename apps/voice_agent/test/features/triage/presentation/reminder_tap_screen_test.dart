@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,9 +24,11 @@ Triage triageOf({String matterId = 'm1'}) => Triage(
     );
 
 class FakeTriagePort implements TriagePort {
-  FakeTriagePort(this.triages, {this.fail = false});
+  FakeTriagePort(this.triages, {this.fail = false, this.talkFails = false, this.talkHangs = false});
   final List<Triage> triages;
   final bool fail;
+  final bool talkFails;
+  final bool talkHangs;
   final talked = <String>[];
 
   @override
@@ -36,6 +40,8 @@ class FakeTriagePort implements TriagePort {
   @override
   Future<Triage> talk(String id) async {
     talked.add(id);
+    if (talkFails) throw TriageException('offline');
+    if (talkHangs) return Completer<Triage>().future;
     final t = triages.firstWhere((t) => t.id == id);
     return Triage(
       id: t.id, subjectKind: t.subjectKind, subjectId: t.subjectId, title: t.title,
@@ -49,7 +55,11 @@ class FakeTriagePort implements TriagePort {
       {required TriageReason reason, required String text, required DateTime until}) async {}
 }
 
-Future<String> landing(WidgetTester tester, TriagePort port, {String routine = 'r1'}) async {
+/// Where the tap lands, and whether Back leads anywhere from there.
+bool canGoBack = false;
+
+Future<String> landing(WidgetTester tester, TriagePort port,
+    {String routine = 'r1', Duration? after}) async {
   String? at;
   Object? extra;
   final router = GoRouter(
@@ -59,6 +69,7 @@ Future<String> landing(WidgetTester tester, TriagePort port, {String routine = '
         path: '/reminder/:routineId',
         builder: (_, s) => ReminderTapScreen(routineId: s.pathParameters['routineId']!),
       ),
+      GoRoute(path: '/today', builder: (_, s) => const Text('today')),
       GoRoute(path: '/agenda', builder: (_, s) {
         at = '/agenda';
         return const Text('agenda');
@@ -75,6 +86,11 @@ Future<String> landing(WidgetTester tester, TriagePort port, {String routine = '
     child: MaterialApp.router(routerConfig: router),
   ));
   await tester.pumpAndSettle();
+  if (after != null) {
+    await tester.pump(after);
+    await tester.pumpAndSettle();
+  }
+  canGoBack = router.canPop();
   return '$at${extra == null ? '' : ' $extra'}';
 }
 
@@ -82,6 +98,7 @@ void main() {
   testWidgets('a triage\'s reminder opens its talk with the first line', (tester) async {
     final got = await landing(tester, FakeTriagePort([triageOf()]));
     expect(got, '/conversation/new?matter=m1 $triageStarter');
+    expect(canGoBack, isTrue, reason: 'the thread opens over Dziś');
   });
 
   testWidgets('a loose task\'s triage gets its matter first', (tester) async {
@@ -93,6 +110,16 @@ void main() {
 
   testWidgets('any other reminder opens the agenda', (tester) async {
     expect(await landing(tester, FakeTriagePort([triageOf()]), routine: 'r2'), '/agenda');
+  });
+
+  testWidgets('the agenda when PA cannot name the loose task\'s matter', (tester) async {
+    final port = FakeTriagePort([triageOf(matterId: '')], talkFails: true);
+    expect(await landing(tester, port), '/agenda');
+  });
+
+  testWidgets('the agenda when PA does not name the matter in time', (tester) async {
+    final port = FakeTriagePort([triageOf(matterId: '')], talkHangs: true);
+    expect(await landing(tester, port, after: const Duration(seconds: 6)), '/agenda');
   });
 
   testWidgets('offline, the agenda at once', (tester) async {

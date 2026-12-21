@@ -8,7 +8,8 @@ import 'package:voice_agent/core/widgets/triage_actions.dart';
 
 /// Where a timed reminder's tap lands (`/reminder/<routine_id>`): a triage's
 /// commitment opens its talk, any other the agenda, as before. Offline, or
-/// when PA does not answer soon, the agenda at once.
+/// when PA does not answer soon, the agenda at once; so too when the talk
+/// cannot open.
 class ReminderTapScreen extends ConsumerStatefulWidget {
   const ReminderTapScreen({super.key, required this.routineId});
 
@@ -36,8 +37,16 @@ class _ReminderTapScreenState extends ConsumerState<ReminderTapScreen> {
           .timeout(ReminderTapScreen.wait);
       for (final t in open) {
         if (t.routineId == widget.routineId) {
-          if (mounted) await openTriageTalk(context, ref, t, replace: true);
-          return;
+          if (!mounted) return;
+          final opened = await openTriageTalk(
+            context,
+            ref,
+            t,
+            fromReminder: true,
+            wait: ReminderTapScreen.wait,
+          );
+          if (opened) return;
+          break;
         }
       }
     } on Object {
