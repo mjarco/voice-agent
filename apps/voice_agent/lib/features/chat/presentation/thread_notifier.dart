@@ -12,8 +12,8 @@ import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 
 class ThreadNotifier extends StateNotifier<ThreadState> {
   ThreadNotifier({

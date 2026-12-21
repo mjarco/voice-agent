@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:voice_agent/features/today/presentation/day_story_view.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 import 'package:voice_agent/features/today/presentation/today_screen.dart';

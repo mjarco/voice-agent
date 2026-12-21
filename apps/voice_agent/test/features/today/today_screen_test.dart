@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/today.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 import 'package:voice_agent/features/today/presentation/today_screen.dart';
 

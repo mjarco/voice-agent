@@ -1,6 +1,6 @@
-import 'package:voice_agent/features/shopping/domain/shopping_models.dart';
-import 'package:voice_agent/features/shopping/domain/shopping_repository.dart';
-import 'package:voice_agent/features/shopping/domain/shopping_state.dart';
+import 'package:pa_core/features/shopping/domain/shopping_models.dart';
+import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
+import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
 ShoppingItem sampleItem({
   String id = 'i1',

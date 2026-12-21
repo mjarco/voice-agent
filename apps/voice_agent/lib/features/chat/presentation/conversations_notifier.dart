@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 
 class ConversationsNotifier extends StateNotifier<ChatListState> {
   ConversationsNotifier(this._repository) : super(const ChatListLoading()) {

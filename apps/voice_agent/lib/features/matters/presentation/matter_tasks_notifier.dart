@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/features/matters/domain/matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 /// One task of a matter's agenda as the screen shows it (04 §4 of the
 /// discussion): when it is due in words, whether it is overdue, and the day a

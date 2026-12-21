@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
-import 'package:voice_agent/features/matters/domain/matters_state.dart';
+import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matter_dialogs.dart';
 import 'package:voice_agent/features/matters/presentation/matter_tasks_notifier.dart';

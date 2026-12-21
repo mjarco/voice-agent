@@ -14,7 +14,7 @@ import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/core/background/background_service_provider.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
@@ -25,7 +25,7 @@ import 'package:voice_agent/features/shopping/presentation/shopping_providers.da
 import 'package:voice_agent/features/shopping/presentation/shopping_screen.dart';
 
 import 'package:pa_core/testing/fake_shopping_proposals.dart';
-import '../features/routines/fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import '../features/shopping/fake_shopping_repository.dart';
 
 import '../helpers/stub_background_service.dart';

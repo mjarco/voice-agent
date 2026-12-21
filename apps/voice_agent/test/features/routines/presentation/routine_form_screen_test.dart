@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:voice_agent/features/routines/presentation/routine_form_screen.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 
-import '../fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 
 /// Opens the form from a home page, which shows what the form popped with.
 Future<void> _pumpForm(

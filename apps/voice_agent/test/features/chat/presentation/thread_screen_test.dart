@@ -9,7 +9,7 @@ import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:pa_core/core/network/sse_client.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:voice_agent/features/chat/presentation/chat_providers.dart';
 import 'package:voice_agent/features/chat/presentation/thread_screen.dart';
 

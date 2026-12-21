@@ -8,8 +8,8 @@ import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/sse_client.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/thread_notifier.dart';
 
 import 'package:pa_core/testing/fake_shopping_proposals.dart';

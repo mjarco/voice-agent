@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 import 'package:voice_agent/features/routines/presentation/routines_section.dart';
 
-import '../fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 
 /// The section as the Agenda shows it, at the end of a list, opened unless
 /// [open] is false.

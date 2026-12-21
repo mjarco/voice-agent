@@ -2,8 +2,8 @@ import 'package:voice_agent/core/background/workmanager_core_boot.dart';
 import 'package:voice_agent/core/home_widget/home_widget_numbers.dart';
 import 'package:voice_agent/core/home_widget/home_widget_port.dart';
 import 'package:voice_agent/core/home_widget/home_widget_service.dart';
-import 'package:voice_agent/features/today/data/api_today_repository.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/data/api_today_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:workmanager/workmanager.dart';
 
 /// Task name of the periodic read for the home-screen widget

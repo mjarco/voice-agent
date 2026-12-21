@@ -13,8 +13,8 @@ import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/chat_providers.dart';
 
 class ThreadScreen extends ConsumerStatefulWidget {

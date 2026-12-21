@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
-import 'package:voice_agent/features/matters/domain/matters_repository.dart';
-import 'package:voice_agent/features/matters/domain/matters_state.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_state.dart';
 
 /// One matter with its timeline and links. Every write returns true on
 /// success; on failure it records [lastActionError] (the server's message)

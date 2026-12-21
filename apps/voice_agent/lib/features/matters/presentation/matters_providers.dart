@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
-import 'package:voice_agent/features/matters/data/api_matters_repository.dart';
-import 'package:voice_agent/features/matters/domain/matters_repository.dart';
-import 'package:voice_agent/features/matters/domain/matters_state.dart';
+import 'package:pa_core/features/matters/data/api_matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matter_tasks_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matters_notifier.dart';

@@ -3,7 +3,7 @@ import 'package:voice_agent/app/background/widget_refresh.dart';
 import 'package:voice_agent/core/home_widget/home_widget_numbers.dart';
 import 'package:voice_agent/core/home_widget/home_widget_port.dart';
 import 'package:pa_core/core/models/today.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 
 class _Widget implements HomeWidgetPort {
   _Widget({required this.placed});

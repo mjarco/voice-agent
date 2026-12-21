@@ -7,7 +7,7 @@ import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_state.dart';
+import 'package:pa_core/features/agenda/domain/agenda_state.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_notifier.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 

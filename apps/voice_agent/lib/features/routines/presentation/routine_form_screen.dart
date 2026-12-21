@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/features/routines/domain/routine_form_state.dart';
-import 'package:voice_agent/features/routines/domain/routine_schedule.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routine_form_state.dart';
+import 'package:pa_core/features/routines/domain/routine_schedule.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 
 /// Creates a routine ([editId] null) or edits one (#365): the same form as

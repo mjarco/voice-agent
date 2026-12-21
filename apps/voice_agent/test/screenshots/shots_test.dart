@@ -41,14 +41,14 @@ import 'package:voice_agent/core/storage/storage_provider.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/core/tts/tts_provider.dart';
 import 'package:voice_agent/core/tts/tts_service.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:voice_agent/features/api_sync/sync_provider.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 import 'package:voice_agent/features/recording/domain/hands_free_engine.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 
 import '../features/matters/fake_matters_repository.dart';

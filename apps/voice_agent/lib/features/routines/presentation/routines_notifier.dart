@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
-import 'package:voice_agent/features/routines/domain/routines_state.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_state.dart';
 
 class RoutinesNotifier extends StateNotifier<RoutinesState> {
   RoutinesNotifier(this._repository) : super(const RoutinesInitial()) {

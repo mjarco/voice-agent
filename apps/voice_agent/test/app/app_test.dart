@@ -18,7 +18,7 @@ import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
 import 'package:pa_core/core/models/routine.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:voice_agent/features/pins/domain/pin_draft_store.dart';
 import 'package:voice_agent/features/pins/domain/pins_repository.dart';
@@ -28,7 +28,7 @@ import 'package:voice_agent/features/matters/presentation/matters_providers.dart
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 
 import '../features/matters/fake_matters_repository.dart';
-import '../features/routines/fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import '../helpers/stub_background_service.dart';
 import '../helpers/stub_notifications.dart';
 import '../helpers/stub_session_control.dart';
