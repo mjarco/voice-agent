@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/triage_port.dart';
+import 'package:voice_agent/core/widgets/triage_actions.dart';
+
+class _Port implements TriagePort {
+  _Port(this.open_);
+  final List<Triage> open_;
+  ({String id, TriageReason reason, String text, DateTime until})? postponed;
+
+  @override
+  Future<List<Triage>> open() async => open_;
+
+  @override
+  Future<Triage> talk(String id) async => open_.single;
+
+  @override
+  Future<void> postpone(String id,
+      {required TriageReason reason, required String text, required DateTime until}) async {
+    postponed = (id: id, reason: reason, text: text, until: until);
+  }
+}
+
+const _t = Triage(
+  id: 't1',
+  subjectKind: 'matter',
+  subjectId: 'm1',
+  title: 'Wymienić kran',
+  matterId: 'm1',
+  routineId: 'r1',
+  day: '2026-12-22',
+  slot: '12:30',
+  picked: 'quiet_matter',
+  stuckSince: '2026-11-27',
+  open: true,
+);
+
+Widget _app(_Port port, Widget child) => ProviderScope(
+      overrides: [triagePortProvider.overrideWithValue(port)],
+      child: MaterialApp(home: Scaffold(body: child)),
+    );
+
+void main() {
+  testWidgets('Przełóż waits for a reason and a day, then puts it off', (tester) async {
+    final port = _Port([_t]);
+    await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Triaż · nic się nie dzieje od'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('triage-postpone')));
+    await tester.pumpAndSettle();
+    final send = find.byKey(const Key('triage-postpone-send'));
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('triage-reason-no_time')));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('triage-until-7')));
+    await tester.enterText(find.byKey(const Key('triage-postpone-text')), 'święta');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+
+    final today = DateTime.now();
+    expect(port.postponed?.id, 't1');
+    expect(port.postponed?.reason, TriageReason.noTime);
+    expect(port.postponed?.text, 'święta');
+    expect(port.postponed?.until, DateTime(today.year, today.month, today.day + 7));
+    expect(find.textContaining('Przełożone na'), findsOneWidget);
+  });
+
+  testWidgets('no bar on a matter without an open triage', (tester) async {
+    await tester.pumpWidget(_app(_Port([_t]), const TriageBar(matterId: 'm2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('triage-bar')), findsNothing);
+  });
+
+  testWidgets('the thread\'s bar has no Porozmawiaj', (tester) async {
+    await tester.pumpWidget(_app(_Port([_t]), const TriageBar(matterId: 'm1', talk: false)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('triage-talk')), findsNothing);
+    expect(find.byKey(const Key('triage-postpone')), findsOneWidget);
+  });
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -11,6 +12,7 @@ import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
@@ -147,6 +149,17 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
     final state = ref.watch(threadNotifierProvider(_key));
     final notifier =
         ref.read(threadNotifierProvider(_key).notifier);
+    // A turn of a matter's thread may close its triage (triage_step,
+    // triage_postpone): when the reply ends, the agenda and the triages are
+    // read again, so the bar and the marks follow.
+    ref.listen(threadNotifierProvider(_key), (prev, next) {
+      final ended = prev is ThreadStreaming && next is! ThreadStreaming;
+      if (ended &&
+          (widget.subject.matterId != null ||
+              prev.conversation?.matterId != null)) {
+        ref.read(agendaChangesProvider.notifier).state++;
+      }
+    });
     final initial = widget.initialText;
     if (!_initialSent &&
         initial != null &&
@@ -323,6 +336,13 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
       ),
       body: Column(
         children: [
+          // An open triage of this matter: "Przełóż" stays at hand during its
+          // talk (A2 of the triage, ADR-CORE-138 of personal-agent).
+          if ((matterId ?? widget.subject.matterId) != null)
+            TriageBar(
+              matterId: (matterId ?? widget.subject.matterId)!,
+              talk: false,
+            ),
           Expanded(
             child: ListView(
               key: const Key('thread-message-list'),

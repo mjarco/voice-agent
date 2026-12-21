@@ -33,6 +33,7 @@ import 'package:voice_agent/features/location_log/presentation/location_log_scre
 import 'package:voice_agent/features/settings/advanced_settings_screen.dart';
 import 'package:voice_agent/features/settings/settings_screen.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_screen.dart';
+import 'package:voice_agent/features/triage/presentation/reminder_tap_screen.dart';
 
 GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
   initialLocation: initialLocation,
@@ -185,6 +186,12 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
               RoutineFormScreen(editId: state.pathParameters['id']!),
         ),
       ],
+    ),
+    // A timed reminder's tap: a triage's talk or the agenda (A2 of the triage).
+    GoRoute(
+      path: '/reminder/:routineId',
+      builder: (context, state) =>
+          ReminderTapScreen(routineId: state.pathParameters['routineId']!),
     ),
     GoRoute(
       path: '/matter/:id',

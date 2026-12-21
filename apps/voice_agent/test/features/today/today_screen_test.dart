@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
+import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 import 'package:voice_agent/features/today/presentation/today_screen.dart';
 
@@ -44,7 +47,7 @@ TodayView _view({String warning = ''}) => TodayView.fromMap({
       'shopping': {'to_buy': 0, 'line': ''},
     });
 
-Future<_FakeRepo> _pump(WidgetTester tester, TodayView view) async {
+Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages}) async {
   final repo = _FakeRepo(view);
   final router = GoRouter(routes: [
     GoRoute(path: '/', builder: (_, _) => const TodayScreen(field: Text('FIELD'))),
@@ -52,11 +55,13 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view) async {
     GoRoute(path: '/routine/:id', builder: (_, s) => Text('ROUTINE ${s.pathParameters['id']}')),
     GoRoute(path: '/matter/:id', builder: (_, s) => Text('MATTER ${s.pathParameters['id']}')),
     GoRoute(path: '/diet', builder: (_, _) => const Text('DIET')),
+    GoRoute(path: '/conversation/:id', builder: (_, s) => Text('THREAD ${s.uri} ${s.extra}')),
   ]);
   await tester.pumpWidget(ProviderScope(
     overrides: [
       todayRepositoryProvider.overrideWithValue(repo),
       dayStoryRepositoryProvider.overrideWithValue(FakeDayStoryRepository()),
+      if (triages != null) triagePortProvider.overrideWithValue(triages),
     ],
     child: MaterialApp.router(routerConfig: router),
   ));
@@ -64,7 +69,55 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view) async {
   return repo;
 }
 
+class _Triages implements TriagePort {
+  TriageReason? postponed;
+
+  @override
+  Future<List<Triage>> open() async => const [
+        Triage(
+          id: 't1', subjectKind: 'matter', subjectId: 'm', title: 'Remont', matterId: 'm',
+          routineId: 'a', day: '2026-11-15', slot: '12:30', picked: 'quiet_matter',
+          stuckSince: '2026-11-01', open: true,
+        ),
+      ];
+
+  @override
+  Future<Triage> talk(String id) async => (await open()).single;
+
+  @override
+  Future<void> postpone(String id,
+          {required TriageReason reason, required String text, required DateTime until}) async =>
+      postponed = reason;
+}
+
 void main() {
+  // A2 of the triage: a triage's commitment is marked; the tap opens its
+  // talk, the left swipe puts it off with a reason instead of skipping.
+  testWidgets('a triage\'s task: the left swipe puts it off with a reason', (tester) async {
+    final triages = _Triages();
+    final repo = await _pump(tester, _view(), triages: triages);
+    expect(find.text('triaż'), findsOneWidget);
+    expect(find.textContaining('nic się nie dzieje od'), findsOneWidget);
+
+    await tester.drag(find.text('Podlać kwiaty'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(repo.runs, isEmpty, reason: 'no skip for a triage');
+    await tester.tap(find.byKey(const Key('triage-reason-dont_want')));
+    await tester.tap(find.byKey(const Key('triage-until-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('triage-postpone-send')));
+    await tester.pumpAndSettle();
+    expect(triages.postponed, TriageReason.dontWant);
+    expect(find.text('Podlać kwiaty'), findsNothing, reason: 'put off, the row goes');
+  });
+
+  testWidgets('a triage\'s task: the tap opens its talk', (tester) async {
+    await _pump(tester, _view(), triages: _Triages());
+    await tester.tap(find.text('Podlać kwiaty'));
+    await tester.pumpAndSettle();
+    expect(find.text('THREAD /conversation/new?matter=m $triageStarter'), findsOneWidget);
+  });
+
   testWidgets('shows the day composed by personal-agent, with the field', (tester) async {
     await _pump(tester, _view());
     expect(find.text('Niedziela, 15 listopada'), findsOneWidget);

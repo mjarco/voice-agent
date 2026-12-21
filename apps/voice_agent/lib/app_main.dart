@@ -31,6 +31,7 @@ import 'package:voice_agent/core/notifications/data/local_notification_service.d
 import 'package:voice_agent/core/notifications/notification_providers.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
+import 'package:pa_core/core/network/triage_port.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
 import 'package:voice_agent/core/share/shared_text_channel.dart';
@@ -41,6 +42,7 @@ import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:pa_core/features/pins/data/api_pin_writer.dart';
 import 'package:pa_core/features/shopping/data/api_shopping_proposals.dart';
+import 'package:pa_core/features/triage/data/api_triages.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
 
 /// Optional hook for the dev flavor to wire telemetry between the
@@ -147,6 +149,8 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
         // Shopping proposals: core port, feature-owned adapter (voice-agent#372).
         shoppingProposalsPortProvider
             .overrideWithValue(ApiShoppingProposals(core.api)),
+        // Triages of stuck matters: core port, feature-owned adapter (A2).
+        triagePortProvider.overrideWithValue(ApiTriages(core.api)),
 
         // Agenda feature wiring — same instance as the bg isolate will use.
         agendaRepositoryProvider.overrideWithValue(agenda.repository),
