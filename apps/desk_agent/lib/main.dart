@@ -65,33 +65,46 @@ class HomeShell extends ConsumerWidget {
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
-            selectedIndex: selected.index,
-            onDestinationSelected: (i) => ref
-                .read(selectedSectionProvider.notifier)
-                .state = DeskSection.values[i],
-            labelType: NavigationRailLabelType.all,
-            leading: _RailLeading(),
-            trailing: Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: IconButton(
-                    tooltip: 'Ustawienia',
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: () => _openSettings(context),
+          // The rail scrolls when the window is too short for all eight
+          // sections plus the settings button, so the button is always
+          // reachable. IntrinsicHeight lets the trailing Expanded still push
+          // it to the bottom when there is room.
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: NavigationRail(
+                    selectedIndex: selected.index,
+                    onDestinationSelected: (i) => ref
+                        .read(selectedSectionProvider.notifier)
+                        .state = DeskSection.values[i],
+                    labelType: NavigationRailLabelType.all,
+                    leading: _RailLeading(),
+                    trailing: Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: IconButton(
+                            tooltip: 'Ustawienia',
+                            icon: const Icon(Icons.settings_outlined),
+                            onPressed: () => _openSettings(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                    destinations: [
+                      for (final s in DeskSection.values)
+                        NavigationRailDestination(
+                          icon: Icon(s.icon),
+                          label: Text(s.label),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ),
-            destinations: [
-              for (final s in DeskSection.values)
-                NavigationRailDestination(
-                  icon: Icon(s.icon),
-                  label: Text(s.label),
-                ),
-            ],
           ),
           const VerticalDivider(width: 1),
           Expanded(child: _sectionBody(context, selected)),
