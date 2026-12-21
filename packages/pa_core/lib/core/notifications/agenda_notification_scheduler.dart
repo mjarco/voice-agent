@@ -34,7 +34,10 @@ class AgendaNotificationScheduler {
   /// Whether this process already cancelled the [_retiredSummaryIds].
   bool _retiredCancelled = false;
 
-  static const String _deepLinkAgenda = '/agenda';
+  /// A reminder's tap: the route asks PA whether the commitment is a triage
+  /// (ADR-CORE-138 of personal-agent) and opens its talk, or the agenda.
+  @visibleForTesting
+  static String deepLinkOf(String routineId) => '/reminder/$routineId';
 
   /// The four daily summaries (9, 12, 15, 19) were removed for now on the
   /// owner's word (off-roadmap 2026-11-11-va-polish). The snapshot is in
@@ -145,7 +148,7 @@ class AgendaNotificationScheduler {
           title: r.routineName,
           body: r.startTime!,
           fireAt: fireAt,
-          payload: _deepLinkAgenda,
+          payload: deepLinkOf(r.routineId),
         ));
       }
     }

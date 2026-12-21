@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/models/triage.dart';
+import 'package:voice_agent/core/providers/open_triages_provider.dart';
+import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
@@ -108,6 +111,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     String? errorMessage,
   }) {
     final routineItems = response.routineItems;
+    final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final meetings = response.calendarItems;
     final ticked = response.tickedItems;
     final isEmpty = routineItems.isEmpty && meetings.isEmpty && ticked.isEmpty;
@@ -187,6 +191,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                             for (final item in routineItems)
                               _RoutineItemTile(
                                 item: item,
+                                triage: triages[item.routineId],
                                 onSkip: () => _handleResolve(
                                   item,
                                   OccurrenceStatus.skipped,
@@ -549,21 +554,27 @@ class _MeetingTile extends StatelessWidget {
 /// A routine due: a recurring one's day or a one-off task in its window.
 /// Swiping skips it; the expanded row lists its steps, ticks it off and
 /// opens its form.
-class _RoutineItemTile extends StatelessWidget {
+class _RoutineItemTile extends ConsumerWidget {
   const _RoutineItemTile({
     required this.item,
     required this.onSkip,
     required this.onComplete,
     required this.onEdit,
+    this.triage,
   });
   final AgendaRoutineItem item;
+
+  /// The triage this task is the commitment of (ADR-CORE-138 of
+  /// personal-agent): Skip becomes "Przełóż", and "Porozmawiaj" opens its talk.
+  final Triage? triage;
   final VoidCallback onSkip;
   final VoidCallback onComplete;
   final VoidCallback onEdit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final window = item.dueWindow;
+    final triage = this.triage;
     return Dismissible(
       key: Key('routine-dismiss-${item.routineId}'),
       direction: DismissDirection.endToStart,
@@ -572,17 +583,23 @@ class _RoutineItemTile extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
         child: Text(
-          'Skip',
+          triage == null ? 'Skip' : 'Przełóż',
           style: TextStyle(color: AppColors.of(context).onWarning),
         ),
       ),
       confirmDismiss: (_) async {
-        onSkip();
+        if (triage != null) {
+          await postponeTriage(context, ref, triage);
+        } else {
+          onSkip();
+        }
         return false;
       },
       child: ExpansionTile(
         key: Key('routine-item-${item.routineId}'),
-        leading: item.overdue
+        leading: triage != null
+            ? const Icon(Icons.psychology_alt_outlined)
+            : item.overdue
             ? Icon(Icons.warning, color: AppColors.of(context).warning)
             : Icon(
                 item.isOneOff ? Icons.task_alt : Icons.repeat,
@@ -594,7 +611,14 @@ class _RoutineItemTile extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (item.startTime != null) Text(item.startTime!),
-            _StatusBadge(label: item.isOneOff ? 'task' : 'routine'),
+            _StatusBadge(
+              label: triage != null
+                  ? 'triaż'
+                  : item.isOneOff
+                  ? 'task'
+                  : 'routine',
+            ),
+            if (triage != null) Text(triage.why(DateTime.now())),
             if (item.isOneOff && window != null)
               Text(
                 window.describeFrom(item.scheduledFor),
@@ -620,18 +644,33 @@ class _RoutineItemTile extends StatelessWidget {
             child: Wrap(
               spacing: 8,
               children: [
+                if (triage != null) ...[
+                  FilledButton.icon(
+                    key: Key('triage-talk-${triage.id}'),
+                    onPressed: () => openTriageTalk(context, ref, triage),
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('Porozmawiaj'),
+                  ),
+                  OutlinedButton.icon(
+                    key: Key('triage-postpone-${triage.id}'),
+                    onPressed: () => postponeTriage(context, ref, triage),
+                    icon: const Icon(Icons.schedule),
+                    label: const Text('Przełóż'),
+                  ),
+                ],
                 ElevatedButton.icon(
                   key: Key('routine-complete-${item.routineId}'),
                   onPressed: onComplete,
                   icon: const Icon(Icons.check),
                   label: const Text('Done'),
                 ),
-                OutlinedButton.icon(
-                  key: Key('routine-skip-${item.routineId}'),
-                  onPressed: onSkip,
-                  icon: const Icon(Icons.skip_next),
-                  label: const Text('Skip'),
-                ),
+                if (triage == null)
+                  OutlinedButton.icon(
+                    key: Key('routine-skip-${item.routineId}'),
+                    onPressed: onSkip,
+                    icon: const Icon(Icons.skip_next),
+                    label: const Text('Skip'),
+                  ),
                 OutlinedButton.icon(
                   key: Key('routine-edit-${item.routineId}'),
                   onPressed: onEdit,

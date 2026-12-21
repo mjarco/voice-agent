@@ -152,7 +152,8 @@ void main() {
       expect(reminder.title, 'Take the dog out');
       expect(reminder.fireAt.hour, 14);
       expect(reminder.fireAt.minute, 30);
-      expect(reminder.payload, '/agenda');
+      // The tap asks PA whether it is a triage's (A2 of the triage).
+      expect(reminder.payload, '/reminder/r1');
     });
 
     test('past start_time is not scheduled', () async {
