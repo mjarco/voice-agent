@@ -59,11 +59,11 @@ void main() {
     app.main();
     await tester.pumpAndSettle();
 
-    // 1) The shell, before any connection is set.
-    expect(find.text('Najpierw połącz z personal-agent'), findsOneWidget);
-    await _demoPause(tester, '01-shell-unconfigured');
+    // 1) The shell on launch (unconfigured on a clean machine; already on Dziś
+    //    if a previous run saved the connection — the demo clears it first).
+    await _demoPause(tester, '01-shell');
 
-    // Open Settings and fill the connection in.
+    // Open Settings and (re)enter the connection — idempotent either way.
     await tester.tap(find.byTooltip('Ustawienia'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), _paUrl);

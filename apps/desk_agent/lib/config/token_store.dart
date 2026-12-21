@@ -10,8 +10,18 @@ abstract class TokenStore {
 
 /// The real store: the OS keychain (macOS Keychain, Linux libsecret) via
 /// flutter_secure_storage.
+///
+/// On macOS it uses the file-based login keychain
+/// (`useDataProtectionKeyChain: false`) rather than the data-protection
+/// keychain, which would demand a `keychain-access-groups` entitlement and so
+/// a development signing certificate — unavailable for a locally built,
+/// ad-hoc-signed desktop app. The login keychain needs neither.
 class SecureTokenStore implements TokenStore {
-  const SecureTokenStore([this._storage = const FlutterSecureStorage()]);
+  const SecureTokenStore([
+    this._storage = const FlutterSecureStorage(
+      mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+    ),
+  ]);
 
   final FlutterSecureStorage _storage;
   static const _key = 'pa_api_token';
