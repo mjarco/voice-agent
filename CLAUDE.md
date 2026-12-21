@@ -27,8 +27,13 @@ This repo is a Dart **pub workspace** (since desk-agent A1,
 one `pubspec.lock` and `.dart_tool/` for every member, a delegating `Makefile`,
 and this file. Paths in this document (`lib/…`, `test/…`, `android/app/…`,
 `pubspec.yaml`) are **relative to `apps/voice_agent/`** unless they start with
-`apps/` or `packages/`. Future members: `packages/pa_core` (shared domain, A2)
-and `apps/desk_agent` (the macOS/desktop app, A3).
+`apps/` or `packages/`. **`packages/pa_core`** holds the shared
+personal-agent domain (since A2): the data models, the PA client and live
+stream, each feature's port and `api_*` repository, the day view, the reminder
+reconciler, and the `Telemetry` facade — both apps import it as
+`package:pa_core/…` (same sub-paths the app used, e.g.
+`package:pa_core/core/models/today.dart`). The next member is
+`apps/desk_agent` (the macOS/desktop app, A3).
 
 - Run `flutter` commands from `apps/voice_agent/` (or `flutter pub get` once at
   the root to resolve the workspace).
@@ -74,6 +79,13 @@ features/ do NOT import from other features/
   within its own directory. **Features never import from other features.**
 - **app/** contains app-level configuration (router, theme, root widget). It
   imports from `core/` and `features/`.
+- **`packages/pa_core`** (since A2) holds the shared personal-agent domain the
+  app's `core/` and `features/` used to carry: the data models, the PA client
+  and live stream, each feature's port + `api_*` repository, the day view, the
+  reminder reconciler, and the `Telemetry` facade. The app imports it as
+  `package:pa_core/…` and keeps presentation, storage, platform channels and
+  the Riverpod wiring. **The same rule holds inside pa_core**: it imports
+  nothing from the app, and its features never import each other.
 
 **Violation of the dependency rule is a blocker. Never merge code that breaks it.**
 
@@ -119,6 +131,17 @@ apps/voice_agent/           # the phone app (one workspace member)
     widgets/                # Widgets two features show (ShoppingProposalCard)
   main.dart                 # Entry point
 ```
+
+Since **A2** the shared domain moved to `packages/pa_core/` (same sub-paths):
+`core/models`, `core/network` (ApiClient, SseClient, ConnectivityService),
+`core/subject`, the notifications reconciler + its `NotificationService` port,
+the `Telemetry` facade (`core/observability/telemetry.dart`), and each PA
+feature's `domain/` + `data/` (agenda, matters, shopping, today, chat, diet,
+routines, pins, and the non-platform part of places). The app keeps each
+feature's `presentation/`, `core/storage`, `core/providers`, the platform
+channels (place reading, arrival tap), `local_notification_service`, the
+OTel/native telemetry backends, and app wiring. Tests of the moved code live
+in `packages/pa_core/test/`; shared fakes in `packages/pa_core/lib/testing/`.
 
 ### Layer Guidelines
 
