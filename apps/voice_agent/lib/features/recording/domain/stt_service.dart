@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/transcript_result.dart';
+import 'package:pa_core/core/models/transcript_result.dart';
 
 abstract class SttService {
   Future<TranscriptResult> transcribe(

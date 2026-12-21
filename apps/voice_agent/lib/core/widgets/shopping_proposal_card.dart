@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 
 /// One proposal, on a thread and on the Shopping tab. It lives in `core/`
 /// because features do not import each other (ADR-ARCH-003) and the other way

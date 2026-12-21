@@ -13,7 +13,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:record/record.dart';
 import 'package:voice_agent/core/config/vad_config.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/features/recording/data/hands_free_orchestrator.dart';
 import 'package:voice_agent/features/recording/domain/hands_free_engine.dart';
 

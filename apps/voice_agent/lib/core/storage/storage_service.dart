@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:voice_agent/core/models/sync_queue_item.dart';
-import 'package:voice_agent/core/models/transcript.dart';
-import 'package:voice_agent/core/models/transcript_with_status.dart';
+import 'package:pa_core/core/models/sync_queue_item.dart';
+import 'package:pa_core/core/models/transcript.dart';
+import 'package:pa_core/core/models/transcript_with_status.dart';
 import 'package:voice_agent/core/observability/telemetry_outbox_row.dart';
 
 abstract class StorageService {

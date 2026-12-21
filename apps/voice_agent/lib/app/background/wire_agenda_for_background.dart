@@ -8,9 +8,9 @@
 
 import 'package:timezone/timezone.dart' as tz;
 import 'package:voice_agent/core/background/workmanager_core_boot.dart';
-import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
-import 'package:voice_agent/features/agenda/data/api_agenda_repository.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
+import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
 class AgendaBackgroundBundle {
   AgendaBackgroundBundle({

@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
-import 'package:voice_agent/core/models/agenda.dart';
-import 'package:voice_agent/core/models/routine.dart';
-import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
 import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/core/providers/session_active_provider.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_state.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_state.dart';
 
 class AgendaNotifier extends StateNotifier<AgendaState> {
   AgendaNotifier(

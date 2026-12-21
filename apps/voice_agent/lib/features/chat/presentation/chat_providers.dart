@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/core/network/pin_writer.dart';
-import 'package:voice_agent/core/network/shopping_proposals_port.dart';
+import 'package:pa_core/core/network/pin_writer.dart';
+import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:voice_agent/core/providers/shopping_list_changes_provider.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
-import 'package:voice_agent/features/chat/data/api_chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/features/chat/data/api_chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/conversations_notifier.dart';
 import 'package:voice_agent/features/chat/presentation/thread_notifier.dart';
 

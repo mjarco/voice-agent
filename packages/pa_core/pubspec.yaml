@@ -1,0 +1,34 @@
+# Shared personal-agent domain for both apps of the repo (voice_agent, and
+# desk_agent from A3). Holds what is not UI and not platform: the PA data
+# models, the PA client and live stream, each feature's PA repository and
+# ports, the day view, and the reminder reconciler. The apps keep their
+# presentation and their platform channels. See
+# docs/explorations/2026-11/27-pa-macos-app/ (desk-agent, stage A2).
+#
+# A Flutter package, not pure Dart: the ports are Riverpod providers and the
+# connectivity check is a Flutter plugin, shared unchanged from voice-agent.
+name: pa_core
+description: Shared personal-agent domain — models, PA client and live stream, feature repositories and ports, the day view, the reminder reconciler.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.1
+
+# Resolved as part of the repo's pub workspace (root pubspec.yaml).
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  dio: ^5.7.0
+  connectivity_plus: ^6.1.1
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.5
+  timezone: ^0.10.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

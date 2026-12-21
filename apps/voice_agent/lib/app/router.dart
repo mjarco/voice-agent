@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:voice_agent/app/app_shell_scaffold.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
-import 'package:voice_agent/core/models/pin.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/models/pin.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_screen.dart';
 import 'package:voice_agent/features/chat/presentation/conversations_screen.dart';
 import 'package:voice_agent/features/chat/presentation/thread_screen.dart';
@@ -22,7 +22,7 @@ import 'package:voice_agent/features/debug/notifications_debug_screen.dart';
 import 'package:voice_agent/features/diet/presentation/diet_day_screen.dart';
 import 'package:voice_agent/features/diet/presentation/meal_action_card.dart';
 import 'package:voice_agent/features/diet/presentation/menu_screen.dart';
-import 'package:voice_agent/features/diet/domain/diet_models.dart';
+import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/own_meals_screen.dart';
 import 'package:voice_agent/features/diet/presentation/recipe_screen.dart';
 import 'package:voice_agent/features/diet/presentation/target_screen.dart';

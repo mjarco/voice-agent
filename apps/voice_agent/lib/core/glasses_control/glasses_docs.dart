@@ -1,4 +1,4 @@
-import 'package:voice_agent/core/models/agent_action.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 
 /// The documents voice-agent writes for the G2 glasses (workspace off-roadmap
 /// task G4, its design note drafts/01-va-gn-contract.md; glass-native's

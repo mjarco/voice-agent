@@ -6,7 +6,7 @@ import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/glasses_control/glasses_control_provider.dart';
 import 'package:voice_agent/core/glasses_control/glasses_docs.dart';
 import 'package:voice_agent/core/local_commands/local_command_provider.dart';
-import 'package:voice_agent/core/network/connectivity_service.dart';
+import 'package:pa_core/core/network/connectivity_service.dart';
 import 'package:voice_agent/core/providers/agent_reply_provider.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';

@@ -19,7 +19,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/core/observability/telemetry_outbox_row.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 

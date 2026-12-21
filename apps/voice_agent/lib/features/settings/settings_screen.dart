@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/config/app_config.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/home_widget/home_widget_provider.dart';
-import 'package:voice_agent/core/network/api_client.dart';
+import 'package:pa_core/core/network/api_client.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:voice_agent/core/providers/app_version_provider.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';

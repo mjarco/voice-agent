@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/glasses_control/glasses_docs.dart';
-import 'package:voice_agent/core/models/agent_action.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 
 /// The documents voice-agent hands glass-native (G4). The goldens are what
 /// glass-native's contract test reads (its core/src/test/resources/va-contract,

@@ -6,7 +6,7 @@ import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
-import 'package:voice_agent/features/diet/domain/diet_models.dart';
+import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/diet_days.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
 import 'package:voice_agent/features/diet/presentation/meal_correction_sheet.dart';

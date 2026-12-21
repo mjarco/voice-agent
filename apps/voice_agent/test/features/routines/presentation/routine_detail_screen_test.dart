@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_screen.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 
-import '../fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 
 Routine _morning() => sampleRoutine(
       startTime: '08:00',

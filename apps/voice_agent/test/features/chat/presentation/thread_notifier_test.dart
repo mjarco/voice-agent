@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/conversation.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
-import 'package:voice_agent/core/models/pin.dart';
-import 'package:voice_agent/core/models/shopping_proposal.dart';
-import 'package:voice_agent/core/network/api_client.dart';
-import 'package:voice_agent/core/network/pin_writer.dart';
-import 'package:voice_agent/core/network/sse_client.dart';
-import 'package:voice_agent/features/chat/domain/chat_repository.dart';
-import 'package:voice_agent/features/chat/domain/chat_state.dart';
+import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/models/pin.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/pin_writer.dart';
+import 'package:pa_core/core/network/sse_client.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:pa_core/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/thread_notifier.dart';
 
-import '../../../core/network/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 
 // ---------------------------------------------------------------------------
 // Stub helpers

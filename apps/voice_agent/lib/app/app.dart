@@ -8,7 +8,7 @@ import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/home_widget/home_widget_provider.dart';
 import 'package:voice_agent/core/home_widget/widget_tap_channel.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
-import 'package:voice_agent/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/theme/app_theme.dart';
 import 'package:voice_agent/core/widgets/aurora_background.dart';

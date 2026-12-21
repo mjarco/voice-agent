@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 import 'package:voice_agent/features/places/presentation/places_notifier.dart';
 
 import 'fakes.dart';

@@ -6,16 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:voice_agent/app/app.dart';
-import 'package:voice_agent/core/models/sync_queue_item.dart';
-import 'package:voice_agent/core/models/transcript.dart';
-import 'package:voice_agent/core/models/transcript_with_status.dart';
+import 'package:pa_core/core/models/sync_queue_item.dart';
+import 'package:pa_core/core/models/transcript.dart';
+import 'package:pa_core/core/models/transcript_with_status.dart';
 import 'package:voice_agent/core/storage/storage_provider.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/core/background/background_service_provider.dart';
-import 'package:voice_agent/core/models/agenda.dart';
-import 'package:voice_agent/core/models/routine.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
-import 'package:voice_agent/core/network/shopping_proposals_port.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_screen.dart';
@@ -24,8 +24,8 @@ import 'package:voice_agent/features/routines/presentation/routines_providers.da
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_screen.dart';
 
-import '../core/network/fake_shopping_proposals.dart';
-import '../features/routines/fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import '../features/shopping/fake_shopping_repository.dart';
 
 import '../helpers/stub_background_service.dart';

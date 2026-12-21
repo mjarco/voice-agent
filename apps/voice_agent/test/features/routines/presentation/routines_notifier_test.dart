@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/routine.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
-import 'package:voice_agent/features/routines/domain/routines_state.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_state.dart';
 import 'package:voice_agent/features/routines/presentation/routines_notifier.dart';
 
-import '../fake_routines_repository.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 
 void main() {
   late FakeRoutinesRepository repo;

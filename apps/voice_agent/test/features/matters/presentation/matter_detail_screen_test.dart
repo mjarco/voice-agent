@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/models/matter.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
-import 'package:voice_agent/features/matters/domain/matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_screen.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 

@@ -11,7 +11,7 @@ import 'package:voice_agent/core/observability/durable_span_processor.dart';
 import 'package:voice_agent/core/observability/telemetry_flush_worker.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 
-import 'telemetry.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 
 /// OTel-backed Telemetry. Persists ended spans to the SQLite outbox
 /// via [DurableSpanProcessor] and drains them over OTLP/HTTP via

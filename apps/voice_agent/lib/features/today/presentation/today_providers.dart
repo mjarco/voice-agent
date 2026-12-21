@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
-import 'package:voice_agent/features/today/data/api_day_story_repository.dart';
-import 'package:voice_agent/features/today/data/api_today_repository.dart';
-import 'package:voice_agent/features/today/domain/day_story_repository.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/features/today/data/api_day_story_repository.dart';
+import 'package:pa_core/features/today/data/api_today_repository.dart';
+import 'package:pa_core/features/today/domain/day_story_repository.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:voice_agent/features/today/presentation/day_story_notifier.dart';
 import 'package:voice_agent/features/today/presentation/today_notifier.dart';
 

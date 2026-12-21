@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
-import 'package:voice_agent/features/routines/data/api_routines_repository.dart';
-import 'package:voice_agent/features/routines/domain/routine_detail_state.dart';
-import 'package:voice_agent/features/routines/domain/routine_form_state.dart';
-import 'package:voice_agent/features/routines/domain/routines_repository.dart';
-import 'package:voice_agent/features/routines/domain/routines_state.dart';
+import 'package:pa_core/features/routines/data/api_routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
+import 'package:pa_core/features/routines/domain/routine_form_state.dart';
+import 'package:pa_core/features/routines/domain/routines_repository.dart';
+import 'package:pa_core/features/routines/domain/routines_state.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_notifier.dart';
 import 'package:voice_agent/features/routines/presentation/routine_form_notifier.dart';
 import 'package:voice_agent/features/routines/presentation/routines_notifier.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:voice_agent/features/diet/domain/diet_models.dart';
+import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
 
 /// Opens the correction of a meal (05 §2): kcal with its range, protein and

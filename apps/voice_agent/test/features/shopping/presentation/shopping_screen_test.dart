@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/providers/shopping_list_changes_provider.dart';
-import 'package:voice_agent/features/shopping/domain/shopping_models.dart';
-import 'package:voice_agent/features/shopping/domain/shopping_repository.dart';
+import 'package:pa_core/features/shopping/domain/shopping_models.dart';
+import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_notifier.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_screen.dart';
 
-import '../../../core/network/fake_shopping_proposals.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 import '../fake_shopping_repository.dart';
 
 Future<void> _pump(

@@ -8,13 +8,13 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
-import 'package:voice_agent/core/models/agenda.dart';
-import 'package:voice_agent/core/models/routine.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
-import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
-import 'package:voice_agent/features/agenda/domain/agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_screen.dart';
 

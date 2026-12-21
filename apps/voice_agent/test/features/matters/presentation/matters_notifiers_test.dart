@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:voice_agent/core/models/matter.dart';
-import 'package:voice_agent/features/matters/domain/matters_repository.dart';
-import 'package:voice_agent/features/matters/domain/matters_state.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
+import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matters_notifier.dart';
 

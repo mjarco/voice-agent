@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:voice_agent/core/notifications/agenda_notification_scheduler.dart';
+import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
 import 'package:voice_agent/core/notifications/data/local_notification_service.dart';
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
 
 /// **Service providers only** (per ADR-ARCH-008): ephemeral cross-feature
 /// state belongs in `core/providers/`. The deep-link / tap-stream providers

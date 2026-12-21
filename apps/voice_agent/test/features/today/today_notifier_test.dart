@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/home_widget/home_widget_numbers.dart';
 import 'package:voice_agent/core/home_widget/home_widget_port.dart';
 import 'package:voice_agent/core/home_widget/home_widget_provider.dart';
-import 'package:voice_agent/core/models/today.dart';
-import 'package:voice_agent/features/today/domain/today_repository.dart';
+import 'package:pa_core/core/models/today.dart';
+import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 
 class _Widget implements HomeWidgetPort {

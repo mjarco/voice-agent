@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:voice_agent/features/places/domain/place.dart';
-import 'package:voice_agent/features/places/domain/places_ports.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
 
 /// [PlaceReadingPort] over `com.voiceagent/place_reading`. While-in-use is
 /// enough: the screen is open when it reads.

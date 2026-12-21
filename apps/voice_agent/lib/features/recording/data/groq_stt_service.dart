@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
-import 'package:voice_agent/core/models/transcript_result.dart';
-import 'package:voice_agent/core/observability/telemetry.dart';
+import 'package:pa_core/core/models/transcript_result.dart';
+import 'package:pa_core/core/observability/telemetry.dart';
 import 'package:voice_agent/features/recording/domain/stt_exception.dart';
 import 'package:voice_agent/features/recording/domain/stt_service.dart';
 

@@ -4,10 +4,10 @@ import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
-import 'package:voice_agent/core/models/sync_queue_item.dart';
-import 'package:voice_agent/core/models/transcript_with_status.dart';
-import 'package:voice_agent/core/models/sync_status.dart';
-import 'package:voice_agent/core/models/transcript.dart';
+import 'package:pa_core/core/models/sync_queue_item.dart';
+import 'package:pa_core/core/models/transcript_with_status.dart';
+import 'package:pa_core/core/models/sync_status.dart';
+import 'package:pa_core/core/models/transcript.dart';
 import 'package:voice_agent/core/observability/telemetry_outbox_row.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 

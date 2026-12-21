@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:voice_agent/core/notifications/domain/notification_service.dart';
+import 'package:pa_core/core/notifications/domain/notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
 
 /// Debug screen exposing the in-memory snapshot of currently scheduled OS
