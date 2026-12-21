@@ -19,6 +19,23 @@ owner gates, branch/PR/merge rules, ADR rules — is defined
 once for all projects in the workspace root CLAUDE.md (one directory up).
 This file covers only what is specific to this project.
 
+### Repository layout — a pub workspace
+
+This repo is a Dart **pub workspace** (since desk-agent A1,
+`docs/explorations/2026-11/27-pa-macos-app/`). The phone app lives in
+**`apps/voice_agent/`**; the repo root holds the workspace `pubspec.yaml`,
+one `pubspec.lock` and `.dart_tool/` for every member, a delegating `Makefile`,
+and this file. Paths in this document (`lib/…`, `test/…`, `android/app/…`,
+`pubspec.yaml`) are **relative to `apps/voice_agent/`** unless they start with
+`apps/` or `packages/`. Future members: `packages/pa_core` (shared domain, A2)
+and `apps/desk_agent` (the macOS/desktop app, A3).
+
+- Run `flutter` commands from `apps/voice_agent/` (or `flutter pub get` once at
+  the root to resolve the workspace).
+- `make` at the repo root forwards every target to `apps/voice_agent`, so the
+  workspace commands (`make -C projects/voice-agent verify`, `… test`, `… tag`,
+  `… install-android`) are unchanged.
+
 ### Docs Map
 
 - Design history (`Pnnn`, `0nn`) was deleted; read it from the tag:
@@ -64,21 +81,23 @@ features/ do NOT import from other features/
 
 ```bash
 # Features must not import from other features
-grep -r "import.*features/" lib/features/recording/ | grep -v "features/recording" && echo "VIOLATION" || echo "OK"
-grep -r "import.*features/" lib/features/transcript/ | grep -v "features/transcript" && echo "VIOLATION" || echo "OK"
-grep -r "import.*features/" lib/features/api_sync/ | grep -v "features/api_sync" && echo "VIOLATION" || echo "OK"
-grep -r "import.*features/" lib/features/history/ | grep -v "features/history" && echo "VIOLATION" || echo "OK"
-grep -r "import.*features/" lib/features/settings/ | grep -v "features/settings" && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/features/recording/ | grep -v "features/recording" && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/features/transcript/ | grep -v "features/transcript" && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/features/api_sync/ | grep -v "features/api_sync" && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/features/history/ | grep -v "features/history" && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/features/settings/ | grep -v "features/settings" && echo "VIOLATION" || echo "OK"
 
 # Core must not import features or app
-grep -r "import.*features/" lib/core/ && echo "VIOLATION" || echo "OK"
-grep -r "import.*app/" lib/core/ && echo "VIOLATION" || echo "OK"
+grep -r "import.*features/" apps/voice_agent/lib/core/ && echo "VIOLATION" || echo "OK"
+grep -r "import.*app/" apps/voice_agent/lib/core/ && echo "VIOLATION" || echo "OK"
 ```
 
 ### Directory Structure
 
 ```
-lib/
+# repo root: pubspec.yaml (workspace), Makefile (delegates), pubspec.lock, .dart_tool/
+apps/voice_agent/           # the phone app (one workspace member)
+  lib/
   app/                      # App-level config, theme, routes
     app.dart                # MaterialApp + ProviderScope + GoRouter
     router.dart             # StatefulShellRoute + all route definitions
