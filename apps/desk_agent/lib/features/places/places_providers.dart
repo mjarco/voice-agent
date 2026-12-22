@@ -25,12 +25,18 @@ class PlacesData {
 }
 
 /// The owner's places, read from personal-agent (`GET /places`), with the
-/// store-type catalogue that labels them. Read-only in this slice (A3 D12);
-/// adding and editing a place come later. Refetched on refresh and whenever
-/// the client changes.
+/// store-type catalogue that labels them. Refetched on refresh, after a save
+/// or a delete (A16), and whenever the client changes.
 final placesProvider = FutureProvider.autoDispose<PlacesData>((ref) async {
   final repo = ref.watch(placesRepositoryProvider);
   final places = await repo.fetchPlaces();
   final storeTypes = await repo.fetchStoreTypes();
   return PlacesData(places: places, storeTypes: storeTypes);
 });
+
+/// Whether the map draws OpenStreetMap's tiles; widget tests turn it off,
+/// having no network.
+final placesMapTilesProvider = Provider<bool>((ref) => true);
+
+/// The clock a saved place is stamped with (`created_at`, `updated_at`).
+final placesClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
