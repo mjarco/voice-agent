@@ -79,6 +79,7 @@ void main() {
   AgendaResponse responseFor(
     String date, {
     List<AgendaRoutineItem> routineItems = const [],
+    List<AgendaCalendarItem> calendarItems = const [],
   }) =>
       AgendaResponse(
         date: date,
@@ -86,6 +87,24 @@ void main() {
         from: '${date}T00:00:00Z',
         to: '${date}T23:59:59Z',
         routineItems: routineItems,
+        calendarItems: calendarItems,
+      );
+
+  AgendaCalendarItem meeting(
+    String uid, {
+    required String title,
+    required String start,
+    required String end,
+    bool allDay = false,
+    String calendar = 'PRIV',
+  }) =>
+      AgendaCalendarItem(
+        calendar: calendar,
+        uid: uid,
+        title: title,
+        start: start,
+        end: end,
+        allDay: allDay,
       );
 
   AgendaRoutineItem routine(
@@ -150,8 +169,10 @@ void main() {
       expect(routineIds.length, 1);
       final reminder = snapshot[routineIds.first]!;
       expect(reminder.title, 'Take the dog out');
+      // A6: the reminder sounds 3 minutes before the start (14:30 → 14:27).
       expect(reminder.fireAt.hour, 14);
-      expect(reminder.fireAt.minute, 30);
+      expect(reminder.fireAt.minute, 27);
+      expect(reminder.body, 'o 14:30');
       // The tap asks PA whether it is a triage's (A2 of the triage).
       expect(reminder.payload, '/reminder/r1');
     });
@@ -214,6 +235,106 @@ void main() {
       );
       final snapshot = await service.currentlyScheduled();
       expect(snapshot.keys.where((id) => id >= 3000000), isEmpty);
+    });
+  });
+
+  group('calendar meetings (A6)', () {
+    test('a future timed meeting fires 3 min before, id in 100k–999k',
+        () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', calendarItems: [
+          meeting('m1',
+              title: 'Dentist',
+              start: '2026-05-17T15:40:00+02:00',
+              end: '2026-05-17T16:10:00+02:00'),
+        ]),
+        sessionActive: false,
+      );
+      final snapshot = await service.currentlyScheduled();
+      final ids = snapshot.keys.where((id) => id >= 100000 && id < 1000000);
+      expect(ids.length, 1);
+      final reminder = snapshot[ids.first]!;
+      expect(reminder.title, 'Dentist');
+      expect(reminder.fireAt.hour, 15);
+      expect(reminder.fireAt.minute, 37); // 15:40 − 3 min, Europe/Warsaw
+      expect(reminder.body, 'o 15:40');
+      expect(reminder.payload, '/agenda');
+    });
+
+    test('an all-day entry is not scheduled', () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', calendarItems: [
+          meeting('m1',
+              title: 'Holiday',
+              start: '2026-05-17',
+              end: '2026-05-17',
+              allDay: true),
+        ]),
+        sessionActive: false,
+      );
+      final snapshot = await service.currentlyScheduled();
+      expect(snapshot.keys.where((id) => id >= 100000 && id < 1000000),
+          isEmpty);
+    });
+
+    test('a meeting less than the lead away is not scheduled', () async {
+      // now 15:38, meeting 15:40 → fire-at 15:37 is already past.
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 15, 38));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', calendarItems: [
+          meeting('m1',
+              title: 'Soon',
+              start: '2026-05-17T15:40:00+02:00',
+              end: '2026-05-17T16:00:00+02:00'),
+        ]),
+        sessionActive: false,
+      );
+      final snapshot = await service.currentlyScheduled();
+      expect(snapshot.keys.where((id) => id >= 100000 && id < 1000000),
+          isEmpty);
+    });
+
+    test('a meeting is not gated by a hands-free session', () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', calendarItems: [
+          meeting('m1',
+              title: 'Standup',
+              start: '2026-05-17T15:40:00+02:00',
+              end: '2026-05-17T16:00:00+02:00'),
+        ]),
+        sessionActive: true,
+      );
+      final snapshot = await service.currentlyScheduled();
+      expect(snapshot.keys.where((id) => id >= 100000 && id < 1000000).length,
+          1);
+    });
+
+    test('the same meeting produces a stable id across runs', () async {
+      Future<int> idFor(FakeNotificationService svc) async {
+        final s = AgendaNotificationScheduler(
+          service: svc,
+          location: warsaw,
+          clock: () => DateTime(2026, 5, 17, 8, 0),
+        );
+        await s.reconcile(
+          responseFor('2026-05-17', calendarItems: [
+            meeting('m1',
+                title: 'Dentist',
+                start: '2026-05-17T15:40:00+02:00',
+                end: '2026-05-17T16:10:00+02:00'),
+          ]),
+          sessionActive: false,
+        );
+        return (await svc.currentlyScheduled())
+            .keys
+            .firstWhere((k) => k >= 100000 && k < 1000000);
+      }
+
+      expect(await idFor(FakeNotificationService()),
+          await idFor(FakeNotificationService()));
     });
   });
 
@@ -381,17 +502,23 @@ void main() {
       await scheduler.reconcile(
         responseFor('2026-05-17', routineItems: [
           routine('r1', name: 'X', startTime: '14:30'),
+        ], calendarItems: [
+          meeting('m1',
+              title: 'Dentist',
+              start: '2026-05-17T15:40:00+02:00',
+              end: '2026-05-17T16:10:00+02:00'),
         ]),
         sessionActive: false,
       );
       final snapshot = await service.currentlyScheduled();
       for (final id in snapshot.keys) {
-        // Summaries 1000-1003, action items 2M-2.999M reserved (P041), routines 3M+ (CRC32-derived).
-        // No id should fall in 1004-1999999 (gap) or 2000000-2999999 (P041 reserved, not used by T1).
+        // Summaries 1000-1003, meetings 100k-999k (ADR-NOTIF-005), action
+        // items 2M-2.999M reserved (P041), routines 3M+ (CRC32-derived).
         final isSummary = id >= 1000 && id <= 1003;
+        final isMeeting = id >= 100000 && id < 1000000;
         final isRoutine = id >= 3000000;
         expect(
-          isSummary || isRoutine,
+          isSummary || isMeeting || isRoutine,
           isTrue,
           reason: 'id $id outside reserved ranges',
         );
