@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
+
+import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/conversations/conversations_providers.dart';
+
+/// Rozmowy — the owner's recent conversations with the agent, read from
+/// personal-agent. Read-only in this slice (A3 D9); opening a conversation and
+/// chatting come later.
+class ConversationsScreen extends ConsumerWidget {
+  const ConversationsScreen({super.key, this.onOpenSettings});
+
+  final VoidCallback? onOpenSettings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final configured = ref.watch(deskConfigProvider).isConfigured;
+    if (!configured) {
+      return NotConnected(onOpenSettings: onOpenSettings);
+    }
+
+    final conversations = ref.watch(conversationsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Rozmowy',
+          onRefresh: () => ref.invalidate(conversationsProvider),
+          busy: conversations.isLoading,
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: conversations.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => SectionError(
+              message: '$e',
+              onRetry: () => ref.invalidate(conversationsProvider),
+            ),
+            data: (items) => _ConversationsBody(items: items),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConversationsBody extends StatelessWidget {
+  const _ConversationsBody({required this.items});
+
+  final List<Conversation> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      final theme = Theme.of(context);
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.forum_outlined,
+                size: 40, color: theme.colorScheme.outline),
+            const SizedBox(height: 12),
+            Text('Brak rozmów.', style: theme.textTheme.bodyLarge),
+          ],
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      children: [for (final c in items) _ConversationCard(conversation: c)],
+    );
+  }
+}
+
+class _ConversationCard extends StatelessWidget {
+  const _ConversationCard({required this.conversation});
+
+  final Conversation conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = conversation;
+    final title = (c.firstMessagePreview?.trim().isNotEmpty ?? false)
+        ? c.firstMessagePreview!.trim()
+        : _subjectLabel(c.subject);
+    final voice = c.channel == 'voice';
+    final muted = c.status == ConversationStatus.closed;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(voice ? Icons.mic_none : Icons.keyboard_outlined,
+                size: 20, color: theme.colorScheme.outline),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: muted ? theme.colorScheme.outline : null,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _meta(c),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.outline),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _meta(Conversation c) {
+    final parts = <String>[
+      _when(c.lastEventAt ?? c.createdAt),
+      '${c.eventCount} ${c.eventCount == 1 ? 'wiadomość' : 'wiadomości'}',
+    ];
+    if (c.onMatter && (c.matterTitle?.isNotEmpty ?? false)) {
+      parts.add(c.matterTitle!);
+    }
+    if (c.status == ConversationStatus.closed) parts.add('zamknięta');
+    return parts.join(' · ');
+  }
+
+  String _subjectLabel(String subject) => switch (subject) {
+        'matter' => 'Rozmowa o sprawie',
+        'diet' => 'Rozmowa o jedzeniu',
+        _ => 'Rozmowa dnia',
+      };
+
+  /// `HH:MM` for today, else `YYYY-MM-DD`.
+  String _when(DateTime t) {
+    final l = t.toLocal();
+    final now = DateTime.now();
+    final sameDay = l.year == now.year && l.month == now.month && l.day == now.day;
+    String two(int n) => n.toString().padLeft(2, '0');
+    if (sameDay) return '${two(l.hour)}:${two(l.minute)}';
+    return '${l.year}-${two(l.month)}-${two(l.day)}';
+  }
+}
