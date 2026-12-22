@@ -379,7 +379,7 @@ void main() {
       ]);
     });
 
-    testWidgets('a task is archived only after a yes', (t) async {
+    testWidgets('a task is unlinked or archived only after a yes', (t) async {
       final repo = await open(t);
       await t.tap(find.byKey(const Key('matter-task-archive-r1')));
       await t.pumpAndSettle();
@@ -387,11 +387,11 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.calls, isEmpty);
 
-      await t.tap(find.byKey(const Key('matter-task-archive-r1')));
+      await t.tap(find.byKey(const Key('matter-task-unlink-r1')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('matter-confirm')));
       await t.pumpAndSettle();
-      expect(repo.calls, ['archive r1']);
+      expect(repo.calls, ['unlink m1 l-r1']);
     });
 
     testWidgets('a pin is joined from the picker; a routine of another matter '
