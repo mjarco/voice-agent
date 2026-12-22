@@ -76,6 +76,11 @@ abstract class MattersRepository {
 
   Future<void> unlink(String id, String linkId);
 
+  /// Joins a routine or a pin ([kind], by its id; a pin by its record id) to
+  /// the matter. A thing joins one matter at most: one joined elsewhere is
+  /// refused with `link_taken` (a [MatterRefusedException]).
+  Future<MatterLink> link(String id, MatterLinkKind kind, String targetId);
+
   // The matter's agenda (personal-agent's ADR-API-126): its routines, read and
   // changed through the routines' routes.
 

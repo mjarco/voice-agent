@@ -226,6 +226,47 @@ void main() {
       ]);
     });
 
+    test('a routine or a pin is joined by kind and id, from the phone',
+        () async {
+      api.next = ApiSuccess(
+        statusCode: 201,
+        body: jsonEncode({
+          'data': {
+            'id': 'l7',
+            'kind': 'pin',
+            'target_id': 'p1',
+            'label': 'Hydraulik',
+            'created_at': '2026-12-22T10:00:00Z',
+          },
+        }),
+      );
+      final link = await repo.link('m1', MatterLinkKind.pin, 'p1');
+      final (method, path, body) = api.requests.single;
+      expect('$method $path', 'POST /matters/m1/links');
+      expect(body, {'kind': 'pin', 'target_id': 'p1', 'source': 'phone'});
+      expect(link.id, 'l7');
+      expect(link.kind, MatterLinkKind.pin);
+      expect(link.label, 'Hydraulik');
+    });
+
+    test('a thing joined elsewhere is refused as link_taken', () async {
+      api.next = ApiPermanentFailure(
+        statusCode: 409,
+        message: 'Conflict',
+        body: jsonEncode({
+          'error': {
+            'code': 'link_taken',
+            'message': 'To jest już dołączone do tej albo innej sprawy',
+          },
+        }),
+      );
+      expect(
+        repo.link('m1', MatterLinkKind.routine, 'r1'),
+        throwsA(isA<MatterRefusedException>()
+            .having((e) => e.code, 'code', 'link_taken')),
+      );
+    });
+
     test('a refusal without an error envelope is a general failure',
         () async {
       api.next = const ApiPermanentFailure(

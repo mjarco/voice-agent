@@ -113,6 +113,22 @@ class ApiMattersRepository implements MattersRepository {
       );
 
   @override
+  Future<MatterLink> link(
+    String id,
+    MatterLinkKind kind,
+    String targetId,
+  ) async {
+    final data = _data(await _apiClient.postJson(
+      '/matters/$id/links',
+      data: {'kind': kind.name, 'target_id': targetId, 'source': _source},
+    ));
+    if (data is! Map<String, dynamic>) {
+      throw MattersGeneralException('Missing data envelope');
+    }
+    return MatterLink.fromMap(data);
+  }
+
+  @override
   Future<List<Routine>> fetchTasks(String matterId) async {
     final data = _data(await _apiClient.get(
       '/routines',

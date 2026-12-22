@@ -91,6 +91,20 @@ void main() {
       expect(r.createdAt, DateTime.utc(2026, 11, 9, 8));
     });
 
+    test('reads the matter it is joined to, and none without one', () {
+      final joined = Routine.fromMap({
+        ..._oneOffMap(),
+        'matter': {'id': 'm1', 'title': 'Remont'},
+      });
+      expect(joined.matterId, 'm1');
+      expect(joined.matterTitle, 'Remont');
+      expect(joined.toMap()['matter'], {'id': 'm1', 'title': 'Remont'});
+
+      final alone = Routine.fromMap(_oneOffMap());
+      expect(alone.matterId, isNull);
+      expect(alone.toMap().containsKey('matter'), isFalse);
+    });
+
     test('reads a resolved someday routine and existing', () {
       final r = Routine.fromMap({
         ..._oneOffMap(),
