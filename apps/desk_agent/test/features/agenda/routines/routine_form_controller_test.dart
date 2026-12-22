@@ -38,6 +38,11 @@ void main() {
       },
     );
 
+    test('a create is sent with a source personal-agent accepts', () {
+      // PA validates source as web / phone / chat / migration (A10 D2).
+      expect(_input.toCreateMap()['source'], 'phone');
+    });
+
     test('an edit with nothing changed sends nothing', () async {
       final repo = FakeRoutinesRepository()
         ..detail = sampleRoutine(
