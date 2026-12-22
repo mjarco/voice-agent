@@ -1,0 +1,657 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
+
+import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_words.dart';
+import 'package:desk_agent/features/matters/matters_providers.dart';
+
+/// One matter as a place to act from (A11 D1): its state and fields on the
+/// left with its agenda and what is joined to it, its history on the right.
+/// Every write of the phone and the web is here, plus the title and joining
+/// a routine or a pin. Pushed over the Sprawy section; Back returns to the
+/// list.
+class MatterPage extends ConsumerStatefulWidget {
+  const MatterPage({super.key, required this.matterId});
+
+  final String matterId;
+
+  @override
+  ConsumerState<MatterPage> createState() => _MatterPageState();
+}
+
+class _MatterPageState extends ConsumerState<MatterPage> {
+  String get _id => widget.matterId;
+
+  DateTime _now() => ref.read(mattersClockProvider)();
+
+  void _reload() {
+    ref.invalidate(matterDetailProvider(_id));
+    ref.invalidate(matterTasksProvider(_id));
+    ref.invalidate(mattersProvider);
+    ref.invalidate(linkCandidatesProvider);
+  }
+
+  /// Runs a write, reads the matter again, and on failure says what failed
+  /// with the server's message. True on success.
+  Future<bool> _run(
+    String what,
+    Future<void> Function(MattersRepository repo) call,
+  ) async {
+    final repo = ref.read(mattersRepositoryProvider);
+    try {
+      await call(repo);
+      if (mounted) _reload();
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      showMatterError(context, what, e is MattersException ? e.message : '$e');
+      _reload();
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(matterDetailProvider(_id));
+    final d = detail.value;
+    final proposed = d?.matter.status == MatterStatus.proposed;
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                d?.matter.title ?? 'Sprawa',
+                key: const Key('matter-title'),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (d != null && !proposed)
+              IconButton(
+                key: const Key('matter-edit-title'),
+                tooltip: 'Zmień tytuł',
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                onPressed: () => _editTitle(d.matter.title),
+              ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Odśwież',
+            icon: const Icon(Icons.refresh),
+            onPressed: _reload,
+          ),
+          if (d != null && !proposed)
+            IconButton(
+              key: const Key('matter-delete'),
+              tooltip: 'Usuń sprawę',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _delete,
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: detail.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => SectionError(message: '$e', onRetry: _reload),
+        data: _body,
+      ),
+    );
+  }
+
+  Widget _body(MatterDetail d) {
+    final proposed = d.matter.status == MatterStatus.proposed;
+    final left = <Widget>[
+      if (proposed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: ProposedActions(
+            idSuffix: d.id,
+            onAccept: (s) => _run('przyjąć', (r) => r.accept(_id, s)),
+            onDrop: _drop,
+          ),
+        ),
+      _stateCard(d),
+      if (!proposed) ...[_agenda(d), _joined(d)],
+    ];
+    final right = <Widget>[_history(d)];
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 900) {
+          return ListView(
+            key: const Key('matter-page-list'),
+            padding: const EdgeInsets.all(24),
+            children: [...left, ...right],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ListView(
+                key: const Key('matter-page-list'),
+                padding: const EdgeInsets.fromLTRB(24, 24, 12, 24),
+                children: left,
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 24, 24, 24),
+                children: right,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ── The state ────────────────────────────────────────────────────────────
+
+  Widget _stateCard(MatterDetail d) {
+    final m = d.matter;
+    final proposed = m.status == MatterStatus.proposed;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        children: [
+          ListTile(
+            title: Text(statusLine(m, _now()), key: const Key('matter-status')),
+            trailing: proposed
+                ? null
+                : PopupMenuButton<MatterStatus>(
+                    key: const Key('matter-status-menu'),
+                    icon: const Icon(Icons.swap_horiz),
+                    tooltip: 'Zmień status',
+                    onSelected: (s) => _run(
+                      'zmienić statusu',
+                      (r) => r.editMatter(_id, status: s),
+                    ),
+                    itemBuilder: (_) => [
+                      for (final s in const [
+                        MatterStatus.active,
+                        MatterStatus.waiting,
+                        MatterStatus.paused,
+                        MatterStatus.closed,
+                      ])
+                        PopupMenuItem(
+                          key: Key('matter-status-${s.name}'),
+                          value: s,
+                          enabled: s != m.status,
+                          child: Text(s.label),
+                        ),
+                    ],
+                  ),
+          ),
+          _field(
+            'next-step',
+            'Następny krok',
+            m.nextStep,
+            (r, v) => r.editMatter(_id, nextStep: v),
+          ),
+          _field(
+            'waiting-for',
+            'Czeka na',
+            m.waitingFor,
+            (r, v) => r.editMatter(_id, waitingFor: v),
+          ),
+          _field(
+            'keywords',
+            'Słowa kluczowe',
+            m.keywords,
+            (r, v) => r.editMatter(_id, keywords: v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(
+    String key,
+    String title,
+    String value,
+    Future<void> Function(MattersRepository r, String v) save,
+  ) {
+    return ListTile(
+      key: Key('matter-field-$key'),
+      dense: true,
+      title: Text(title),
+      subtitle: Text(value.isEmpty ? '—' : value),
+      trailing: IconButton(
+        key: Key('matter-edit-$key'),
+        icon: const Icon(Icons.edit_outlined),
+        tooltip: 'Zmień',
+        onPressed: () async {
+          final text = await askMatterText(
+            context,
+            title: title,
+            initial: value,
+          );
+          if (text == null || text == value) return;
+          await _run('zapisać', (r) => save(r, text));
+        },
+      ),
+    );
+  }
+
+  Future<void> _editTitle(String title) async {
+    final text = await askMatterText(context, title: 'Tytuł', initial: title);
+    if (text == null || text.isEmpty || text == title) return;
+    await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
+  }
+
+  // ── The agenda ───────────────────────────────────────────────────────────
+
+  Widget _agenda(MatterDetail d) {
+    final tasks = ref.watch(matterTasksProvider(_id));
+    final routineLinks = {
+      for (final l in d.links)
+        if (l.kind == MatterLinkKind.routine) l.targetId: l,
+    };
+    return _Block(
+      title: 'Agenda sprawy',
+      actions: [
+        TextButton.icon(
+          key: const Key('matter-add-task'),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Dodaj zadanie'),
+          onPressed: _addTask,
+        ),
+        TextButton.icon(
+          key: const Key('matter-link'),
+          icon: const Icon(Icons.link, size: 18),
+          label: const Text('Dołącz…'),
+          onPressed: () => _link(d),
+        ),
+      ],
+      children: tasks.when(
+        loading: () => [const LinearProgressIndicator()],
+        error: (e, _) => [
+          ListTile(
+            key: const Key('matter-tasks-error'),
+            dense: true,
+            title: const Text('Nie udało się wczytać zadań'),
+            trailing: TextButton(
+              onPressed: () => ref.invalidate(matterTasksProvider(_id)),
+              child: const Text('Ponów'),
+            ),
+          ),
+        ],
+        data: (list) => list.isEmpty
+            ? [
+                const ListTile(
+                  key: Key('matter-tasks-empty'),
+                  dense: true,
+                  title: Text('Brak zadań. Dodaj albo dołącz istniejące.'),
+                ),
+              ]
+            : [for (final t in list) _taskRow(t, routineLinks[t.id])],
+      ),
+    );
+  }
+
+  Widget _taskRow(MatterTask t, MatterLink? link) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      key: Key('matter-task-${t.id}'),
+      dense: true,
+      leading: SizedBox(
+        width: 110,
+        child: Text(
+          t.overdue ? '! ${t.when}' : t.when,
+          style: t.overdue
+              ? TextStyle(color: scheme.error, fontWeight: FontWeight.bold)
+              : null,
+        ),
+      ),
+      title: Text(t.routine.name),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (t.canTick)
+            IconButton(
+              key: Key('matter-task-done-${t.id}'),
+              tooltip: 'Zrobione',
+              icon: const Icon(Icons.check),
+              onPressed: () => _done(t),
+            ),
+          if (link != null)
+            IconButton(
+              key: Key('matter-task-unlink-${t.id}'),
+              tooltip: 'Odłącz od sprawy',
+              icon: const Icon(Icons.link_off),
+              onPressed: () => _unlink(link),
+            ),
+          IconButton(
+            key: Key('matter-task-archive-${t.id}'),
+            tooltip: 'Usuń z agendy',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _archive(t),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addTask() async {
+    final task = await askMatterTask(context, _now());
+    if (task == null || !mounted) return;
+    await _run(
+      'dodać zadania',
+      (r) => r.addTask(_id, task.name, dueOn: task.dueOn),
+    );
+  }
+
+  Future<void> _done(MatterTask t) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(mattersRepositoryProvider);
+    final ok = await _run(
+      'odhaczyć zadania',
+      (r) => r.resolveTask(t.id, scheduledFor: t.scheduledFor),
+    );
+    if (!ok) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('matter-task-snackbar'),
+          content: Text('Zrobione: ${t.routine.name}'),
+          persist: false,
+          action: SnackBarAction(
+            key: const Key('matter-task-undo'),
+            label: 'Cofnij',
+            // The page may be gone by then: the undo still goes out.
+            onPressed: () => mounted
+                ? _run(
+                    'cofnąć',
+                    (r) => r.unresolveTask(t.id, scheduledFor: t.scheduledFor),
+                  )
+                : repo.unresolveTask(t.id, scheduledFor: t.scheduledFor),
+          ),
+        ),
+      );
+  }
+
+  /// Off the agenda: archived, which personal-agent never takes back, so it
+  /// is asked first (A11 D1).
+  Future<void> _archive(MatterTask t) async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-task-archive-dialog'),
+      title: 'Usunąć z agendy?',
+      content:
+          '„${t.routine.name}” trafi do archiwum rutyn i nie wróci. '
+          'Żeby tylko odpiąć je od sprawy, wybierz „Odłącz”.',
+      action: 'Usuń',
+    );
+    if (yes != true || !mounted) return;
+    await _run('usunąć zadania', (r) => r.archiveTask(t.id));
+  }
+
+  // ── What is joined ──────────────────────────────────────────────────────
+
+  /// Pins, and the routines that are not on the agenda (done, paused, ended
+  /// or archived: a link carries no status, so one label says it), each with
+  /// Odłącz.
+  Widget _joined(MatterDetail d) {
+    final open = ref.watch(matterTasksProvider(_id)).value ?? const [];
+    final onAgenda = {for (final t in open) t.id};
+    final rows = [
+      for (final l in d.links)
+        if (l.kind == MatterLinkKind.pin ||
+            (l.kind == MatterLinkKind.routine &&
+                !onAgenda.contains(l.targetId)))
+          l,
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return _Block(
+      title: 'Dołączone',
+      children: [
+        for (final l in rows)
+          ListTile(
+            key: Key('matter-joined-${l.id}'),
+            dense: true,
+            enabled: !l.missing,
+            leading: Icon(
+              l.kind == MatterLinkKind.pin
+                  ? Icons.push_pin_outlined
+                  : Icons.event_repeat_outlined,
+            ),
+            title: Text(l.label.isEmpty ? l.targetId : l.label),
+            subtitle: l.missing
+                ? const Text('już nie istnieje')
+                : l.kind == MatterLinkKind.routine
+                ? const Text(
+                    'poza agendą: zrobione, wstrzymane, zakończone '
+                    'albo w archiwum',
+                  )
+                : null,
+            trailing: IconButton(
+              key: Key('matter-link-remove-${l.id}'),
+              icon: const Icon(Icons.link_off),
+              tooltip: 'Odłącz',
+              onPressed: () => _unlink(l),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _link(MatterDetail d) async {
+    final picked = await pickLinkTarget(
+      context,
+      matterId: _id,
+      joined: {for (final l in d.links) l.targetId},
+    );
+    if (picked == null || !mounted) return;
+    await _run('dołączyć', (r) => r.link(_id, picked.kind, picked.targetId));
+  }
+
+  Future<void> _unlink(MatterLink l) async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-unlink-dialog'),
+      title: 'Odłączyć od sprawy?',
+      content:
+          '„${l.label.isEmpty ? l.targetId : l.label}” przestanie '
+          'należeć do tej sprawy; samo zostaje.',
+      action: 'Odłącz',
+    );
+    if (yes != true || !mounted) return;
+    await _run('odłączyć', (r) => r.unlink(_id, l.id));
+  }
+
+  // ── The history ──────────────────────────────────────────────────────────
+
+  Widget _history(MatterDetail d) {
+    final story = _story(d);
+    return _Block(
+      title: 'Historia',
+      actions: [
+        TextButton.icon(
+          key: const Key('matter-add-entry'),
+          icon: const Icon(Icons.note_add_outlined, size: 18),
+          label: const Text('Dodaj wpis'),
+          onPressed: _addEntry,
+        ),
+      ],
+      children: [
+        if (story.isEmpty)
+          const ListTile(
+            dense: true,
+            title: Text('Nic się jeszcze nie wydarzyło.'),
+          ),
+        for (final s in story) _storyRow(s),
+      ],
+    );
+  }
+
+  List<_StoryLine> _story(MatterDetail d) {
+    final lines = <_StoryLine>[
+      for (final e in d.timeline)
+        if (!isConversationBookkeeping(e))
+          _StoryLine(at: e.createdAt, day: e.day, text: storyText(e), entry: e),
+      for (final l in d.links)
+        if (l.kind == MatterLinkKind.conversation && !l.missing)
+          _StoryLine(
+            at: l.lastAt ?? l.createdAt,
+            day: l.day ?? '',
+            text:
+                'Rozmowa: ${l.label.isEmpty ? '…' : l.label}'
+                '${l.turns > 0 ? ' (${l.turns})' : ''}',
+            conversation: l,
+          ),
+    ];
+    lines.sort((a, b) {
+      final ta = a.at, tb = b.at;
+      if (ta == null || tb == null) return tb == null ? -1 : 1;
+      return tb.compareTo(ta);
+    });
+    return lines;
+  }
+
+  Widget _storyRow(_StoryLine s) {
+    final theme = Theme.of(context);
+    final e = s.entry;
+    final c = s.conversation;
+    return ListTile(
+      key: Key(
+        c != null
+            ? 'matter-story-conversation-${c.targetId}'
+            : 'matter-story-${e?.id ?? s.text.hashCode}',
+      ),
+      dense: true,
+      leading: SizedBox(
+        width: 72,
+        child: Text(
+          relativeDay(s.at, s.day, _now()),
+          style: theme.textTheme.bodySmall,
+        ),
+      ),
+      title: Text(s.text),
+      trailing: c != null
+          ? IconButton(
+              key: Key('matter-link-remove-${c.id}'),
+              icon: const Icon(Icons.link_off),
+              tooltip: 'Odłącz rozmowę',
+              onPressed: () => _unlink(c),
+            )
+          : e != null && e.removable && e.kind == MatterEntryKind.note
+          ? IconButton(
+              key: Key('matter-entry-delete-${e.id}'),
+              icon: const Icon(Icons.close),
+              tooltip: 'Usuń wpis',
+              onPressed: () => _removeEntry(e),
+            )
+          : null,
+    );
+  }
+
+  Future<void> _addEntry() async {
+    final text = await askMatterText(
+      context,
+      title: 'Dodaj wpis',
+      multiline: true,
+      hint: 'Co się wydarzyło, jednym zdaniem',
+    );
+    if (text == null || text.isEmpty || !mounted) return;
+    await _run('dodać wpisu', (r) => r.addEntry(_id, text));
+  }
+
+  Future<void> _removeEntry(MatterEntry e) async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-entry-delete-dialog'),
+      title: 'Usunąć wpis?',
+      content: '„${e.text}”',
+      action: 'Usuń',
+    );
+    if (yes != true || !mounted) return;
+    await _run('usunąć wpisu', (r) => r.deleteEntry(_id, e.id!));
+  }
+
+  // ── The matter itself ────────────────────────────────────────────────────
+
+  Future<void> _delete() async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-delete-dialog'),
+      title: 'Usunąć sprawę?',
+      content:
+          'Sprawa zniknie z jej historią i powiązaniami; rozmowy, '
+          'rutyny i pinezki zostaną.',
+      action: 'Usuń',
+    );
+    if (yes != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    if (await _run('usunąć sprawy', (r) => r.deleteMatter(_id))) {
+      navigator.pop();
+    }
+  }
+
+  Future<void> _drop() async {
+    if (await confirmDrop(context) != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    if (await _run('odrzucić', (r) => r.drop(_id))) navigator.pop();
+  }
+}
+
+/// One line of the history: an entry or a conversation, at its time.
+class _StoryLine {
+  const _StoryLine({
+    required this.at,
+    required this.day,
+    required this.text,
+    this.entry,
+    this.conversation,
+  });
+  final DateTime? at;
+  final String day;
+  final String text;
+  final MatterEntry? entry;
+  final MatterLink? conversation;
+}
+
+/// A titled card of the page with its buttons on the title row.
+class _Block extends StatelessWidget {
+  const _Block({
+    required this.title,
+    this.actions = const [],
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: theme.textTheme.titleMedium),
+                  ),
+                  ...actions,
+                ],
+              ),
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}

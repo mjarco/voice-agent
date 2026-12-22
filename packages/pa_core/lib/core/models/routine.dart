@@ -106,6 +106,8 @@ class Routine {
     required this.createdAt,
     required this.updatedAt,
     this.existing = false,
+    this.matterId,
+    this.matterTitle,
   });
 
   final String id;
@@ -155,6 +157,12 @@ class Routine {
   /// written and this is the one that exists.
   final bool existing;
 
+  /// The matter the routine is joined to (personal-agent's ADR-API-126), or
+  /// null with none or from an older server. A routine joins one matter at
+  /// most.
+  final String? matterId;
+  final String? matterTitle;
+
   bool get isRecurring => kind == RoutineKind.recurring;
 
   /// Parses the API's routine. Only `id` and `name` are required; an unknown
@@ -169,6 +177,7 @@ class Routine {
                 ? RoutineKind.oneOff
                 : RoutineKind.someday);
     final resolved = map['resolved'];
+    final matter = map['matter'];
     return Routine(
       id: map['id'] as String,
       name: map['name'] as String,
@@ -194,6 +203,9 @@ class Routine {
       createdAt: _instant(map['created_at']),
       updatedAt: _instant(map['updated_at']),
       existing: map['existing'] == true,
+      matterId: matter is Map<String, dynamic> ? _string(matter['id']) : null,
+      matterTitle:
+          matter is Map<String, dynamic> ? _string(matter['title']) : null,
     );
   }
 
@@ -220,6 +232,7 @@ class Routine {
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
       if (existing) 'existing': true,
+      if (matterId != null) 'matter': {'id': matterId, 'title': matterTitle},
     };
   }
 }

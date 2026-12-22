@@ -1,0 +1,576 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/pin.dart';
+import 'package:pa_core/core/models/routine.dart';
+
+import 'package:desk_agent/features/matters/matters_providers.dart';
+
+// The dialogs of the matters section (A11): the phone's
+// (apps/voice_agent's matter_dialogs.dart and matter_form_screen.dart) as
+// desktop dialogs, and the picker of what to join to a matter, which no
+// client had.
+
+/// The owner's answer to a proposed matter: accept it as active, accept it as
+/// already closed, or drop it. Shown on the list and on the matter's page.
+class ProposedActions extends StatelessWidget {
+  const ProposedActions({
+    super.key,
+    required this.idSuffix,
+    required this.onAccept,
+    required this.onDrop,
+  });
+
+  /// Makes the buttons' keys unique on a list of several proposals.
+  final String idSuffix;
+  final void Function(MatterStatus status) onAccept;
+  final VoidCallback onDrop;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        FilledButton(
+          key: Key('matter-accept-$idSuffix'),
+          onPressed: () => onAccept(MatterStatus.active),
+          child: const Text('Przyjmij'),
+        ),
+        OutlinedButton(
+          key: Key('matter-accept-closed-$idSuffix'),
+          onPressed: () => onAccept(MatterStatus.closed),
+          child: const Text('Przyjmij jako zamkniętą'),
+        ),
+        TextButton(
+          key: Key('matter-drop-$idSuffix'),
+          onPressed: onDrop,
+          child: const Text('Odrzuć'),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Nie udało się [what]: [message]", the message being the server's own.
+void showMatterError(BuildContext context, String what, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text('Nie udało się $what: $message')));
+}
+
+Future<bool?> confirmDrop(BuildContext context) => confirmMatterAction(
+  context,
+  key: const Key('matter-drop-dialog'),
+  title: 'Odrzucić sprawę?',
+  content: 'Proponowana sprawa zostanie usunięta.',
+  action: 'Odrzuć',
+);
+
+/// A yes/no dialog; its confirm button has the key `matter-confirm`.
+Future<bool?> confirmMatterAction(
+  BuildContext context, {
+  Key? key,
+  required String title,
+  required String content,
+  required String action,
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: key,
+      title: Text(title),
+      content: Text(content),
+      actions: [
+        TextButton(
+          key: const Key('matter-cancel'),
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Anuluj'),
+        ),
+        TextButton(
+          key: const Key('matter-confirm'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Asks for a line of text, starting from [initial]. Null when cancelled;
+/// an empty string when the owner cleared the field.
+Future<String?> askMatterText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  bool multiline = false,
+  String? hint,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => _TextDialog(
+      title: title,
+      initial: initial,
+      multiline: multiline,
+      hint: hint ?? title,
+    ),
+  );
+}
+
+class _TextDialog extends StatefulWidget {
+  const _TextDialog({
+    required this.title,
+    required this.initial,
+    required this.multiline,
+    required this.hint,
+  });
+
+  final String title;
+  final String initial;
+  final bool multiline;
+  final String hint;
+
+  @override
+  State<_TextDialog> createState() => _TextDialogState();
+}
+
+class _TextDialogState extends State<_TextDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 460,
+        child: TextField(
+          key: const Key('matter-text-field'),
+          controller: _controller,
+          autofocus: true,
+          minLines: widget.multiline ? 3 : 1,
+          maxLines: widget.multiline ? 8 : 1,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(hintText: widget.hint),
+          onSubmitted: widget.multiline ? null : (_) => _save(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          key: const Key('matter-text-save'),
+          onPressed: _save,
+          child: const Text('Zapisz'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A new matter as the form gives it.
+typedef NewMatter = ({String title, String keywords, String nextStep});
+
+/// Asks for a new matter: a title, optional keywords and a next step, the
+/// fields of the phone's and the web's form.
+Future<NewMatter?> askNewMatter(BuildContext context) {
+  return showDialog<NewMatter>(
+    context: context,
+    builder: (_) => const _NewMatterDialog(),
+  );
+}
+
+class _NewMatterDialog extends StatefulWidget {
+  const _NewMatterDialog();
+
+  @override
+  State<_NewMatterDialog> createState() => _NewMatterDialogState();
+}
+
+class _NewMatterDialogState extends State<_NewMatterDialog> {
+  final _title = TextEditingController();
+  final _keywords = TextEditingController();
+  final _nextStep = TextEditingController();
+  bool _titleMissing = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _keywords.dispose();
+    _nextStep.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _titleMissing = true);
+      return;
+    }
+    Navigator.pop<NewMatter>(context, (
+      title: title,
+      keywords: _keywords.text.trim(),
+      nextStep: _nextStep.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('matter-new-dialog'),
+      title: const Text('Nowa sprawa'),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('matter-form-title'),
+              controller: _title,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: 'Tytuł',
+                errorText: _titleMissing ? 'Sprawa potrzebuje tytułu' : null,
+              ),
+              onChanged: (_) {
+                if (_titleMissing) setState(() => _titleMissing = false);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('matter-form-keywords'),
+              controller: _keywords,
+              decoration: const InputDecoration(
+                labelText: 'Słowa kluczowe',
+                helperText: 'Po nich agent rozpozna sprawę w rozmowie',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('matter-form-next-step'),
+              controller: _nextStep,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Następny krok'),
+              onSubmitted: (_) => _save(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          key: const Key('matter-form-save'),
+          onPressed: _save,
+          child: const Text('Otwórz'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A new task of a matter: its name and its day, `YYYY-MM-DD`, or null for
+/// someday.
+typedef NewMatterTask = ({String name, String? dueOn});
+
+/// Asks for a task to add to a matter's agenda: the name and when (someday,
+/// today, tomorrow, or a day picked).
+Future<NewMatterTask?> askMatterTask(BuildContext context, DateTime today) {
+  return showDialog<NewMatterTask>(
+    context: context,
+    builder: (_) =>
+        _TaskDialog(today: DateTime(today.year, today.month, today.day)),
+  );
+}
+
+class _TaskDialog extends StatefulWidget {
+  const _TaskDialog({required this.today});
+  final DateTime today;
+
+  @override
+  State<_TaskDialog> createState() => _TaskDialogState();
+}
+
+class _TaskDialogState extends State<_TaskDialog> {
+  late final _controller = TextEditingController();
+  DateTime? _day;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  static String _iso(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pick() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day ?? widget.today,
+      firstDate: widget.today,
+      lastDate: widget.today.add(const Duration(days: 730)),
+    );
+    if (picked != null && mounted) setState(() => _day = picked);
+  }
+
+  void _save() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    Navigator.pop<NewMatterTask>(context, (
+      name: name,
+      dueOn: _day == null ? null : _iso(_day!),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tomorrow = widget.today.add(const Duration(days: 1));
+    final picked = _day != null && _day != widget.today && _day != tomorrow;
+    return AlertDialog(
+      title: const Text('Dodaj zadanie'),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('matter-task-name'),
+              controller: _controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'Co trzeba zrobić'),
+              onSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const Key('matter-task-someday'),
+                  label: const Text('Kiedyś'),
+                  selected: _day == null,
+                  onSelected: (_) => setState(() => _day = null),
+                ),
+                ChoiceChip(
+                  key: const Key('matter-task-today'),
+                  label: const Text('Dziś'),
+                  selected: _day == widget.today,
+                  onSelected: (_) => setState(() => _day = widget.today),
+                ),
+                ChoiceChip(
+                  key: const Key('matter-task-tomorrow'),
+                  label: const Text('Jutro'),
+                  selected: _day == tomorrow,
+                  onSelected: (_) => setState(() => _day = tomorrow),
+                ),
+                ChoiceChip(
+                  key: const Key('matter-task-pick'),
+                  label: Text(
+                    picked ? '${_day!.day}.${_day!.month}' : 'Dzień…',
+                  ),
+                  selected: picked,
+                  onSelected: (_) => _pick(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          key: const Key('matter-task-save'),
+          onPressed: _save,
+          child: const Text('Dodaj'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the owner picked to join to a matter.
+typedef LinkTarget = ({MatterLinkKind kind, String targetId});
+
+/// The picker of a routine (or task) or a pin to join to the matter
+/// [matterId] (A11 D2). What is joined to this matter already is left out; a
+/// routine joined to another matter is shown, but cannot be picked (PA joins
+/// a thing to one matter at most).
+Future<LinkTarget?> pickLinkTarget(
+  BuildContext context, {
+  required String matterId,
+  required Set<String> joined,
+}) {
+  return showDialog<LinkTarget>(
+    context: context,
+    builder: (_) => _LinkPicker(matterId: matterId, joined: joined),
+  );
+}
+
+class _LinkPicker extends ConsumerStatefulWidget {
+  const _LinkPicker({required this.matterId, required this.joined});
+
+  final String matterId;
+  final Set<String> joined;
+
+  @override
+  ConsumerState<_LinkPicker> createState() => _LinkPickerState();
+}
+
+class _LinkPickerState extends ConsumerState<_LinkPicker> {
+  MatterLinkKind _kind = MatterLinkKind.routine;
+  String _query = '';
+
+  bool _matches(String name) =>
+      _query.isEmpty || name.toLowerCase().contains(_query.toLowerCase());
+
+  @override
+  Widget build(BuildContext context) {
+    final candidates = ref.watch(linkCandidatesProvider);
+    return AlertDialog(
+      key: const Key('matter-link-dialog'),
+      title: const Text('Dołącz do sprawy'),
+      content: SizedBox(
+        width: 520,
+        height: 460,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<MatterLinkKind>(
+              segments: const [
+                ButtonSegment(
+                  value: MatterLinkKind.routine,
+                  label: Text('Zadania i rutyny'),
+                  icon: Icon(Icons.event_repeat_outlined),
+                ),
+                ButtonSegment(
+                  value: MatterLinkKind.pin,
+                  label: Text('Pinezki'),
+                  icon: Icon(Icons.push_pin_outlined),
+                ),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (s) => setState(() => _kind = s.first),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('matter-link-search'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Szukaj po nazwie',
+              ),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: candidates.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) =>
+                    Center(child: Text('Nie udało się wczytać: $e')),
+                data: (c) => _kind == MatterLinkKind.routine
+                    ? _routines(c.routines)
+                    : _pins(c.pins),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+      ],
+    );
+  }
+
+  Widget _routines(List<Routine> all) {
+    final shown = [
+      for (final r in all)
+        if (!widget.joined.contains(r.id) && _matches(r.name)) r,
+    ];
+    if (shown.isEmpty) return const _Nothing();
+    return ListView(
+      children: [
+        for (final r in shown)
+          _row(
+            key: 'matter-link-pick-${r.id}',
+            icon: r.isRecurring ? Icons.event_repeat_outlined : Icons.task_alt,
+            name: r.name,
+            elsewhere: r.matterId != null && r.matterId != widget.matterId
+                ? r.matterTitle ?? 'innej'
+                : null,
+            paused: r.status == RoutineStatus.paused,
+            target: (kind: MatterLinkKind.routine, targetId: r.id),
+          ),
+      ],
+    );
+  }
+
+  Widget _pins(List<PinSummary> all) {
+    final shown = [
+      for (final p in all)
+        if (!widget.joined.contains(p.recordId) && _matches(p.pinName)) p,
+    ];
+    if (shown.isEmpty) return const _Nothing();
+    return ListView(
+      children: [
+        for (final p in shown)
+          _row(
+            key: 'matter-link-pick-${p.recordId}',
+            icon: Icons.push_pin_outlined,
+            name: p.pinName,
+            target: (kind: MatterLinkKind.pin, targetId: p.recordId),
+          ),
+      ],
+    );
+  }
+
+  Widget _row({
+    required String key,
+    required IconData icon,
+    required String name,
+    required LinkTarget target,
+    String? elsewhere,
+    bool paused = false,
+  }) {
+    final notes = [
+      if (paused) 'wstrzymana',
+      if (elsewhere != null) 'w sprawie: $elsewhere',
+    ];
+    return ListTile(
+      key: Key(key),
+      dense: true,
+      enabled: elsewhere == null,
+      leading: Icon(icon),
+      title: Text(name),
+      subtitle: notes.isEmpty ? null : Text(notes.join(' · ')),
+      onTap: () => Navigator.pop<LinkTarget>(context, target),
+    );
+  }
+}
+
+class _Nothing extends StatelessWidget {
+  const _Nothing();
+
+  @override
+  Widget build(BuildContext context) =>
+      const Center(child: Text('Nic do dołączenia.'));
+}
