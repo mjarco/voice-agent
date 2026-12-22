@@ -4,11 +4,13 @@ import 'package:pa_core/core/models/pin.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/pins/pin_form.dart';
+import 'package:desk_agent/features/pins/pin_view.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
 
-/// Pinezki — the owner's pins (named facts the agent keeps), read from
-/// personal-agent. Read-only in this slice (A3 D11); opening a pin's text and
-/// unpinning come later.
+/// Pinezki — the owner's pins (named texts the agent keeps). The list stands
+/// on the left; the picked pin, or the form for a new one or an edit, on the
+/// right (A14 D1).
 class PinsScreen extends ConsumerWidget {
   const PinsScreen({super.key, this.onOpenSettings});
 
@@ -22,13 +24,29 @@ class PinsScreen extends ConsumerWidget {
     }
 
     final pins = ref.watch(pinsProvider);
+    final pane = ref.watch(pinPaneProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Pinezki',
-          onRefresh: () => ref.invalidate(pinsProvider),
+          onRefresh: () {
+            ref.invalidate(pinsProvider);
+            if (pane case PinPaneView(recordId: final id)) {
+              ref.invalidate(pinDetailProvider(id));
+            }
+          },
           busy: pins.isLoading,
+          actions: [
+            FilledButton.tonalIcon(
+              key: const Key('pins-new'),
+              onPressed: () => ref.read(pinPaneProvider.notifier).state =
+                  const PinPaneForm(),
+              icon: const Icon(Icons.add),
+              label: const Text('Nowa'),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
@@ -38,7 +56,17 @@ class PinsScreen extends ConsumerWidget {
               message: '$e',
               onRetry: () => ref.invalidate(pinsProvider),
             ),
-            data: (items) => _PinsBody(items: items),
+            data: (items) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 320,
+                  child: _PinsList(items: items, pane: pane),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: _Pane(pane: pane)),
+              ],
+            ),
           ),
         ),
       ],
@@ -46,48 +74,93 @@ class PinsScreen extends ConsumerWidget {
   }
 }
 
-class _PinsBody extends StatelessWidget {
-  const _PinsBody({required this.items});
+class _PinsList extends ConsumerWidget {
+  const _PinsList({required this.items, required this.pane});
 
   final List<PinSummary> items;
+  final PinPane pane;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     if (items.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.push_pin_outlined,
-                size: 40, color: theme.colorScheme.outline),
+            Icon(
+              Icons.push_pin_outlined,
+              size: 40,
+              color: theme.colorScheme.outline,
+            ),
             const SizedBox(height: 12),
             Text('Brak pinezek.', style: theme.textTheme.bodyLarge),
           ],
         ),
       );
     }
+    final picked = switch (pane) {
+      PinPaneView(recordId: final id) => id,
+      PinPaneForm(pin: final pin?) => pin.recordId,
+      _ => null,
+    };
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         for (final p in items)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: Icon(Icons.push_pin_outlined,
-                  color: theme.colorScheme.primary),
-              title: Text(p.pinName),
-              subtitle: Text(_date(p.createdAt),
-                  style: TextStyle(color: theme.colorScheme.outline)),
+          ListTile(
+            key: Key('pin-row-${p.recordId}'),
+            selected: p.recordId == picked,
+            leading: const Icon(Icons.push_pin_outlined),
+            title: Text(
+              p.pinName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              pinDate(p.createdAt),
+              style: TextStyle(color: theme.colorScheme.outline),
+            ),
+            onTap: () => ref.read(pinPaneProvider.notifier).state = PinPaneView(
+              p.recordId,
             ),
           ),
       ],
     );
   }
+}
 
-  String _date(DateTime t) {
-    final l = t.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${l.year}-${two(l.month)}-${two(l.day)}';
+class _Pane extends StatelessWidget {
+  const _Pane({required this.pane});
+
+  final PinPane pane;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (pane) {
+      PinPaneEmpty() => Center(
+        child: Text(
+          'Wybierz pinezkę z listy albo dodaj nową.',
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: Theme.of(context).colorScheme.outline,
+          ),
+        ),
+      ),
+      PinPaneView(recordId: final id) => PinView(
+        key: ValueKey(id),
+        recordId: id,
+      ),
+      PinPaneForm(pin: final pin) => PinForm(
+        key: ValueKey('form-${pin?.recordId ?? ''}'),
+        pin: pin,
+      ),
+    };
   }
+}
+
+/// A pin's day, as the list shows it.
+String pinDate(DateTime t) {
+  final l = t.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${l.year}-${two(l.month)}-${two(l.day)}';
 }
