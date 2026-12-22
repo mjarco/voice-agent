@@ -40,7 +40,12 @@ void main() {
     // A page pushed from inside the shell (as a thread or a routine is).
     final railContext = tester.element(find.byType(NavigationRail));
     Navigator.of(railContext).push(MaterialPageRoute<void>(
-      builder: (_) => const Scaffold(body: Text('Strona w pełnym oknie')),
+      builder: (_) => const Scaffold(
+        body: Column(children: [
+          Text('Strona w pełnym oknie'),
+          TextField(autofocus: true),
+        ]),
+      ),
     ));
     await tester.pumpAndSettle();
     expect(find.text('Strona w pełnym oknie'), findsOneWidget);
@@ -51,6 +56,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MenuBarPopover), findsOneWidget);
     expect(find.text('Strona w pełnym oknie'), findsNothing);
+
+    // The popover's field has the cursor, though the hidden shell's page
+    // had it before (A15 D7).
+    await tester.pump();
+    final field = tester.widget<TextField>(find.descendant(
+        of: find.byType(MenuBarPopover), matching: find.byType(TextField)));
+    expect(field.focusNode!.hasFocus, isTrue);
 
     // Back in the full window, the page is where the owner left it.
     container.read(windowModeProvider.notifier).state = DeskWindowMode.full;

@@ -24,6 +24,17 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
   final _focus = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    // The field takes the cursor each time the popover opens. `autofocus`
+    // alone does not: the full window, kept alive behind it (A15 D6), may
+    // still hold the focus (A15 D7).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
   void dispose() {
     _field.dispose();
     _focus.dispose();
@@ -35,6 +46,7 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
     if (text.isEmpty) return;
     ref.read(quickAskControllerProvider.notifier).ask(text);
     _field.clear();
+    _focus.requestFocus();
   }
 
   /// Goes on with the answered question in the full window: Rozmowy opens
@@ -290,6 +302,8 @@ class _Composer extends StatelessWidget {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => sending ? null : onSend(),
+            // Enter sends without dropping the cursor (A15 D7).
+            onEditingComplete: () {},
             decoration: const InputDecoration(
               hintText: 'Napisz do agenta…',
               isDense: true,
