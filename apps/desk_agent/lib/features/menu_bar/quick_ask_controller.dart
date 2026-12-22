@@ -27,12 +27,20 @@ class QuickSending extends QuickAskState {
   final String? progress;
 }
 
-/// The agent answered. [reply] is the whole reply; [conversationId] opens it in
-/// Rozmowy.
+/// The agent answered. [reply] is the whole reply; [conversationId] and
+/// [sessionId] let the owner go on with it in Rozmowy (A15 D3), where
+/// [question] is its first message.
 class QuickAnswered extends QuickAskState {
-  const QuickAnswered({required this.reply, required this.conversationId});
+  const QuickAnswered({
+    required this.reply,
+    required this.conversationId,
+    this.sessionId = '',
+    this.question = '',
+  });
   final String reply;
   final String conversationId;
+  final String sessionId;
+  final String question;
 }
 
 /// The ask failed; [pending] is kept so the owner can retry.
@@ -110,6 +118,8 @@ class QuickAskController extends StateNotifier<QuickAskState> {
                 state = QuickAnswered(
                   reply: result.reply,
                   conversationId: result.conversationId,
+                  sessionId: sessionId,
+                  question: content,
                 );
               }
             } catch (_) {

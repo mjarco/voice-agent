@@ -35,6 +35,20 @@ class ConversationsScreen extends ConsumerWidget {
         ref.read(conversationStarterProvider.notifier).start(request);
       });
     }
+    // A conversation another part asks to open (A15 D3: the popover's
+    // answer, to go on with it here).
+    final open = ref.watch(openConversationProvider);
+    if (open != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Two builds in one frame queue two callbacks: open it once.
+        if (!identical(ref.read(openConversationProvider), open)) return;
+        ref.read(openConversationProvider.notifier).state = null;
+        ref.invalidate(conversationsProvider);
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ConversationDetailScreen(conversation: open),
+        ));
+      });
+    }
     ref.listen<StartState>(conversationStarterProvider, (_, next) {
       switch (next) {
         case Started(:final conversation):

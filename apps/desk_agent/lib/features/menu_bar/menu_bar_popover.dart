@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
@@ -35,9 +37,22 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
     _field.clear();
   }
 
-  void _openConversations() {
+  /// Goes on with the answered question in the full window: Rozmowy opens
+  /// that very conversation, ready for the next message (A15 D3).
+  void _continue(QuickAnswered answer) {
+    final now = DateTime.now();
+    ref.read(openConversationProvider.notifier).state = Conversation(
+      conversationId: answer.conversationId,
+      sessionId: answer.sessionId,
+      status: ConversationStatus.open,
+      createdAt: now,
+      lastEventAt: now,
+      eventCount: 2,
+      firstMessagePreview: answer.question,
+    );
     ref.read(selectedSectionProvider.notifier).state = DeskSection.rozmowy;
     ref.read(menuBarPresenceProvider).openFull();
+    ref.read(quickAskControllerProvider.notifier).reset();
   }
 
   @override
@@ -65,7 +80,7 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
               const SizedBox(height: 8),
               _StatusLine(day: day, attention: attention),
               const Divider(height: 20),
-              Expanded(child: _Answer(state: ask, onOpen: _openConversations)),
+              Expanded(child: _Answer(state: ask, onContinue: _continue)),
               const SizedBox(height: 8),
               _Composer(
                 field: _field,
@@ -144,10 +159,10 @@ class _StatusLine extends StatelessWidget {
 }
 
 class _Answer extends StatelessWidget {
-  const _Answer({required this.state, required this.onOpen});
+  const _Answer({required this.state, required this.onContinue});
 
   final QuickAskState state;
-  final VoidCallback onOpen;
+  final void Function(QuickAnswered answer) onContinue;
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +196,7 @@ class _Answer extends StatelessWidget {
             ),
           ],
         );
-      case QuickAnswered(:final reply):
+      case QuickAnswered(:final reply) && final answer:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -193,9 +208,10 @@ class _Answer extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: onOpen,
+                key: const Key('quick-continue'),
+                onPressed: () => onContinue(answer),
                 icon: const Icon(Icons.forum_outlined, size: 16),
-                label: const Text('Otwórz rozmowę'),
+                label: const Text('Rozmawiaj dalej'),
               ),
             ),
           ],
