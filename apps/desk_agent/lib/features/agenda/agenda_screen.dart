@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/triage_actions.dart';
 
 /// Agenda — the routines due today, the meetings, and what has been ticked off,
-/// read from personal-agent. Read-only in this slice (A3 D6); ticking comes
-/// later.
+/// read from personal-agent (A3 D6). A9: done / skip on a routine, undo on a
+/// tick, a triage's talk and postpone, and reading the calendars now.
 class AgendaScreen extends ConsumerWidget {
   const AgendaScreen({super.key, this.onOpenSettings});
 
@@ -28,8 +31,12 @@ class AgendaScreen extends ConsumerWidget {
       children: [
         SectionHeader(
           title: 'Agenda',
-          onRefresh: () => ref.invalidate(agendaProvider),
+          onRefresh: () {
+            ref.invalidate(agendaProvider);
+            ref.invalidate(openTriagesProvider);
+          },
           busy: agenda.isLoading,
+          actions: const [_CalendarsButton()],
         ),
         const Divider(height: 1),
         Expanded(
@@ -47,13 +54,14 @@ class AgendaScreen extends ConsumerWidget {
   }
 }
 
-class _AgendaBody extends StatelessWidget {
+class _AgendaBody extends ConsumerWidget {
   const _AgendaBody({required this.res});
 
   final AgendaResponse res;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final empty = res.routineItems.isEmpty &&
         res.calendarItems.isEmpty &&
         res.tickedItems.isEmpty;
@@ -94,7 +102,14 @@ class _AgendaBody extends StatelessWidget {
             icon: Icons.checklist_outlined,
             title: 'Do zrobienia',
             children: [
-              for (final r in res.routineItems) _RoutineTile(item: r),
+              for (final r in res.routineItems) ...[
+                _RoutineTile(item: r),
+                if (triages[r.routineId] case final t?)
+                  TriageButtons(
+                    triage: t,
+                    onChanged: () => ref.invalidate(agendaProvider),
+                  ),
+              ],
             ],
           ),
         if (res.tickedItems.isNotEmpty)
@@ -110,13 +125,92 @@ class _AgendaBody extends StatelessWidget {
   }
 }
 
-class _RoutineTile extends StatelessWidget {
+/// Why a tick was not stored, from PA's refusal where it has one (409
+/// already ticked or not active, 422 nothing due that day, 404 no routine).
+String refusalMessage(Object error, OccurrenceStatus status) {
+  final e = error is AgendaException ? error : null;
+  if (e?.code == 'routine_not_active') return 'Rutyna jest wstrzymana';
+  return switch (e?.statusCode) {
+    409 => 'Już odhaczone',
+    422 => 'Nic nie przypada na ten dzień',
+    404 => 'Nie ma takiej rutyny',
+    _ => status == OccurrenceStatus.skipped
+        ? 'Nie pominięto'
+        : 'Nie odhaczono',
+  };
+}
+
+/// Runs one agenda write and reads the agenda again; a failure is a snackbar.
+Future<void> _write(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function(AgendaRepository repo) call,
+  String Function(Object e) failed,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await call(ref.read(agendaRepositoryProvider));
+  } on Object catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text(failed(e))));
+  } finally {
+    ref.invalidate(agendaProvider);
+    ref.invalidate(openTriagesProvider);
+  }
+}
+
+/// "Kalendarze": asks PA to read the calendars now (`POST /calendar/refresh`).
+class _CalendarsButton extends ConsumerStatefulWidget {
+  const _CalendarsButton();
+
+  @override
+  ConsumerState<_CalendarsButton> createState() => _CalendarsButtonState();
+}
+
+class _CalendarsButtonState extends ConsumerState<_CalendarsButton> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      key: const Key('agenda-calendars'),
+      onPressed: _busy
+          ? null
+          : () async {
+              setState(() => _busy = true);
+              await _write(context, ref, (r) => r.refreshCalendars(),
+                  (_) => 'Nie odświeżono kalendarzy');
+              if (mounted) setState(() => _busy = false);
+            },
+      icon: _busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.sync, size: 18),
+      label: const Text('Kalendarze'),
+    );
+  }
+}
+
+class _RoutineTile extends ConsumerWidget {
   const _RoutineTile({required this.item});
 
   final AgendaRoutineItem item;
 
+  Future<void> _resolve(
+      BuildContext context, WidgetRef ref, OccurrenceStatus status) {
+    // A recurring routine on its day, a one-off on its due day (as the phone).
+    return _write(
+      context,
+      ref,
+      (r) => r.resolveOccurrence(item.routineId, status,
+          scheduledFor: item.isOneOff ? null : item.scheduledFor),
+      (e) => refusalMessage(e, status),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return ListTile(
       dense: true,
@@ -129,19 +223,35 @@ class _RoutineTile extends StatelessWidget {
           ? Text('zaległe',
               style: TextStyle(color: theme.colorScheme.error))
           : null,
-      trailing:
-          (item.startTime?.isEmpty ?? true) ? null : Text(item.startTime!),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (item.startTime?.isNotEmpty ?? false) Text(item.startTime!),
+          IconButton(
+            key: Key('agenda-done-${item.routineId}'),
+            tooltip: 'Zrobione',
+            icon: const Icon(Icons.check),
+            onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
+          ),
+          IconButton(
+            key: Key('agenda-skip-${item.routineId}'),
+            tooltip: 'Pomiń',
+            icon: const Icon(Icons.redo),
+            onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _TickedTile extends StatelessWidget {
+class _TickedTile extends ConsumerWidget {
   const _TickedTile({required this.item});
 
   final AgendaTickedItem item;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.outline;
     final skipped = item.status == OccurrenceStatus.skipped;
@@ -153,9 +263,27 @@ class _TickedTile extends StatelessWidget {
       subtitle: skipped
           ? Text('pominięte', style: TextStyle(color: muted))
           : null,
-      trailing: item.time == null
-          ? null
-          : Text(item.time!, style: TextStyle(color: muted)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (item.time != null) Text(item.time!, style: TextStyle(color: muted)),
+          TextButton(
+            key: Key('agenda-undo-${item.routineId}'),
+            // The day is always sent: a recurring routine needs it, and PA
+            // removes a one-off's one tick whatever the day (as the phone).
+            onPressed: () => _write(
+              context,
+              ref,
+              (r) => r.unresolveOccurrence(item.routineId,
+                  scheduledFor: item.scheduledFor),
+              (e) => e is AgendaException && e.code == 'not_resolved'
+                  ? 'Nie ma czego cofnąć'
+                  : 'Nie cofnięto',
+            ),
+            child: const Text('Cofnij'),
+          ),
+        ],
+      ),
     );
   }
 }
