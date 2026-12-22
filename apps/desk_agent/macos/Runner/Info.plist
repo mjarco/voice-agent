@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- Use the Skia renderer, not Impeller. Impeller (default on macOS)
+	     corrupts animated transitions on this Mac's older Intel GPU —
+	     flicker/tearing that looks like a display fault (A3 D14). Revisit
+	     when Impeller is solid on Intel macOS. -->
+	<key>FLTEnableImpeller</key>
+	<false/>
 </dict>
 </plist>
