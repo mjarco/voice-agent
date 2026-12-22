@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import window_manager
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -21,5 +22,14 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
+  }
+
+  // Started at login (A8, DESK_AGENT_AT_LOGIN=1 from the LaunchAgent): keep the
+  // window hidden from the first frame, so only the menu-bar icon appears.
+  override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+    super.order(place, relativeTo: otherWin)
+    if ProcessInfo.processInfo.environment["DESK_AGENT_AT_LOGIN"] == "1" {
+      hiddenWindowAtLaunch()
+    }
   }
 }

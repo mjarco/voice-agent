@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
@@ -37,6 +38,8 @@ Future<void> main() async {
       title: 'desk-agent',
     );
     await windowManager.waitUntilReadyToShow(options, () async {
+      // Started at login (A8): only the menu-bar icon, no window.
+      if (launchedAtLogin) return;
       await windowManager.show();
       await windowManager.focus();
     });
@@ -84,6 +87,8 @@ class RootWindow extends ConsumerWidget {
     ref.watch(menuBarPresenceProvider);
     // Keep agenda reminders reconciled with the OS notification queue (A6).
     ref.watch(deskReminderSchedulerProvider);
+    // Start at login: on once at the first run, then as Settings says (A8).
+    ref.watch(loginItemControllerProvider);
     final mode = ref.watch(windowModeProvider);
     return switch (mode) {
       DeskWindowMode.popover => const MenuBarPopover(),
