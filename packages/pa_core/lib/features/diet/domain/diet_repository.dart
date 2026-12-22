@@ -9,6 +9,10 @@ abstract class DietRepository {
 
   Future<void> removeMeal(String id);
 
+  /// A meal not on the menu nor kept as an own meal, logged by its name and
+  /// kcal, at [time] (HH:MM) today or now; the meal logged.
+  Future<DietMeal> logMeal({required String name, required int kcal, String? time});
+
   /// A planned meal logged as eaten, from the menu, now.
   Future<void> eatPlanned(String menuEntryId);
 
@@ -25,6 +29,12 @@ abstract class DietRepository {
   Future<List<DietOwnMeal>> ownMeals();
 
   Future<void> removeOwnMeal(String id);
+
+  /// A new own meal (a recipe) kept; the recipe as PA keeps it.
+  Future<DietOwnMeal> keepOwnMeal(DietOwnMealDraft draft);
+
+  /// An own meal written over with [draft]; the recipe as PA keeps it.
+  Future<DietOwnMeal> editOwnMeal(String id, DietOwnMealDraft draft);
 
   Future<List<DietTarget>> targets();
 

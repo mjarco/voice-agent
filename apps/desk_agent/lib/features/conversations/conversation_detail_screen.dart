@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 
+import 'package:desk_agent/core/diet_writes.dart';
+import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
@@ -13,7 +16,8 @@ import 'package:desk_agent/features/conversations/conversations_providers.dart';
 /// to continue it: the message streams to the agent and the reply lands as a
 /// new turn (A3 D13 read-only, D16 interactive). A shopping proposal the
 /// conversation made stands as a card under its reply, with accept and skip
-/// (A12 D3). Pushed over the shell, so it carries its own AppBar.
+/// (A12 D3); a meal a reply logged stands as a card under it, with Popraw and
+/// Cofnij (A13 D6). Pushed over the shell, so it carries its own AppBar.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
   const ConversationDetailScreen({super.key, required this.conversation});
 
@@ -68,7 +72,17 @@ class _ConversationDetailScreenState
 
     // New turns or a change in the send state scroll the list to the newest.
     ref.listen(conversationEventsProvider(_id), (_, _) => _scrollToBottom());
-    ref.listen(conversationChatControllerProvider(_id), (_, next) {
+    ref.listen(conversationChatControllerProvider(_id), (prev, next) {
+      // A reply that logged a meal changed the diet: Jedzenie and Dziś read
+      // it again (A13 D6).
+      if (prev is ChatSending &&
+          next is ChatIdle &&
+          mealsLogged(ref
+                  .read(conversationChatControllerProvider(_id).notifier)
+                  .lastActions)
+              .isNotEmpty) {
+        ref.read(dietWritesProvider.notifier).state++;
+      }
       if (next is ChatSendError) {
         _input.text = next.pending;
         ScaffoldMessenger.of(context)
@@ -122,6 +136,9 @@ class _ConversationDetailScreenState
                     .read(conversationProposalsControllerProvider(_id)
                         .notifier)
                     .answer(id, accept: accept),
+                actionsOf: ref
+                    .read(conversationChatControllerProvider(_id).notifier)
+                    .actionsOf,
               ),
             ),
           ),
@@ -143,6 +160,7 @@ class _Turns extends StatelessWidget {
     required this.controller,
     this.proposals = const [],
     this.onAnswer,
+    this.actionsOf,
   });
 
   final List<ConversationEvent> turns;
@@ -150,6 +168,9 @@ class _Turns extends StatelessWidget {
   final ScrollController controller;
   final List<ShoppingProposalRow> proposals;
   final void Function(String id, {required bool accept})? onAnswer;
+
+  /// The actions of a reply, for the meal cards under it.
+  final List<AgentAction> Function(String eventId)? actionsOf;
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +206,15 @@ class _Turns extends StatelessWidget {
                 ),
               ),
             ),
+          if (t.role == EventRole.agent && actionsOf != null)
+            for (final a in mealsLogged(actionsOf!(t.eventId)))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: MealActionCard(action: a),
+                ),
+              ),
         ],
         if (current is ChatSending) ...[
           _Bubble(mine: true, text: current.pending, time: null, faded: true),

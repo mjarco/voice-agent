@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
@@ -52,8 +53,34 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   StreamSubscription<SseEvent>? _subscription;
 
+  /// What the replies of this page's sends did, by the agent turn's id: the
+  /// cards under them (A13 D6). Kept in memory, as the phone keeps them:
+  /// personal-agent does not serve them with the turns.
+  final _actionsByEvent = <String, List<AgentAction>>{};
+
   /// The current send state, read without listening (for tests and callers).
   ChatSendState get currentState => state;
+
+  /// The actions of the reply [eventId], or none.
+  List<AgentAction> actionsOf(String eventId) =>
+      _actionsByEvent[eventId] ?? const [];
+
+  /// The actions of the last reply, until the next send.
+  List<AgentAction> lastActions = const [];
+
+  void _keepActions(String data) {
+    try {
+      final result =
+          ChatResult.fromMap(jsonDecode(data) as Map<String, dynamic>);
+      final id = result.agentEventId;
+      if (id != null && result.actions.isNotEmpty) {
+        _actionsByEvent[id] = result.actions;
+      }
+      lastActions = result.actions;
+    } on Object {
+      // A result without the frame's fields still lands as turns.
+    }
+  }
 
   UtteranceSubject _subjectOf(Conversation c) {
     if (c.subject == 'diet') return UtteranceSubject.diet;
@@ -70,6 +97,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
     if (content.isEmpty || state is ChatSending) return;
 
     state = ChatSending(pending: content);
+    lastActions = const [];
     final key = '${DateTime.now().microsecondsSinceEpoch}';
     var answered = false;
 
@@ -88,6 +116,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             state = ChatSending(pending: content, progress: 'Agent pracuje…');
           case 'result':
             answered = true;
+            _keepActions(event.data);
             onAnswered();
             if (mounted) state = const ChatIdle();
           case 'error':

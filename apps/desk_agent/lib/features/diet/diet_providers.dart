@@ -1,24 +1,63 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pa_core/features/diet/data/api_diet_repository.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
-import 'package:pa_core/features/diet/domain/diet_repository.dart';
 
-import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/core/diet_writes.dart';
+import 'package:desk_agent/features/diet/diet_days.dart';
+import 'package:desk_agent/features/today/today_providers.dart';
 
-final dietRepositoryProvider = Provider<DietRepository>((ref) {
-  return ApiDietRepository(ref.watch(apiClientProvider));
-});
+export 'package:desk_agent/core/diet_writes.dart' show dietRepositoryProvider;
 
-String _today([DateTime? now]) {
-  final d = now ?? DateTime.now();
-  final m = d.month.toString().padLeft(2, '0');
-  final day = d.day.toString().padLeft(2, '0');
-  return '${d.year}-$m-$day';
-}
+/// The clock the diet's pages read "today" from; a fixed one in tests.
+final dietClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 /// The owner's diet for today, read from personal-agent (`GET /diet/day`):
 /// what was eaten, what's planned, and how it sits against the target.
-/// Read-only in this slice (A3 D10); logging a meal comes later.
 final dietDayProvider = FutureProvider.autoDispose<DietDay>((ref) {
-  return ref.watch(dietRepositoryProvider).day(_today());
+  ref.watch(dietWritesProvider);
+  final today = ref.watch(dietClockProvider)();
+  return ref.watch(dietRepositoryProvider).day(dayKey(today));
 });
+
+/// How many days the menu shows, today included.
+const dietMenuDays = 7;
+
+/// The menu from today for [dietMenuDays] days (`GET /diet/menu`).
+final dietMenuProvider =
+    FutureProvider.autoDispose<List<DietMenuEntry>>((ref) {
+  ref.watch(dietWritesProvider);
+  final n = ref.watch(dietClockProvider)();
+  final today = DateTime(n.year, n.month, n.day);
+  return ref.watch(dietRepositoryProvider).menu(
+        dayKey(today),
+        dayKey(today.add(const Duration(days: dietMenuDays - 1))),
+      );
+});
+
+/// The own meals (recipes), sorted by PA.
+final ownMealsProvider = FutureProvider.autoDispose<List<DietOwnMeal>>((ref) {
+  ref.watch(dietWritesProvider);
+  return ref.watch(dietRepositoryProvider).ownMeals();
+});
+
+/// Every target, newest `from` first, as PA serves them.
+final dietTargetsProvider =
+    FutureProvider.autoDispose<List<DietTarget>>((ref) {
+  return ref.watch(dietRepositoryProvider).targets();
+});
+
+/// After any diet write: the day, the menu, the recipes, the targets and Dziś
+/// (whose day line counts the meals) are read again. [invalidate] is a
+/// `WidgetRef`'s or, for a message that outlives its page, the container's.
+void dietChangedBy(void Function(ProviderOrFamily) invalidate) {
+  for (final p in <ProviderOrFamily>[
+    dietDayProvider,
+    dietMenuProvider,
+    ownMealsProvider,
+    dietTargetsProvider,
+    todayProvider,
+  ]) {
+    invalidate(p);
+  }
+}
+
+void dietChanged(WidgetRef ref) => dietChangedBy(ref.invalidate);
