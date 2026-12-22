@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 
 /// Connection settings: the personal-agent API base URL and the bearer token.
@@ -88,10 +89,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 alignment: Alignment.centerRight,
                 child: FilledButton(onPressed: _save, child: const Text('Zapisz')),
               ),
+              const Divider(height: 48),
+              const _RemindersSection(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A6: toggle the agenda reminders and set how long before a timed event or
+/// commitment they sound. Applies at once (the reconciler re-runs on change).
+class _RemindersSection extends ConsumerWidget {
+  const _RemindersSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(deskConfigProvider);
+    final notifier = ref.read(deskConfigProvider.notifier);
+    final enabled = config.remindersEnabled;
+    final minutes = config.reminderLeadMinutes;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Przypomnienia',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Dźwięk przed zdarzeniem z godziną'),
+          subtitle: const Text(
+              'Spotkania i zobowiązania z godziną z dzisiejszej agendy.'),
+          value: enabled,
+          onChanged: notifier.updateRemindersEnabled,
+        ),
+        const SizedBox(height: 8),
+        Opacity(
+          opacity: enabled ? 1 : 0.4,
+          child: Row(
+            children: [
+              const Expanded(child: Text('Wyprzedzenie')),
+              IconButton(
+                icon: const Icon(Icons.remove),
+                onPressed: enabled && minutes > DeskConfig.minReminderLeadMinutes
+                    ? () => notifier.updateReminderLeadMinutes(minutes - 1)
+                    : null,
+              ),
+              SizedBox(
+                width: 64,
+                child: Text(
+                  minutes == 0 ? 'w punkt' : '$minutes min',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add),
+                onPressed: enabled && minutes < DeskConfig.maxReminderLeadMinutes
+                    ? () => notifier.updateReminderLeadMinutes(minutes + 1)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        Text(
+          'Na ile minut przed startem zadzwonić. 0 = w momencie startu.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 }

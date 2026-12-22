@@ -15,6 +15,8 @@ class DeskConfigService {
   final TokenStore _tokenStore;
 
   static const _apiBaseUrlKey = 'pa_api_base_url';
+  static const _remindersEnabledKey = 'reminders_enabled';
+  static const _reminderLeadMinutesKey = 'reminder_lead_minutes';
 
   Future<SharedPreferences> get _p async =>
       _prefs ??= await SharedPreferences.getInstance();
@@ -24,12 +26,25 @@ class DeskConfigService {
     return DeskConfig(
       apiBaseUrl: prefs.getString(_apiBaseUrlKey),
       apiToken: await _tokenStore.read(),
+      remindersEnabled: prefs.getBool(_remindersEnabledKey) ?? true,
+      reminderLeadMinutes: prefs.getInt(_reminderLeadMinutesKey) ??
+          DeskConfig.defaultReminderLeadMinutes,
     );
   }
 
   Future<void> saveApiBaseUrl(String url) async {
     final prefs = await _p;
     await prefs.setString(_apiBaseUrlKey, url.trim());
+  }
+
+  Future<void> saveRemindersEnabled(bool enabled) async {
+    final prefs = await _p;
+    await prefs.setBool(_remindersEnabledKey, enabled);
+  }
+
+  Future<void> saveReminderLeadMinutes(int minutes) async {
+    final prefs = await _p;
+    await prefs.setInt(_reminderLeadMinutesKey, minutes);
   }
 
   Future<void> saveApiToken(String token) async {

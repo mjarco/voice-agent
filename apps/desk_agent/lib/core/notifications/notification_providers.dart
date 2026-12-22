@@ -5,6 +5,8 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
 
+import 'package:desk_agent/config/desk_config.dart';
+import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/desk_notification_service.dart';
@@ -45,13 +47,29 @@ class DeskReminderScheduler {
   /// agenda triggers the one macOS permission prompt.
   Future<void> onAgenda(AsyncValue<AgendaResponse> value) async {
     final agenda = value.valueOrNull;
-    if (agenda == null) return;
+    if (agenda != null) await _reconcile(agenda);
+  }
+
+  /// A Settings change (toggle or lead) re-reconciles against the agenda
+  /// already in hand, so it takes effect without waiting for a refresh.
+  Future<void> onSettingsChanged() async {
+    final agenda = _ref.read(agendaProvider).valueOrNull;
+    if (agenda != null) await _reconcile(agenda);
+  }
+
+  Future<void> _reconcile(AgendaResponse agenda) async {
     await _ensureInit();
     if (!_permissionAsked) {
       _permissionAsked = true;
       await _service.requestPermission();
     }
-    await _scheduler!.reconcile(agenda, sessionActive: false);
+    final cfg = _ref.read(deskConfigProvider);
+    await _scheduler!.reconcile(
+      agenda,
+      sessionActive: false,
+      remindersEnabled: cfg.remindersEnabled,
+      lead: Duration(minutes: cfg.reminderLeadMinutes),
+    );
   }
 
   /// A reminder tap (`/reminder/:id` or `/agenda`) opens the full window on
@@ -78,6 +96,12 @@ final deskReminderSchedulerProvider = Provider<DeskReminderScheduler>((ref) {
       (_, next) => scheduler.onAgenda(next),
       fireImmediately: true,
     );
+    ref.listen<DeskConfig>(deskConfigProvider, (prev, next) {
+      if (prev?.remindersEnabled != next.remindersEnabled ||
+          prev?.reminderLeadMinutes != next.reminderLeadMinutes) {
+        scheduler.onSettingsChanged();
+      }
+    });
   }
   return scheduler;
 });
