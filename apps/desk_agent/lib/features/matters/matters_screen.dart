@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
-/// Sprawy — the owner's matters (things that run over days with a state), read
-/// from personal-agent. Read-only in this slice (A3 D7); opening and editing a
-/// matter come later.
+/// Sprawy — the owner's matters (things that run over days with a state).
+/// Since A11 a place to write from: "Nowa" opens a matter, the review's
+/// proposals are accepted or dropped on their cards, and a card opens the
+/// matter's page.
 class MattersScreen extends ConsumerWidget {
   const MattersScreen({super.key, this.onOpenSettings});
 
@@ -29,6 +33,15 @@ class MattersScreen extends ConsumerWidget {
           title: 'Sprawy',
           onRefresh: () => ref.invalidate(mattersProvider),
           busy: matters.isLoading,
+          actions: [
+            FilledButton.icon(
+              key: const Key('matters-new'),
+              onPressed: () => _newMatter(context, ref),
+              icon: const Icon(Icons.add),
+              label: const Text('Nowa'),
+            ),
+            const SizedBox(width: 4),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
@@ -38,7 +51,8 @@ class MattersScreen extends ConsumerWidget {
               message: '$e',
               onRetry: () => ref.invalidate(mattersProvider),
             ),
-            data: (items) => _MattersBody(items: items),
+            data: (lists) =>
+                _MattersBody(proposed: lists.proposed, items: lists.matters),
           ),
         ),
       ],
@@ -46,21 +60,57 @@ class MattersScreen extends ConsumerWidget {
   }
 }
 
-class _MattersBody extends StatelessWidget {
-  const _MattersBody({required this.items});
+/// Opens a matter's page; the list is read again on return.
+Future<void> openMatter(BuildContext context, WidgetRef ref, String id) async {
+  await Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute(builder: (_) => MatterPage(matterId: id)));
+  ref.invalidate(mattersProvider);
+}
 
+Future<void> _newMatter(BuildContext context, WidgetRef ref) async {
+  final form = await askNewMatter(context);
+  if (form == null || !context.mounted) return;
+  try {
+    final saved = await ref
+        .read(mattersRepositoryProvider)
+        .createMatter(
+          title: form.title,
+          keywords: form.keywords,
+          nextStep: form.nextStep,
+        );
+    ref.invalidate(mattersProvider);
+    if (context.mounted) await openMatter(context, ref, saved.id);
+  } catch (e) {
+    if (context.mounted) {
+      showMatterError(
+        context,
+        'otworzyć sprawy',
+        e is MattersException ? e.message : '$e',
+      );
+    }
+  }
+}
+
+class _MattersBody extends ConsumerWidget {
+  const _MattersBody({required this.proposed, required this.items});
+
+  final List<MatterSummary> proposed;
   final List<MatterSummary> items;
 
   @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (items.isEmpty && proposed.isEmpty) {
       final theme = Theme.of(context);
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.topic_outlined,
-                size: 40, color: theme.colorScheme.outline),
+            Icon(
+              Icons.topic_outlined,
+              size: 40,
+              color: theme.colorScheme.outline,
+            ),
             const SizedBox(height: 12),
             Text('Brak spraw.', style: theme.textTheme.bodyLarge),
           ],
@@ -69,39 +119,114 @@ class _MattersBody extends StatelessWidget {
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [for (final m in items) _MatterCard(matter: m)],
+      children: [
+        if (proposed.isNotEmpty) ...[
+          const _GroupTitle('Do przejrzenia'),
+          for (final m in proposed)
+            _MatterCard(
+              matter: m,
+              actions: ProposedActions(
+                idSuffix: m.id,
+                onAccept: (s) =>
+                    _write(context, ref, 'przyjąć', (r) => r.accept(m.id, s)),
+                onDrop: () async {
+                  if (await confirmDrop(context) != true) return;
+                  if (context.mounted) {
+                    await _write(context, ref, 'odrzucić', (r) => r.drop(m.id));
+                  }
+                },
+              ),
+            ),
+          if (items.isNotEmpty) const _GroupTitle('Sprawy'),
+        ],
+        for (final m in items) _MatterCard(matter: m),
+      ],
     );
+  }
+
+  Future<void> _write(
+    BuildContext context,
+    WidgetRef ref,
+    String what,
+    Future<void> Function(MattersRepository r) call,
+  ) async {
+    try {
+      await call(ref.read(mattersRepositoryProvider));
+    } catch (e) {
+      if (context.mounted) {
+        showMatterError(
+          context,
+          what,
+          e is MattersException ? e.message : '$e',
+        );
+      }
+    }
+    ref.invalidate(mattersProvider);
   }
 }
 
-class _MatterCard extends StatelessWidget {
-  const _MatterCard({required this.matter});
-
-  final MatterSummary matter;
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.text);
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: theme.colorScheme.onSurfaceVariant,
+          letterSpacing: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _MatterCard extends ConsumerWidget {
+  const _MatterCard({required this.matter, this.actions});
+
+  final MatterSummary matter;
+  final Widget? actions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     return Card(
+      key: Key('matter-row-${matter.id}'),
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(matter.title,
-                      style: theme.textTheme.titleMedium),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openMatter(context, ref, matter.id),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      matter.title,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _StatusBadge(status: matter.status),
+                ],
+              ),
+              ..._detail(theme),
+              if (actions != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: actions,
                 ),
-                const SizedBox(width: 12),
-                _StatusBadge(status: matter.status),
-              ],
-            ),
-            ..._detail(theme),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -113,19 +238,26 @@ class _MatterCard extends StatelessWidget {
       rows.add(_line(theme, Icons.arrow_forward, matter.nextStep));
     } else if (matter.status == MatterStatus.waiting &&
         matter.waitingFor.isNotEmpty) {
-      rows.add(_line(theme, Icons.hourglass_empty, 'Czeka na: ${matter.waitingFor}'));
+      rows.add(
+        _line(theme, Icons.hourglass_empty, 'Czeka na: ${matter.waitingFor}'),
+      );
     } else if (matter.lastEntry.isNotEmpty) {
       rows.add(_line(theme, Icons.notes, matter.lastEntry, muted: true));
     }
     if (matter.standingStill) {
-      rows.add(_line(theme, Icons.pause_circle_outline, 'Stoi w miejscu',
-          muted: true));
+      rows.add(
+        _line(theme, Icons.pause_circle_outline, 'Stoi w miejscu', muted: true),
+      );
     }
     return rows;
   }
 
-  Widget _line(ThemeData theme, IconData icon, String text,
-      {bool muted = false}) {
+  Widget _line(
+    ThemeData theme,
+    IconData icon,
+    String text, {
+    bool muted = false,
+  }) {
     final color = muted ? theme.colorScheme.outline : null;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -135,8 +267,10 @@ class _MatterCard extends StatelessWidget {
           Icon(icon, size: 16, color: color ?? theme.colorScheme.primary),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(text,
-                style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+            child: Text(
+              text,
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
           ),
         ],
       ),
@@ -168,10 +302,10 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         status.label,
-        style: Theme.of(context)
-            .textTheme
-            .labelSmall
-            ?.copyWith(color: color, fontWeight: FontWeight.w600),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
