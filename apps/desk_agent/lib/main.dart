@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
@@ -81,6 +82,8 @@ class RootWindow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Create the tray presence and keep its icon in step with the day.
     ref.watch(menuBarPresenceProvider);
+    // Keep agenda reminders reconciled with the OS notification queue (A6).
+    ref.watch(deskReminderSchedulerProvider);
     final mode = ref.watch(windowModeProvider);
     return switch (mode) {
       DeskWindowMode.popover => const MenuBarPopover(),
