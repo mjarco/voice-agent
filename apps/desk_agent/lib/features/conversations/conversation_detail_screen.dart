@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
+import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// The turns of one conversation, read from personal-agent, with a compose bar
 /// to continue it: the message streams to the agent and the reply lands as a
-/// new turn (A3 D13 read-only, D16 interactive). Pushed over the shell, so it
-/// carries its own AppBar.
+/// new turn (A3 D13 read-only, D16 interactive). A shopping proposal the
+/// conversation made stands as a card under its reply, with accept and skip
+/// (A12 D3). Pushed over the shell, so it carries its own AppBar.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
   const ConversationDetailScreen({super.key, required this.conversation});
 
@@ -60,6 +64,7 @@ class _ConversationDetailScreenState
   Widget build(BuildContext context) {
     final events = ref.watch(conversationEventsProvider(_id));
     final send = ref.watch(conversationChatControllerProvider(_id));
+    final proposals = ref.watch(conversationProposalsControllerProvider(_id));
 
     // New turns or a change in the send state scroll the list to the newest.
     ref.listen(conversationEventsProvider(_id), (_, _) => _scrollToBottom());
@@ -89,7 +94,13 @@ class _ConversationDetailScreenState
                 : const Icon(Icons.refresh),
             onPressed: events.isLoading
                 ? null
-                : () => ref.invalidate(conversationEventsProvider(_id)),
+                : () {
+                    ref.invalidate(conversationEventsProvider(_id));
+                    ref
+                        .read(conversationProposalsControllerProvider(_id)
+                            .notifier)
+                        .load();
+                  },
           ),
         ],
       ),
@@ -106,6 +117,11 @@ class _ConversationDetailScreenState
                 turns: turns,
                 send: send,
                 controller: _scroll,
+                proposals: proposals,
+                onAnswer: (id, {required accept}) => ref
+                    .read(conversationProposalsControllerProvider(_id)
+                        .notifier)
+                    .answer(id, accept: accept),
               ),
             ),
           ),
@@ -125,11 +141,15 @@ class _Turns extends StatelessWidget {
     required this.turns,
     required this.send,
     required this.controller,
+    this.proposals = const [],
+    this.onAnswer,
   });
 
   final List<ConversationEvent> turns;
   final ChatSendState send;
   final ScrollController controller;
+  final List<ShoppingProposalRow> proposals;
+  final void Function(String id, {required bool accept})? onAnswer;
 
   @override
   Widget build(BuildContext context) {
@@ -142,16 +162,30 @@ class _Turns extends StatelessWidget {
                 ?.copyWith(color: theme.colorScheme.outline)),
       );
     }
+    final cards = proposalsByAnchor(turns, proposals);
     return ListView(
       controller: controller,
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
-        for (final t in turns)
+        for (final t in turns) ...[
           _Bubble(
             mine: t.role == EventRole.user,
             text: t.content,
             time: _time(t.occurredAt ?? t.receivedAt),
           ),
+          for (final row in cards[t.eventId] ?? const <ShoppingProposalRow>[])
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: ShoppingProposalCard(
+                  row: row,
+                  onAccept: () => onAnswer?.call(row.proposal.id, accept: true),
+                  onSkip: () => onAnswer?.call(row.proposal.id, accept: false),
+                ),
+              ),
+            ),
+        ],
         if (current is ChatSending) ...[
           _Bubble(mine: true, text: current.pending, time: null, faded: true),
           _ProgressBubble(label: current.progress ?? 'Agent odpowiada…'),

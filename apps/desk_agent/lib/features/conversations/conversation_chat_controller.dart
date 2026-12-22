@@ -7,6 +7,7 @@ import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// The state of sending one message into a conversation.
@@ -131,7 +132,13 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
         (ref, conversationId) {
   return ConversationChatController(
     ref.watch(chatRepositoryProvider),
-    onAnswered: () =>
-        ref.invalidate(conversationEventsProvider(conversationId)),
+    onAnswered: () {
+      ref.invalidate(conversationEventsProvider(conversationId));
+      // A reply may have proposed a purchase (A12 D3).
+      ref
+          .read(conversationProposalsControllerProvider(conversationId)
+              .notifier)
+          .load();
+    },
   );
 });

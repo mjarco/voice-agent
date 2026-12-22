@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
+import 'package:pa_core/testing/fake_shopping_proposals.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/shopping_proposals_provider.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 
@@ -22,29 +25,119 @@ class InMemoryTokenStore implements TokenStore {
   Future<void> delete() async => value = null;
 }
 
+/// A list in memory that records every write.
 class FakeShoppingRepository implements ShoppingRepository {
-  FakeShoppingRepository({this.catalogue, this.items, this.error});
-  final ShoppingCatalogue? catalogue;
-  final List<ShoppingItem>? items;
-  final Object? error;
+  FakeShoppingRepository({
+    ShoppingCatalogue? catalogue,
+    List<ShoppingItem>? items,
+    this.error,
+  }) : catalogue = catalogue ?? _catalogue,
+       items = [...?items];
+
+  ShoppingCatalogue catalogue;
+  List<ShoppingItem> items;
+  Object? error;
+
+  /// Thrown by the next write, once.
+  ShoppingException? failNext;
+  bool addReturnsExisting = false;
+
+  final calls = <String>[];
+  final reads = <String>[];
 
   @override
   Future<ShoppingCatalogue> fetchCatalogue() async {
     if (error != null) throw error!;
-    return catalogue!;
+    return catalogue;
   }
 
   @override
-  Future<List<ShoppingItem>> fetchItems(ShoppingView view,
-      {String? storeType}) async {
+  Future<List<ShoppingItem>> fetchItems(
+    ShoppingView view, {
+    String? storeType,
+  }) async {
     if (error != null) throw error!;
-    return items!;
+    reads.add('${view.name}:${storeType ?? '-'}');
+    final state = view == ShoppingView.bought ? 'bought' : 'to_buy';
+    return [
+      for (final i in items)
+        if (i.state == state &&
+            (storeType == null || i.storeTypes.contains(storeType)))
+          i,
+    ];
+  }
+
+  void _maybeFail() {
+    final f = failNext;
+    failNext = null;
+    if (f != null) throw f;
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('not used in this slice');
+  Future<ShoppingAddResult> addItem(
+    String text, {
+    List<String> storeTypes = const [],
+  }) async {
+    calls.add('add:$text:${storeTypes.join(',')}');
+    _maybeFail();
+    final item = _item('n${items.length + 1}', text, 'to_buy', storeTypes);
+    if (addReturnsExisting) {
+      return ShoppingAddResult(item: item, created: false);
+    }
+    items.add(item);
+    return ShoppingAddResult(item: item, created: true);
+  }
+
+  @override
+  Future<void> edit(String id, {String? text, List<String>? storeTypes}) async {
+    calls.add('edit:$id:${text ?? '-'}:${storeTypes?.join(',') ?? '-'}');
+    _maybeFail();
+    items = [
+      for (final i in items)
+        i.id == id
+            ? _item(id, text ?? i.text, i.state, storeTypes ?? i.storeTypes)
+            : i,
+    ];
+  }
+
+  @override
+  Future<void> markBought(String id, {String? storeType}) async {
+    calls.add('bought:$id:${storeType ?? '-'}');
+    _maybeFail();
+    items = [
+      for (final i in items)
+        i.id == id ? _item(id, i.text, 'bought', i.storeTypes) : i,
+    ];
+  }
+
+  @override
+  Future<ShoppingItem> restore(String id) async {
+    calls.add('restore:$id');
+    _maybeFail();
+    items = [
+      for (final i in items)
+        i.id == id ? _item(id, i.text, 'to_buy', i.storeTypes) : i,
+    ];
+    return items.firstWhere((i) => i.id == id);
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    calls.add('remove:$id');
+    _maybeFail();
+    items.removeWhere((i) => i.id == id);
+  }
 }
+
+ShoppingItem _item(String id, String text, String state, List<String> types) =>
+    ShoppingItem.fromMap({
+      'id': id,
+      'text': text,
+      'state': state,
+      'store_types': types,
+      'types_source': 'owner',
+      if (state == 'bought') 'bought_at': '2026-12-20T10:00:00Z',
+    });
 
 final _catalogue = ShoppingCatalogue.fromMap({
   'store_types': [
@@ -54,33 +147,20 @@ final _catalogue = ShoppingCatalogue.fromMap({
   'total': 3,
 });
 
-final _items = [
-  ShoppingItem.fromMap({
-    'id': '1',
-    'text': 'Pasta do zębów',
-    'state': 'to_buy',
-    'store_types': ['drogeria'],
-  }),
-  ShoppingItem.fromMap({
-    'id': '2',
-    'text': 'Mleko',
-    'state': 'to_buy',
-    'store_types': ['spozywczy'],
-  }),
-  ShoppingItem.fromMap({
-    'id': '3',
-    'text': 'Mydło',
-    'state': 'to_buy',
-    'store_types': ['drogeria'],
-  }),
+List<ShoppingItem> _items() => [
+  _item('1', 'Pasta do zębów', 'to_buy', ['drogeria']),
+  _item('2', 'Mleko', 'to_buy', ['spozywczy']),
+  _item('3', 'Mydło', 'to_buy', ['drogeria']),
 ];
 
 Future<Widget> _host({
   required String? apiBaseUrl,
   required ShoppingRepository repo,
+  FakeShoppingProposals? proposals,
 }) async {
   SharedPreferences.setMockInitialValues(
-      apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
+    apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl},
+  );
   final service = DeskConfigService(
     prefs: await SharedPreferences.getInstance(),
     tokenStore: InMemoryTokenStore(),
@@ -89,54 +169,283 @@ Future<Widget> _host({
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       shoppingRepositoryProvider.overrideWithValue(repo),
+      deskShoppingProposalsProvider.overrideWithValue(
+        proposals ?? FakeShoppingProposals(),
+      ),
     ],
     child: const MaterialApp(home: Scaffold(body: ShoppingScreen())),
   );
 }
 
+const _url = 'http://host:8898/api/v1';
+
 void main() {
   testWidgets('unconfigured shows the connect prompt, not the list', (t) async {
-    await t.pumpWidget(await _host(
-      apiBaseUrl: null,
-      repo: FakeShoppingRepository(catalogue: _catalogue, items: _items),
-    ));
+    await t.pumpWidget(
+      await _host(
+        apiBaseUrl: null,
+        repo: FakeShoppingRepository(items: _items()),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.text('Najpierw połącz z personal-agent'), findsOneWidget);
     expect(find.text('Pasta do zębów'), findsNothing);
   });
 
   testWidgets('configured renders items with store-type chips', (t) async {
-    await t.pumpWidget(await _host(
-      apiBaseUrl: 'http://host:8898/api/v1',
-      repo: FakeShoppingRepository(catalogue: _catalogue, items: _items),
-    ));
+    await t.pumpWidget(
+      await _host(
+        apiBaseUrl: _url,
+        repo: FakeShoppingRepository(items: _items()),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.text('Pasta do zębów'), findsOneWidget);
     expect(find.text('Mleko'), findsOneWidget);
     expect(find.text('3 rzeczy'), findsOneWidget);
-    expect(find.text('Drogeria'), findsNWidgets(2));
-    expect(find.text('Spożywczy'), findsOneWidget);
+    expect(find.text('Wszystko (3)'), findsOneWidget);
+    expect(find.text('Drogeria (2)'), findsOneWidget);
   });
 
   testWidgets('empty shows the empty-list state', (t) async {
-    await t.pumpWidget(await _host(
-      apiBaseUrl: 'http://host:8898/api/v1',
-      repo: FakeShoppingRepository(
+    await t.pumpWidget(
+      await _host(
+        apiBaseUrl: _url,
+        repo: FakeShoppingRepository(
           catalogue: ShoppingCatalogue.fromMap(const {'total': 0}),
-          items: const []),
-    ));
+        ),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.text('Lista zakupów jest pusta.'), findsOneWidget);
   });
 
   testWidgets('an error shows the message and a retry', (t) async {
-    await t.pumpWidget(await _host(
-      apiBaseUrl: 'http://host:8898/api/v1',
-      repo: FakeShoppingRepository(
-          error: ShoppingGeneralException('Brak sieci')),
-    ));
+    await t.pumpWidget(
+      await _host(
+        apiBaseUrl: _url,
+        repo: FakeShoppingRepository(
+          error: ShoppingGeneralException('Brak sieci'),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.textContaining('Brak sieci'), findsOneWidget);
     expect(find.text('Spróbuj ponownie'), findsOneWidget);
   });
+
+  testWidgets('adds an item with the store types picked', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('shopping-text')), 'Szampon');
+    await t.pump();
+    await t.tap(find.byKey(const Key('shopping-new-type-drogeria')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('shopping-save')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['add:Szampon:drogeria']);
+    expect(find.text('Szampon'), findsOneWidget);
+    // The field is empty again and the type chips are gone.
+    expect(find.byKey(const Key('shopping-new-type-drogeria')), findsNothing);
+  });
+
+  testWidgets('an item already on the list says so', (t) async {
+    final repo = FakeShoppingRepository(items: _items())
+      ..addReturnsExisting = true;
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('shopping-text')), 'Mleko');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(find.text('„Mleko” już jest na liście.'), findsOneWidget);
+  });
+
+  testWidgets('a failed add keeps the text and says why', (t) async {
+    final repo = FakeShoppingRepository(items: _items())
+      ..failNext = ShoppingGeneralException('timeout');
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('shopping-text')), 'Chleb');
+    await t.pump();
+    await t.tap(find.byKey(const Key('shopping-save')));
+    await t.pumpAndSettle();
+    expect(find.text('Nie zapisano. Nie udało się: timeout'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Chleb'), findsOneWidget);
+  });
+
+  testWidgets('the check marks bought in the filtered kind of shop', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-filter-drogeria')));
+    await t.pumpAndSettle();
+    expect(find.text('Mleko'), findsNothing);
+    await t.tap(find.byKey(const Key('shopping-bought-1')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['bought:1:drogeria']);
+    expect(find.text('Pasta do zębów'), findsNothing);
+  });
+
+  testWidgets('Kupione lists bought items and puts one back', (t) async {
+    final repo = FakeShoppingRepository(
+      items: [
+        ..._items(),
+        _item('9', 'Kawa', 'bought', ['spozywczy']),
+      ],
+    );
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-view-bought')));
+    await t.pumpAndSettle();
+    expect(find.text('Kawa'), findsOneWidget);
+    expect(find.text('Mleko'), findsNothing);
+    expect(find.text('20.12'), findsOneWidget);
+    await t.tap(find.byKey(const Key('shopping-restore-9')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['restore:9']);
+    expect(find.text('Nic nie kupiono w ostatnich 7 dniach.'), findsOneWidget);
+  });
+
+  testWidgets('a click opens the dialog; the edit sends only what changed', (
+    t,
+  ) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-item-2')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-edit-type-drogeria')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('shopping-edit-save')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['edit:2:-:spozywczy,drogeria']);
+
+    await t.tap(find.byKey(const Key('shopping-item-2')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('shopping-edit-text')), 'Mleko 2%');
+    await t.tap(find.byKey(const Key('shopping-edit-save')));
+    await t.pumpAndSettle();
+    expect(repo.calls.last, 'edit:2:Mleko 2%:-');
+    expect(find.text('Mleko 2%'), findsOneWidget);
+  });
+
+  testWidgets('types once changed may not be emptied', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-item-2')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-edit-type-spozywczy')));
+    await t.pump();
+    final save = t.widget<FilledButton>(
+      find.byKey(const Key('shopping-edit-save')),
+    );
+    expect(save.onPressed, isNull);
+  });
+
+  testWidgets('remove asks first, then deletes', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-item-3')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-remove')));
+    await t.pumpAndSettle();
+    expect(find.text('Usunąć z listy?'), findsOneWidget);
+    expect(repo.calls, isEmpty);
+    await t.tap(find.byKey(const Key('shopping-remove-confirm')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['remove:3']);
+    expect(find.text('Mydło'), findsNothing);
+  });
+
+  testWidgets('a write on a removed item says it is gone', (t) async {
+    final repo = FakeShoppingRepository(items: _items())
+      ..failNext = ShoppingConflictException();
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-bought-2')));
+    await t.pumpAndSettle();
+    expect(find.text('Tej rzeczy nie ma już na liście.'), findsOneWidget);
+  });
+
+  testWidgets('waiting proposals stand above the list; accept adds', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    final proposals = FakeShoppingProposals()
+      ..rows = [sampleProposal(id: 'p1', text: 'filtr do wody')];
+    proposals.onAnswer = () {
+      proposals.rows = [];
+      repo.items.add(_item('p', 'filtr do wody', 'to_buy', const []));
+    };
+    await t.pumpWidget(
+      await _host(apiBaseUrl: _url, repo: repo, proposals: proposals),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Dodać do zakupów: filtr do wody'), findsOneWidget);
+    await t.tap(find.byKey(const Key('shopping-proposal-accept-p1')));
+    await t.pumpAndSettle();
+    expect(proposals.accepted, ['p1']);
+    expect(find.text('Dodać do zakupów: filtr do wody'), findsNothing);
+    expect(find.text('filtr do wody'), findsOneWidget);
+  });
+
+  testWidgets('a skipped proposal, and one whose item is gone', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    final proposals = FakeShoppingProposals()
+      ..rows = [sampleProposal(id: 'p2', kind: 'bought', text: 'Mleko')]
+      ..nextAnswer = const ProposalItemRemoved();
+    await t.pumpWidget(
+      await _host(apiBaseUrl: _url, repo: repo, proposals: proposals),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Odhaczyć: Mleko'), findsOneWidget);
+    await t.tap(find.byKey(const Key('shopping-proposal-accept-p2')));
+    await t.pumpAndSettle();
+    expect(find.text('Tej rzeczy nie ma już na liście.'), findsOneWidget);
+    // Only skip is left.
+    expect(find.byKey(const Key('shopping-proposal-accept-p2')), findsNothing);
+    proposals.nextAnswer = null;
+    proposals.onAnswer = () => proposals.rows = [];
+    await t.tap(find.byKey(const Key('shopping-proposal-skip-p2')));
+    await t.pumpAndSettle();
+    expect(proposals.skipped, ['p2']);
+    expect(find.text('Odhaczyć: Mleko'), findsNothing);
+  });
+
+  testWidgets(
+    'an item with no store types shows Inne, as the filter counts it',
+    (t) async {
+      final catalogue = ShoppingCatalogue.fromMap({
+        'store_types': [
+          {'id': 'drogeria', 'label': 'Drogeria', 'count': 0},
+          {'id': 'other', 'label': 'Inne', 'count': 1},
+        ],
+        'total': 1,
+      });
+      final repo = FakeShoppingRepository(
+        catalogue: catalogue,
+        items: [
+          ShoppingItem.fromMap({
+            'id': '7',
+            'text': 'Płyn do naczyń',
+            'state': 'to_buy',
+            'store_types': <String>[],
+            'types_source': 'failed',
+          }),
+          ShoppingItem.fromMap({
+            'id': '8',
+            'text': 'Gąbki',
+            'state': 'to_buy',
+            'store_types': <String>[],
+          }),
+        ],
+      );
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      expect(find.text('Inne'), findsOneWidget);
+      // Still being tagged: no label yet.
+      expect(find.text('przypisuję sklep…'), findsOneWidget);
+    },
+  );
 }
