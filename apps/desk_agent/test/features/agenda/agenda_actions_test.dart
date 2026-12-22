@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/config/desk_config_service.dart';
+import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/triage/triage_providers.dart';
+import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/agenda_screen.dart';
+
+class _Tokens implements TokenStore {
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String v) async {}
+  @override
+  Future<void> delete() async {}
+}
+
+class _Agenda implements AgendaRepository {
+  _Agenda({this.refuse});
+  final AgendaException? refuse;
+  final calls = <String>[];
+
+  @override
+  Future<AgendaResponse> fetchAgenda(String date) async => _sample;
+  @override
+  Future<CachedAgenda?> getCachedAgenda(String date) async => null;
+  @override
+  Future<void> cacheAgenda(String date, AgendaResponse response) async {}
+  @override
+  Future<void> refreshCalendars() async => calls.add('calendars');
+  @override
+  Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
+      {String? scheduledFor}) async {
+    calls.add('resolve $routineId ${status.name} $scheduledFor');
+    if (refuse != null) throw refuse!;
+  }
+
+  @override
+  Future<void> unresolveOccurrence(String routineId,
+      {String? scheduledFor}) async {
+    calls.add('undo $routineId $scheduledFor');
+    if (refuse != null) throw refuse!;
+  }
+}
+
+final _sample = AgendaResponse.fromMap({
+  'date': '2026-12-22',
+  'granularity': 'day',
+  'from': '2026-12-22',
+  'to': '2026-12-22',
+  'routine_items': [
+    {
+      'routine_id': 'r1',
+      'routine_name': 'Poranne leki',
+      'kind': 'recurring',
+      'scheduled_for': '2026-12-22',
+      'overdue': false,
+    },
+    {
+      'routine_id': 'r2',
+      'routine_name': 'Zapłacić rachunek',
+      'kind': 'one_off',
+      'scheduled_for': '2026-12-20',
+      'due_window': 'day',
+      'overdue': true,
+    },
+  ],
+  'calendar_items': [],
+  'ticked_items': [
+    {
+      'routine_id': 'r3',
+      'routine_name': 'Śniadanie',
+      'kind': 'recurring',
+      'scheduled_for': '2026-12-22',
+      'status': 'done',
+      'ticked_at': '2026-12-22T07:15:00',
+    },
+  ],
+});
+
+Future<Widget> _host(_Agenda repo) async {
+  SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
+  final service = DeskConfigService(
+      prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
+  return ProviderScope(
+    overrides: [
+      deskConfigServiceProvider.overrideWithValue(service),
+      agendaRepositoryProvider.overrideWithValue(repo),
+      openTriagesProvider.overrideWith((_) async => const {}),
+    ],
+    child: const MaterialApp(home: Scaffold(body: AgendaScreen())),
+  );
+}
+
+void main() {
+  testWidgets('a recurring routine is ticked on its day', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-done-r1')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+  });
+
+  testWidgets('a one-off is skipped without a day', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-skip-r2')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r2 skipped null']);
+  });
+
+  testWidgets('Cofnij on a tick sends its day', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-undo-r3')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['undo r3 2026-12-22']);
+  });
+
+  testWidgets('a 409 says it is ticked already', (t) async {
+    final repo =
+        _Agenda(refuse: AgendaException('conflict', statusCode: 409));
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-done-r1')));
+    await t.pumpAndSettle();
+    expect(find.text('Już odhaczone'), findsOneWidget);
+  });
+
+  testWidgets('Kalendarze asks PA to read the calendars', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-calendars')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['calendars']);
+  });
+
+  test('refusal messages follow PA', () {
+    expect(
+        refusalMessage(
+            AgendaException('x', statusCode: 409, code: 'routine_not_active'),
+            OccurrenceStatus.done),
+        'Rutyna jest wstrzymana');
+    expect(refusalMessage(AgendaException('x', statusCode: 422),
+        OccurrenceStatus.done), 'Nic nie przypada na ten dzień');
+    expect(refusalMessage(Exception(), OccurrenceStatus.skipped),
+        'Nie pominięto');
+  });
+}

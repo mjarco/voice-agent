@@ -8,11 +8,15 @@ class SectionHeader extends StatelessWidget {
     required this.title,
     this.onRefresh,
     this.busy = false,
+    this.actions = const [],
   });
 
   final String title;
   final VoidCallback? onRefresh;
   final bool busy;
+
+  /// The section's own buttons, before refresh (A9: Agenda's calendars).
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +26,7 @@ class SectionHeader extends StatelessWidget {
         children: [
           Text(title, style: Theme.of(context).textTheme.headlineSmall),
           const Spacer(),
+          ...actions,
           if (onRefresh != null)
             IconButton(
               tooltip: 'Odśwież',

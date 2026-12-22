@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
-/// Dziś — the owner's day as personal-agent composes it. Read-only in this
-/// slice (A3 D2); the day's actions come later.
+/// Dziś — the owner's day as personal-agent composes it (A3 D2), with its
+/// actions (A9): a task's done / skip / undo as the view carries them, a
+/// triage's talk and postpone, and the evening's words to settle.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key, this.onOpenSettings});
 
@@ -26,7 +30,11 @@ class TodayScreen extends ConsumerWidget {
       children: [
         SectionHeader(
           title: 'Dziś',
-          onRefresh: () => ref.invalidate(todayProvider),
+          onRefresh: () {
+            ref.invalidate(todayProvider);
+            ref.invalidate(openTriagesProvider);
+            ref.invalidate(eveningPendingProvider);
+          },
           busy: today.isLoading,
         ),
         const Divider(height: 1),
@@ -45,14 +53,17 @@ class TodayScreen extends ConsumerWidget {
   }
 }
 
-class _TodayBody extends StatelessWidget {
+class _TodayBody extends ConsumerWidget {
   const _TodayBody({required this.view});
 
   final TodayView view;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
+    final pending =
+        ref.watch(eveningPendingProvider).valueOrNull ?? const <PendingUtterance>[];
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
@@ -66,9 +77,23 @@ class _TodayBody extends StatelessWidget {
           title: 'Agenda',
           line: view.agenda.line,
           children: [
-            for (final item in view.agenda.items) _AgendaTile(item: item),
+            for (final item in view.agenda.items) ...[
+              _AgendaTile(item: item),
+              if (triages[item.routineId] case final t?)
+                TriageButtons(
+                  triage: t,
+                  onChanged: () => ref.invalidate(todayProvider),
+                ),
+            ],
           ],
         ),
+        if (pending.isNotEmpty)
+          SectionCard(
+            icon: Icons.nightlight_outlined,
+            title: 'Na wieczór',
+            line: 'Agent nie wiedział, co z tym zrobić. Wybierz albo „Nic”.',
+            children: [for (final p in pending) _PendingTile(item: p)],
+          ),
         SectionCard(
           icon: Icons.restaurant_outlined,
           title: 'Jedzenie',
@@ -96,14 +121,40 @@ class _TodayBody extends StatelessWidget {
   }
 }
 
-class _AgendaTile extends StatelessWidget {
+class _AgendaTile extends ConsumerStatefulWidget {
   const _AgendaTile({required this.item});
 
   final TodayItem item;
 
   @override
+  ConsumerState<_AgendaTile> createState() => _AgendaTileState();
+}
+
+class _AgendaTileState extends ConsumerState<_AgendaTile> {
+  bool _busy = false;
+
+  /// Sends the call PA put in the day view, as the phone does (A9), then
+  /// reads the day again.
+  Future<void> _run(TodayAction action, String failed) async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(todayRepositoryProvider).run(action);
+    } on Object catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('$failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      ref.invalidate(todayProvider);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     final theme = Theme.of(context);
+    final done = item.done;
+    final skip = item.skip;
+    final undo = item.undo;
     return ListTile(
       dense: true,
       leading: Icon(
@@ -112,7 +163,104 @@ class _AgendaTile extends StatelessWidget {
       ),
       title: Text(item.title),
       subtitle: item.note.isEmpty ? null : Text(item.note),
-      trailing: item.time.isEmpty ? null : Text(item.time),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (item.time.isNotEmpty) Text(item.time),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else ...[
+            if (done != null)
+              IconButton(
+                key: Key('today-done-${item.key}'),
+                tooltip: 'Zrobione',
+                icon: const Icon(Icons.check),
+                onPressed: () => _run(done, 'Nie odhaczono'),
+              ),
+            if (skip != null)
+              IconButton(
+                key: Key('today-skip-${item.key}'),
+                tooltip: 'Pomiń',
+                icon: const Icon(Icons.redo),
+                onPressed: () => _run(skip, 'Nie pominięto'),
+              ),
+            if (undo != null)
+              TextButton(
+                key: Key('today-undo-${item.key}'),
+                onPressed: () => _run(undo, 'Nie cofnięto'),
+                child: const Text('Cofnij'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Words put aside for the evening: one button per PA's guess, plus "Nic".
+class _PendingTile extends ConsumerStatefulWidget {
+  const _PendingTile({required this.item});
+
+  final PendingUtterance item;
+
+  @override
+  ConsumerState<_PendingTile> createState() => _PendingTileState();
+}
+
+class _PendingTileState extends ConsumerState<_PendingTile> {
+  bool _busy = false;
+
+  Future<void> _settle(int? guess) async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(dayStoryRepositoryProvider).settle(widget.item.id, guess);
+      ref.invalidate(todayProvider);
+    } on Object catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      ref.invalidate(eveningPendingProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 8, 0, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('„${item.said}”', style: theme.textTheme.bodyMedium),
+          Text('${item.day} ${item.at}', style: theme.textTheme.bodySmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < item.guesses.length; i++)
+                OutlinedButton(
+                  key: Key('pending-${item.id}-$i'),
+                  onPressed: _busy ? null : () => _settle(i),
+                  child: Text(item.guesses[i]),
+                ),
+              TextButton(
+                key: Key('pending-${item.id}-none'),
+                onPressed: _busy ? null : () => _settle(null),
+                child: const Text('Nic'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

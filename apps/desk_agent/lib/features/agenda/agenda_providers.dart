@@ -19,7 +19,7 @@ String todayDate([DateTime? now]) {
 }
 
 /// The owner's agenda for today, read from personal-agent (`GET /agenda`).
-/// Read-only in this slice (A3 D6); ticking off comes later. Refetched on
+/// Ticking off is A9 (agenda_screen.dart). Refetched on
 /// refresh and whenever the client (address/token) changes.
 final agendaProvider = FutureProvider.autoDispose<AgendaResponse>((ref) {
   return ref.watch(agendaRepositoryProvider).fetchAgenda(todayDate());
