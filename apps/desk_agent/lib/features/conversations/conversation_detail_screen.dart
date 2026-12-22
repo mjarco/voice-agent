@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/pin.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
+import 'package:desk_agent/features/conversations/pin_message_dialog.dart';
 
 /// The turns of one conversation, read from personal-agent, with a compose bar
 /// to continue it: the message streams to the agent and the reply lands as a
@@ -26,6 +31,17 @@ class _ConversationDetailScreenState
   final _scroll = ScrollController();
 
   String get _id => widget.conversation.conversationId;
+
+  /// Agent messages pinned in this sitting (A14 D3). PA's pins are the
+  /// record; a reopened thread starts empty, as the phone's.
+  final Set<String> _pinned = {};
+
+  /// Messages whose pin flow runs (its dialog open too), so a second click
+  /// starts none.
+  final Set<String> _flows = {};
+
+  /// Messages waiting for PA (the proposal, the save): their button spins.
+  final Set<String> _pinning = {};
 
   @override
   void dispose() {
@@ -54,6 +70,74 @@ class _ConversationDetailScreenState
         .read(conversationChatControllerProvider(_id).notifier)
         .send(widget.conversation, text);
     _scrollToBottom();
+  }
+
+  /// Pins an agent's message: PA proposes a name, the owner confirms it, PA
+  /// copies the message into the pin (`POST /pins` {conversation_id,
+  /// event_id, name}).
+  Future<void> _pin(ConversationEvent event) async {
+    final id = event.eventId;
+    if (_pinned.contains(id) || !_flows.add(id)) return;
+    try {
+      await _pinFlow(event);
+    } finally {
+      _flows.remove(id);
+    }
+  }
+
+  Future<void> _pinFlow(ConversationEvent event) async {
+    setState(() => _pinning.add(event.eventId));
+    final writer = ref.read(deskPinWriterProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    var proposal = '';
+    try {
+      proposal =
+          (await writer.suggestPin(event.conversationId, event.eventId)).name;
+    } catch (_) {
+      // No proposal: the owner types the name.
+    }
+    if (!mounted) return;
+    setState(() => _pinning.remove(event.eventId));
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => PinMessageDialog(proposal: proposal),
+    );
+    if (!mounted || name == null) return;
+    setState(() => _pinning.add(event.eventId));
+    try {
+      final created = await writer.createPin(PinCreateRequest(
+        conversationId: event.conversationId,
+        eventId: event.eventId,
+        name: name,
+      ));
+      if (!mounted) return;
+      setState(() {
+        _pinning.remove(event.eventId);
+        _pinned.add(event.eventId);
+      });
+      final navigator = Navigator.of(context);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Przypięto jako „${created.pin.pinName}”'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Pinezki',
+            onPressed: () {
+              ref.read(selectedSectionProvider.notifier).state =
+                  DeskSection.pinezki;
+              navigator.popUntil((route) => route.isFirst);
+            },
+          ),
+        ));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _pinning.remove(event.eventId));
+      final reason = e is PinsException ? e.message : '$e';
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Nie przypięto: $reason')));
+    }
   }
 
   @override
@@ -106,6 +190,9 @@ class _ConversationDetailScreenState
                 turns: turns,
                 send: send,
                 controller: _scroll,
+                pinned: _pinned,
+                pinning: _pinning,
+                onPin: _pin,
               ),
             ),
           ),
@@ -125,11 +212,17 @@ class _Turns extends StatelessWidget {
     required this.turns,
     required this.send,
     required this.controller,
+    this.pinned = const {},
+    this.pinning = const {},
+    this.onPin,
   });
 
   final List<ConversationEvent> turns;
   final ChatSendState send;
   final ScrollController controller;
+  final Set<String> pinned;
+  final Set<String> pinning;
+  final void Function(ConversationEvent event)? onPin;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +244,14 @@ class _Turns extends StatelessWidget {
             mine: t.role == EventRole.user,
             text: t.content,
             time: _time(t.occurredAt ?? t.receivedAt),
+            pin: t.role == EventRole.agent && onPin != null
+                ? _PinAction(
+                    eventId: t.eventId,
+                    pinned: pinned.contains(t.eventId),
+                    busy: pinning.contains(t.eventId),
+                    onPin: () => onPin!(t),
+                  )
+                : null,
           ),
         if (current is ChatSending) ...[
           _Bubble(mine: true, text: current.pending, time: null, faded: true),
@@ -177,12 +278,16 @@ class _Bubble extends StatelessWidget {
     required this.text,
     required this.time,
     this.faded = false,
+    this.pin,
   });
 
   final bool mine;
   final String text;
   final String? time;
   final bool faded;
+
+  /// The pin button under an agent's message (A14 D3).
+  final Widget? pin;
 
   @override
   Widget build(BuildContext context) {
@@ -217,6 +322,7 @@ class _Bubble extends StatelessWidget {
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: onColor.withValues(alpha: 0.7))),
               ],
+              ?pin,
             ],
           ),
         ),
@@ -302,6 +408,45 @@ class _Composer extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Pins an agent's message: an outlined pin, a spinner while it is pinned, a
+/// filled pin once it is (A14 D3).
+class _PinAction extends StatelessWidget {
+  const _PinAction({
+    required this.eventId,
+    required this.pinned,
+    required this.busy,
+    required this.onPin,
+  });
+
+  final String eventId;
+  final bool pinned;
+  final bool busy;
+  final VoidCallback onPin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (busy) {
+      return const Padding(
+        padding: EdgeInsets.all(8),
+        child: SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    return IconButton(
+      key: Key('pin-message-$eventId'),
+      tooltip: pinned ? 'Przypięta' : 'Przypnij jako pinezkę',
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      color: pinned ? theme.colorScheme.primary : theme.colorScheme.outline,
+      icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+      onPressed: pinned ? null : onPin,
     );
   }
 }
