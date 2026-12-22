@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/features/places/place_search.dart';
 import 'package:desk_agent/features/places/places_providers.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
 
@@ -102,6 +103,37 @@ final _storeTypes = [
 
 final _now = DateTime.utc(2026, 12, 22, 15, 0);
 
+class FakePlaceSearch implements PlaceSearch {
+  FakePlaceSearch(this.found);
+  final List<FoundPlace> found;
+  final queries = <String>[];
+
+  @override
+  Future<List<FoundPlace>> search(String query, {List<double>? viewbox}) async {
+    queries.add(query);
+    return found;
+  }
+}
+
+final _search = FakePlaceSearch([
+  const FoundPlace(
+    name: 'Rossmann',
+    displayName: 'Rossmann, Marszałkowska, Warszawa',
+    latitude: 52.2297,
+    longitude: 21.0122,
+    category: 'shop',
+    type: 'chemist',
+  ),
+  const FoundPlace(
+    name: 'Kraków',
+    displayName: 'Kraków, małopolskie, Polska',
+    latitude: 50.06,
+    longitude: 19.94,
+    category: 'boundary',
+    type: 'administrative',
+  ),
+]);
+
 Future<Widget> _host({
   required String? apiBaseUrl,
   required PlacesRepository repo,
@@ -118,6 +150,7 @@ Future<Widget> _host({
       placesRepositoryProvider.overrideWithValue(repo),
       placesMapTilesProvider.overrideWithValue(false),
       placesClockProvider.overrideWithValue(() => _now),
+      placeSearchProvider.overrideWithValue(_search),
     ],
     child: const MaterialApp(home: Scaffold(body: PlacesScreen())),
   );
@@ -324,6 +357,59 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Promień musi mieć od 25 do 5000 m.'), findsOneWidget);
       expect(repo.puts, isEmpty);
+    });
+  });
+
+  group('address search (A16 D2)', () {
+    testWidgets('Enter searches; a store opens a new place named and typed '
+        'from it', (t) async {
+      final repo = await _open(t);
+      _search.queries.clear();
+      await t.enterText(find.byKey(const Key('places-search')), 'rossmann');
+      await t.pump();
+      expect(_search.queries, isEmpty, reason: 'no search as you type');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(_search.queries, ['rossmann']);
+      expect(find.byKey(const Key('places-result-1')), findsOneWidget);
+      await t.tap(find.byKey(const Key('places-result-0')));
+      await t.pumpAndSettle();
+      expect(find.text('Nowe miejsce'), findsOneWidget);
+      expect(_field(t, 'place-name'), 'Rossmann');
+      expect(_field(t, 'place-lat'), '52.2297');
+      expect(
+          t.widget<FilterChip>(find.byKey(const Key('place-type-drugstore')))
+              .selected,
+          isTrue);
+      await t.tap(find.byKey(const Key('place-save')));
+      await t.pumpAndSettle();
+      expect(repo.puts.single.storeTypes, ['drugstore']);
+      expect(repo.puts.single.longitude, 21.0122);
+    });
+
+    testWidgets('a town only moves the map', (t) async {
+      final repo = await _open(t);
+      await t.enterText(find.byKey(const Key('places-search')), 'krakow');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('places-result-1')));
+      await t.pumpAndSettle();
+      expect(find.text('Nowe miejsce'), findsNothing);
+      expect(find.byKey(const Key('places-result-0')), findsNothing);
+      expect(repo.puts, isEmpty);
+    });
+
+    testWidgets('a pasted "lat, lon" opens a new place there without a '
+        'search', (t) async {
+      await _open(t);
+      _search.queries.clear();
+      await t.enterText(find.byKey(const Key('places-search')), '52.25, 21.1');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(_search.queries, isEmpty);
+      expect(find.text('Nowe miejsce'), findsOneWidget);
+      expect(_field(t, 'place-lat'), '52.25');
+      expect(_field(t, 'place-lon'), '21.1');
     });
   });
 }
