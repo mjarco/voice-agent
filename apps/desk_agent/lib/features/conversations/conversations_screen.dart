@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_starter.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// Rozmowy — the owner's recent conversations with the agent, read from
-/// personal-agent. Read-only in this slice (A3 D9); opening a conversation and
-/// chatting come later.
+/// personal-agent (A3 D9); opening one continues it (A3 D16). A9: it also
+/// starts a conversation another section asks for ([conversationRequestProvider]).
 class ConversationsScreen extends ConsumerWidget {
   const ConversationsScreen({super.key, this.onOpenSettings});
 
@@ -22,6 +24,32 @@ class ConversationsScreen extends ConsumerWidget {
       return NotConnected(onOpenSettings: onOpenSettings);
     }
 
+    // A request from another section (A9: a triage's "Porozmawiaj"): start
+    // the conversation here, then open it.
+    final request = ref.watch(conversationRequestProvider);
+    if (request != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(conversationRequestProvider.notifier).state = null;
+        ref.read(conversationStarterProvider.notifier).start(request);
+      });
+    }
+    ref.listen<StartState>(conversationStarterProvider, (_, next) {
+      switch (next) {
+        case Started(:final conversation):
+          ref.read(conversationStarterProvider.notifier).reset();
+          ref.invalidate(conversationsProvider);
+          Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => ConversationDetailScreen(conversation: conversation),
+          ));
+        case StartFailed(:final message):
+          ref.read(conversationStarterProvider.notifier).reset();
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(SnackBar(content: Text(message)));
+        default:
+      }
+    });
+    final starting = ref.watch(conversationStarterProvider) is Starting;
+
     final conversations = ref.watch(conversationsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,6 +60,13 @@ class ConversationsScreen extends ConsumerWidget {
           busy: conversations.isLoading,
         ),
         const Divider(height: 1),
+        if (starting) ...[
+          const LinearProgressIndicator(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 12, 24, 4),
+            child: Text('Zaczynam rozmowę o sprawie…'),
+          ),
+        ],
         Expanded(
           child: conversations.when(
             loading: () => const Center(child: CircularProgressIndicator()),
