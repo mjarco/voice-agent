@@ -11,6 +11,8 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 
+import 'fake_diet_repository.dart';
+
 class InMemoryTokenStore implements TokenStore {
   String? value;
   @override
@@ -19,22 +21,6 @@ class InMemoryTokenStore implements TokenStore {
   Future<void> write(String v) async => value = v;
   @override
   Future<void> delete() async => value = null;
-}
-
-class FakeDietRepository implements DietRepository {
-  FakeDietRepository({this.value, this.error});
-  final DietDay? value;
-  final Object? error;
-
-  @override
-  Future<DietDay> day(String day) async {
-    if (error != null) throw error!;
-    return value!;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('not used in this slice');
 }
 
 final _day = DietDay.fromMap({
@@ -90,7 +76,10 @@ Future<Widget> _host({
       deskConfigServiceProvider.overrideWithValue(service),
       dietRepositoryProvider.overrideWithValue(repo),
     ],
-    child: const MaterialApp(home: Scaffold(body: DietScreen())),
+    child: MaterialApp(
+      home: const Scaffold(body: DietScreen()),
+      routes: {'/x': (_) => const SizedBox()},
+    ),
   );
 }
 
@@ -116,7 +105,7 @@ void main() {
     expect(find.text('Owsianka'), findsOneWidget);
     expect(find.text('420 kcal'), findsOneWidget);
     expect(find.text('Sałatka'), findsOneWidget);
-    expect(find.text('Kolacja'), findsOneWidget);
+    expect(find.text('Kolacja · 300 kcal'), findsOneWidget);
   });
 
   testWidgets('an error shows the message and a retry', (t) async {
@@ -127,5 +116,107 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('Brak sieci'), findsOneWidget);
     expect(find.text('Spróbuj ponownie'), findsOneWidget);
+  });
+
+  group('writes (A13 D1)', () {
+    late FakeDietRepository repo;
+
+    setUp(() {
+      repo = FakeDietRepository(value: _day, own: [sampleOwnMeal()]);
+    });
+
+    Future<void> open(WidgetTester t) async {
+      await t.pumpWidget(
+          await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Zjedzone on a planned meal logs it from the menu', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-eat-p1')));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('eatPlanned p1'));
+      expect(find.text('Zapisane: Sałatka'), findsOneWidget);
+    });
+
+    testWidgets('Z własnych picks an own meal and offers Cofnij', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-eat-own')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('own-meal-om1')));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('eatOwnMeal om1'));
+      expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('removeMeal eaten-om1'));
+    });
+
+    testWidgets('Inny posiłek needs a name and kcal, then logs it', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-log-other')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('log-meal-save')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('log-meal-error')), findsOneWidget);
+      await t.enterText(find.byKey(const Key('log-meal-name')), 'Pączek');
+      await t.enterText(find.byKey(const Key('log-meal-kcal')), '300');
+      await t.enterText(find.byKey(const Key('log-meal-time')), '9:15');
+      await t.tap(find.byKey(const Key('log-meal-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('logMeal Pączek 300 09:15'));
+      expect(find.textContaining('Zapisane: Pączek'), findsOneWidget);
+    });
+
+    testWidgets('a click on a meal corrects only what changed', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-meal-m2')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('correction-time')), '14:10');
+      await t.tap(find.byKey(const Key('correction-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['editMeal m2']);
+      expect(repo.editArgs.single,
+          {'kcal': null, 'low': null, 'high': null, 'protein': null, 'time': '14:10'});
+    });
+
+    testWidgets('the correction sends kcal and keeps the range unsent',
+        (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-meal-m1')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('correction-kcal')), '500');
+      await t.tap(find.byKey(const Key('correction-save')));
+      await t.pumpAndSettle();
+      expect(repo.editArgs.single['kcal'], 500);
+      expect(repo.editArgs.single['low'], isNull);
+      expect(repo.editArgs.single['time'], isNull);
+    });
+
+    testWidgets('an unchanged correction sends nothing', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-meal-m1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('correction-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('Usuń in the correction removes the meal', (t) async {
+      await open(t);
+      await t.tap(find.byKey(const Key('diet-meal-m1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('correction-remove')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['removeMeal m1']);
+    });
+
+    testWidgets('a failed write says so', (t) async {
+      await open(t);
+      repo.failNext = DietException('menu entry p1 is already eaten');
+      await t.tap(find.byKey(const Key('diet-eat-p1')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Nie zapisano: menu entry p1'), findsOneWidget);
+    });
   });
 }
