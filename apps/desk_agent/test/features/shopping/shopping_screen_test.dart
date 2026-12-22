@@ -412,4 +412,40 @@ void main() {
     expect(proposals.skipped, ['p2']);
     expect(find.text('Odhaczyć: Mleko'), findsNothing);
   });
+
+  testWidgets(
+    'an item with no store types shows Inne, as the filter counts it',
+    (t) async {
+      final catalogue = ShoppingCatalogue.fromMap({
+        'store_types': [
+          {'id': 'drogeria', 'label': 'Drogeria', 'count': 0},
+          {'id': 'other', 'label': 'Inne', 'count': 1},
+        ],
+        'total': 1,
+      });
+      final repo = FakeShoppingRepository(
+        catalogue: catalogue,
+        items: [
+          ShoppingItem.fromMap({
+            'id': '7',
+            'text': 'Płyn do naczyń',
+            'state': 'to_buy',
+            'store_types': <String>[],
+            'types_source': 'failed',
+          }),
+          ShoppingItem.fromMap({
+            'id': '8',
+            'text': 'Gąbki',
+            'state': 'to_buy',
+            'store_types': <String>[],
+          }),
+        ],
+      );
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      expect(find.text('Inne'), findsOneWidget);
+      // Still being tagged: no label yet.
+      expect(find.text('przypisuję sklep…'), findsOneWidget);
+    },
+  );
 }

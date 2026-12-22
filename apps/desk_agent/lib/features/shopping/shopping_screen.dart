@@ -438,12 +438,17 @@ class _ItemRow extends StatelessWidget {
                   fontStyle: FontStyle.italic,
                 ),
               )
-            else if (item.storeTypes.isNotEmpty)
+            else
+              // An item with no types counts under "other", as the filter
+              // and the phone count it (A12 D4).
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
                 children: [
-                  for (final id in item.storeTypes)
+                  for (final id
+                      in item.storeTypes.isEmpty
+                          ? const ['other']
+                          : item.storeTypes)
                     _StoreChip(label: catalogue.label(id)),
                 ],
               ),
