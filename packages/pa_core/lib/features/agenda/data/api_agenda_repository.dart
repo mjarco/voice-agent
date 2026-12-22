@@ -141,13 +141,13 @@ class ApiAgendaRepository implements AgendaRepository {
   }
 
   Future<File> _cacheFile(String date) async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getApplicationSupportDirectory();
     return File('${dir.path}/agenda_cache_$date.json');
   }
 
   Future<void> _cleanupOldCache() async {
     try {
-      final dir = await getApplicationDocumentsDirectory();
+      final dir = await getApplicationSupportDirectory();
       final cutoff = DateTime.now().subtract(const Duration(days: 7));
       final files = dir.listSync().whereType<File>().where(
             (f) => f.path.contains('agenda_cache_') && f.path.endsWith('.json'),
