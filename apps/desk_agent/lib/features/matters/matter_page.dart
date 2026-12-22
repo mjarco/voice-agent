@@ -393,8 +393,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   // ── What is joined ──────────────────────────────────────────────────────
 
-  /// Pins, and the routines that are not on the agenda (paused, ended or
-  /// gone), each with Odłącz.
+  /// Pins, and the routines that are not on the agenda (done, paused, ended
+  /// or archived: a link carries no status, so one label says it), each with
+  /// Odłącz.
   Widget _joined(MatterDetail d) {
     final open = ref.watch(matterTasksProvider(_id)).value ?? const [];
     final onAgenda = {for (final t in open) t.id};
@@ -424,8 +425,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 ? const Text('już nie istnieje')
                 : l.kind == MatterLinkKind.routine
                 ? const Text(
-                    'rutyna poza agendą (wstrzymana albo '
-                    'zakończona)',
+                    'poza agendą: zrobione, wstrzymane, zakończone '
+                    'albo w archiwum',
                   )
                 : null,
             trailing: IconButton(

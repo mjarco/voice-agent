@@ -417,6 +417,24 @@ void main() {
       expect(find.byKey(const Key('matter-joined-l-pin2')), findsOneWidget);
     });
 
+    testWidgets('a joined routine off the agenda stays, to be unlinked', (
+      t,
+    ) async {
+      await _wide(t);
+      final repo = _repo()..tasks['m1'] = [];
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'm1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-joined-l-r1')), findsOneWidget);
+      expect(
+        find.text(
+          'poza agendą: zrobione, wstrzymane, zakończone albo w archiwum',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a pin is unlinked after a yes', (t) async {
       final repo = await open(t);
       await t.tap(find.byKey(const Key('matter-link-remove-l-pin')));
