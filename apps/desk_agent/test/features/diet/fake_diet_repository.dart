@@ -21,6 +21,7 @@ class FakeDietRepository implements DietRepository {
   final List<DietTarget> targetList;
   final calls = <String>[];
   final editArgs = <Map<String, Object?>>[];
+  final drafts = <DietOwnMealDraft>[];
 
   /// The next write fails with this, once.
   Object? failNext;
@@ -140,6 +141,40 @@ class FakeDietRepository implements DietRepository {
     calls.add('removeOwnMeal $id');
     own.removeWhere((o) => o.id == id);
   }
+
+  @override
+  Future<DietOwnMeal> keepOwnMeal(DietOwnMealDraft draft) async {
+    _maybeFail();
+    calls.add('keepOwnMeal ${draft.name}');
+    drafts.add(draft);
+    final m = _fromDraft('new-recipe', draft);
+    own.add(m);
+    return m;
+  }
+
+  @override
+  Future<DietOwnMeal> editOwnMeal(String id, DietOwnMealDraft draft) async {
+    _maybeFail();
+    calls.add('editOwnMeal $id ${draft.name}');
+    drafts.add(draft);
+    final m = _fromDraft(id, draft);
+    own[own.indexWhere((o) => o.id == id)] = m;
+    return m;
+  }
+
+  static DietOwnMeal _fromDraft(String id, DietOwnMealDraft d) => DietOwnMeal(
+        id: id,
+        name: d.name,
+        portion: d.portion,
+        ingredients: d.ingredients,
+        estimate: DietEstimate(
+            kcal: d.kcal,
+            low: d.low ?? d.kcal,
+            high: d.high ?? d.kcal,
+            proteinG: d.proteinG),
+        steps: d.steps,
+        tags: d.tags,
+      );
 
   @override
   Future<List<DietTarget>> targets() async => [...targetList];

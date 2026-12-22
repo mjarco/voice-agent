@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/features/diet/data/api_diet_repository.dart';
+import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 class _StubApiClient extends ApiClient {
   _StubApiClient() : super(baseUrl: 'https://test.com/api/v1');
@@ -70,6 +71,60 @@ void main() {
       'reserve_kcal': 300,
       'from': '2026-12-23',
       'source': 'phone',
+    });
+  });
+
+  group('recipes (desk-agent A13 D4, ADR-API-136)', () {
+    const draft = DietOwnMealDraft(
+      name: 'Placki',
+      kcal: 500,
+      high: 600,
+      ingredients: [DietIngredient(item: 'mąka', amount: '200 g')],
+      steps: ['Wymieszaj'],
+      tags: ['obiad'],
+    );
+    const saved = ApiSuccess(
+      body: '{"data":{"id":"r1","name":"Placki","ingredients":[{"item":"mąka","amount":"200 g"}],'
+          '"steps":["Wymieszaj"],"tags":["obiad"],"estimate":{"kcal":500,"kcal_low":500,"kcal_high":600}}}',
+    );
+
+    test('a new recipe is a POST of the whole draft', () async {
+      client.nextResult = saved;
+      final r = await repo.keepOwnMeal(draft);
+      expect(r.id, 'r1');
+      expect(r.estimate.high, 600);
+      final (method, path, body) = client.calls.single;
+      expect((method, path), ('POST', '/diet/own-meals'));
+      expect(body, {
+        'name': 'Placki',
+        'portion': '',
+        'ingredients': [
+          {'item': 'mąka', 'amount': '200 g'},
+        ],
+        'estimate': {'kcal': 500, 'kcal_low': 500, 'kcal_high': 600},
+        'steps': ['Wymieszaj'],
+        'tags': ['obiad'],
+      });
+    });
+
+    test('an edit is a PUT by id', () async {
+      client.nextResult = saved;
+      await repo.editOwnMeal('r1', draft);
+      final (method, path, _) = client.calls.single;
+      expect((method, path), ('PUT', '/diet/own-meals/r1'));
+    });
+
+    test("a name taken is said in PA's words", () async {
+      client.nextResult = const ApiPermanentFailure(
+        statusCode: 409,
+        message: 'Conflict',
+        body: '{"error":{"code":"name_taken","message":"Posiłek o tej nazwie już istnieje"}}',
+      );
+      expect(
+        () => repo.keepOwnMeal(draft),
+        throwsA(isA<DietException>().having(
+            (e) => e.message, 'message', 'Posiłek o tej nazwie już istnieje')),
+      );
     });
   });
 }

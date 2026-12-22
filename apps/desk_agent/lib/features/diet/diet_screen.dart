@@ -7,6 +7,7 @@ import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/features/diet/menu_screen.dart';
+import 'package:desk_agent/features/diet/recipes_screen.dart';
 
 /// Jedzenie — the owner's diet today, read from personal-agent and written
 /// in place (A13 D1): Zjedzone on a planned meal, Z własnych (an own meal
@@ -40,6 +41,12 @@ class DietScreen extends ConsumerWidget {
               icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
               label: const Text('Jadłospis'),
             ),
+            TextButton.icon(
+              key: const Key('diet-open-recipes'),
+              onPressed: () => _push(context, ref, const RecipesScreen()),
+              icon: const Icon(Icons.menu_book_outlined, size: 18),
+              label: const Text('Przepisy'),
+            ),
           ],
         ),
         const Divider(height: 1),
@@ -69,8 +76,9 @@ Future<void> _push(BuildContext context, WidgetRef ref, Widget page) async {
 
 /// Runs a diet write, says what it did (or why not) and reads the diet again.
 /// [undoFor], when it gives an undo, offers it in the message as Cofnij; the
-/// message outlives the page, so it reads again through the container.
-Future<void> runDietWrite(
+/// message outlives the page, so it reads again through the container. True
+/// when the write went through.
+Future<bool> runDietWrite(
   BuildContext context,
   WidgetRef ref,
   Future<String> Function() write, {
@@ -103,8 +111,11 @@ Future<void> runDietWrite(
       ));
   } on Object catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
+    dietChangedBy(container.invalidate);
+    return false;
   }
   dietChangedBy(container.invalidate);
+  return true;
 }
 
 class _DietBody extends ConsumerWidget {
@@ -113,7 +124,7 @@ class _DietBody extends ConsumerWidget {
   final DietDay day;
 
   /// A meal logged now, with Cofnij that removes it.
-  Future<void> _logged(
+  Future<bool> _logged(
       BuildContext context, WidgetRef ref, Future<DietMeal?> Function() log) {
     DietMeal? made;
     return runDietWrite(

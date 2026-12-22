@@ -30,6 +30,12 @@ abstract class DietRepository {
 
   Future<void> removeOwnMeal(String id);
 
+  /// A new own meal (a recipe) kept; the recipe as PA keeps it.
+  Future<DietOwnMeal> keepOwnMeal(DietOwnMealDraft draft);
+
+  /// An own meal written over with [draft]; the recipe as PA keeps it.
+  Future<DietOwnMeal> editOwnMeal(String id, DietOwnMealDraft draft);
+
   Future<List<DietTarget>> targets();
 
   Future<void> setTarget({required int kcalMin, required int kcalMax, int? proteinMin, int? reserveKcal, String? from});
