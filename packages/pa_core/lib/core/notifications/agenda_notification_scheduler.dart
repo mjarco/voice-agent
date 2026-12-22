@@ -59,6 +59,13 @@ class AgendaNotificationScheduler {
   /// [sessionActive] gates routine-occurrence reminders (suppressed while a
   /// hands-free session is running).
   ///
+  /// [remindersEnabled] is the owner's Settings toggle (A6): when `false` the
+  /// desired set is empty, so the diff cancels every reminder from the OS
+  /// queue. [lead] is how long before a timed item the reminder sounds
+  /// (Settings; default [reminderLead] = 3 min). Both are read fresh each
+  /// reconcile, so a toggle or a changed lead takes effect on the next refresh
+  /// without rebuilding this instance (keeping its snapshot, ADR-NOTIF-001).
+  ///
   /// Emits `agenda.reconcile` span (dev-flavor telemetry per ADR-OBS-001)
   /// with events for permission short-circuit, revocation cancelAll, and
   /// the diff sizes. Counter `agenda.notifications.scheduled` /
@@ -67,6 +74,8 @@ class AgendaNotificationScheduler {
   Future<void> reconcile(
     AgendaResponse response, {
     required bool sessionActive,
+    bool remindersEnabled = true,
+    Duration lead = reminderLead,
   }) async {
     final span = Telemetry.instance.span('agenda.reconcile', attrs: {
       'session_active': sessionActive,
@@ -98,7 +107,9 @@ class AgendaNotificationScheduler {
       }
 
       final now = tz.TZDateTime.from(_clock(), _location);
-      final desired = _computeDesired(response, now, sessionActive);
+      final desired = remindersEnabled
+          ? _computeDesired(response, now, sessionActive, lead)
+          : const <ScheduledNotification>[];
       final current = await _service.currentlyScheduled();
 
       final desiredIds = desired.map((n) => n.id).toSet();
@@ -142,6 +153,7 @@ class AgendaNotificationScheduler {
     AgendaResponse response,
     tz.TZDateTime now,
     bool sessionActive,
+    Duration lead,
   ) {
     final out = <ScheduledNotification>[];
 
@@ -153,7 +165,7 @@ class AgendaNotificationScheduler {
         if (r.startTime == null) continue;
         final start = _parseRoutineFireTime(r.scheduledFor, r.startTime!);
         if (start == null) continue;
-        final fireAt = start.subtract(reminderLead);
+        final fireAt = start.subtract(lead);
         if (!fireAt.isAfter(now)) continue;
         out.add(ScheduledNotification(
           id: _routineReminderId(r.routineId, r.scheduledFor),
@@ -172,7 +184,7 @@ class AgendaNotificationScheduler {
       if (m.allDay) continue;
       final start = _parseIso(m.start);
       if (start == null) continue;
-      final fireAt = start.subtract(reminderLead);
+      final fireAt = start.subtract(lead);
       if (!fireAt.isAfter(now)) continue;
       out.add(ScheduledNotification(
         id: _meetingReminderId(m.uid, m.start),

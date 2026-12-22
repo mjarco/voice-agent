@@ -338,6 +338,54 @@ void main() {
     });
   });
 
+  group('reminder settings (A6 D4)', () {
+    test('remindersEnabled=false schedules nothing', () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', routineItems: [
+          routine('r1', name: 'X', startTime: '14:30'),
+        ], calendarItems: [
+          meeting('m1',
+              title: 'Dentist',
+              start: '2026-05-17T15:40:00+02:00',
+              end: '2026-05-17T16:10:00+02:00'),
+        ]),
+        sessionActive: false,
+        remindersEnabled: false,
+      );
+      expect(await service.currentlyScheduled(), isEmpty);
+    });
+
+    test('toggling off cancels what was scheduled', () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      final response = responseFor('2026-05-17', routineItems: [
+        routine('r1', name: 'X', startTime: '14:30'),
+      ]);
+      await scheduler.reconcile(response, sessionActive: false);
+      expect((await service.currentlyScheduled()), isNotEmpty);
+      service.calls.clear();
+      await scheduler.reconcile(response,
+          sessionActive: false, remindersEnabled: false);
+      expect(await service.currentlyScheduled(), isEmpty);
+      expect(service.cancelCount, 1);
+    });
+
+    test('a custom lead moves the fire time', () async {
+      final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
+      await scheduler.reconcile(
+        responseFor('2026-05-17', routineItems: [
+          routine('r1', name: 'X', startTime: '14:30'),
+        ]),
+        sessionActive: false,
+        lead: const Duration(minutes: 10),
+      );
+      final snapshot = await service.currentlyScheduled();
+      final reminder = snapshot[snapshot.keys.firstWhere((k) => k >= 3000000)]!;
+      expect(reminder.fireAt.hour, 14);
+      expect(reminder.fireAt.minute, 20); // 14:30 − 10 min
+    });
+  });
+
   group('session gating', () {
     test('sessionActive=true → occurrences skipped', () async {
       final scheduler = buildScheduler(now: DateTime(2026, 5, 17, 8, 0));
