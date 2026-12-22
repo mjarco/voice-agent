@@ -1,17 +1,39 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
+import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
+import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
-void main() {
+bool get _isDesktop =>
+    Platform.isMacOS || Platform.isLinux || Platform.isWindows;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (_isDesktop) {
+    await windowManager.ensureInitialized();
+    const options = WindowOptions(
+      size: Size(1180, 760),
+      center: true,
+      title: 'desk-agent',
+    );
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
   runApp(const ProviderScope(child: DeskAgentApp()));
 }
 
@@ -38,8 +60,26 @@ class DeskAgentApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const HomeShell(),
+      home: const RootWindow(),
     );
+  }
+}
+
+/// The single window's content. A desk-agent lives in the menu bar (A4): the
+/// tray presence ([menuBarPresenceProvider]) swaps the window between the small
+/// [MenuBarPopover] and the full [HomeShell] through [windowModeProvider].
+class RootWindow extends ConsumerWidget {
+  const RootWindow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Create the tray presence and keep its icon in step with the day.
+    ref.watch(menuBarPresenceProvider);
+    final mode = ref.watch(windowModeProvider);
+    return switch (mode) {
+      DeskWindowMode.popover => const MenuBarPopover(),
+      DeskWindowMode.full => const HomeShell(),
+    };
   }
 }
 
