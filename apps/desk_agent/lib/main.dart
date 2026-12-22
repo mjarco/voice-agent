@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
+import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
@@ -129,6 +130,8 @@ class HomeShell extends ConsumerWidget {
         return ShoppingScreen(onOpenSettings: () => _openSettings(context));
       case DeskSection.rozmowy:
         return ConversationsScreen(onOpenSettings: () => _openSettings(context));
+      case DeskSection.jedzenie:
+        return DietScreen(onOpenSettings: () => _openSettings(context));
       default:
         return SectionPlaceholder(section: section);
     }
