@@ -203,9 +203,10 @@ void main() {
       repo: FakePlacesRepository(places: _places, storeTypes: _storeTypes),
     ));
     await t.pumpAndSettle();
-    // In the list and as a label on the map.
-    expect(find.text('Dom'), findsNWidgets(2));
-    expect(find.text('Biedronka obok'), findsNWidgets(2));
+    // In the list; on the map, far apart at the opening zoom, dots (D3).
+    expect(find.text('Dom'), findsOneWidget);
+    expect(find.text('Biedronka obok'), findsOneWidget);
+    expect(find.byKey(const Key('place-dot-p1')), findsOneWidget);
     expect(find.text('promień 100 m'), findsOneWidget);
     expect(find.text('home'), findsOneWidget);
     expect(find.text('Spożywczy'), findsOneWidget);
@@ -358,6 +359,19 @@ void main() {
       expect(find.text('Promień musi mieć od 25 do 5000 m.'), findsOneWidget);
       expect(repo.puts, isEmpty);
     });
+  });
+
+  testWidgets('close up, a saved place is named on the map (A16 D3)',
+      (t) async {
+    await _wide(t);
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakePlacesRepository(places: [_places.first], storeTypes: _storeTypes),
+    ));
+    await t.pumpAndSettle();
+    // One place fits at zoom 16: the list's card and the map's label.
+    expect(find.text('Dom'), findsNWidgets(2));
+    expect(find.byKey(const Key('place-dot-p1')), findsNothing);
   });
 
   group('address search (A16 D2)', () {
