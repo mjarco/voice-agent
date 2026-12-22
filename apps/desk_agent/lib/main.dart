@@ -96,10 +96,34 @@ class RootWindow extends ConsumerWidget {
     // Start at login: on once at the first run, then as Settings says (A8).
     ref.watch(loginItemControllerProvider);
     final mode = ref.watch(windowModeProvider);
-    return switch (mode) {
-      DeskWindowMode.popover => const MenuBarPopover(),
-      DeskWindowMode.full => const HomeShell(),
-    };
+    final full = mode == DeskWindowMode.full;
+    // The full shell keeps its own navigator, so a page opened in it (a
+    // thread, a routine, Settings) stays in the shell: the popover is never
+    // drawn under it, and the page is still there when the full window comes
+    // back (A15 D6). The shell lives on, hidden, while the popover shows; the
+    // popover is built fresh each time (A4 D4).
+    return Stack(
+      children: [
+        Offstage(
+          offstage: !full,
+          child: TickerMode(enabled: full, child: const _ShellNavigator()),
+        ),
+        if (!full) const MenuBarPopover(),
+      ],
+    );
+  }
+}
+
+/// The full window's own navigator, with [HomeShell] at its root.
+class _ShellNavigator extends StatelessWidget {
+  const _ShellNavigator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Navigator(
+      onGenerateRoute: (_) =>
+          MaterialPageRoute<void>(builder: (_) => const HomeShell()),
+    );
   }
 }
 

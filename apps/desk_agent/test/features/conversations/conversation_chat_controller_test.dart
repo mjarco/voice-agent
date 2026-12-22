@@ -52,7 +52,7 @@ void main() {
   test('a result ends the send, idle again, and asks for a refetch', () async {
     var answered = 0;
     final repo = FakeChatRepository([const SseEvent(event: 'result', data: '{}')]);
-    final c = ConversationChatController(repo, onAnswered: () => answered++);
+    final c = ConversationChatController(repo, onAnswered: (_) => answered++);
 
     c.send(_conv(), 'cześć');
     await Future<void>.delayed(Duration.zero);
@@ -68,7 +68,7 @@ void main() {
   test('an error surfaces its message and keeps the text', () async {
     final repo = FakeChatRepository(
         [const SseEvent(event: 'error', data: '{"error":"boom"}')]);
-    final c = ConversationChatController(repo, onAnswered: () {});
+    final c = ConversationChatController(repo, onAnswered: (_) {});
 
     c.send(_conv(), 'cześć');
     await Future<void>.delayed(Duration.zero);
@@ -82,7 +82,7 @@ void main() {
 
   test('empty text does nothing', () async {
     final repo = FakeChatRepository([const SseEvent(event: 'result', data: '{}')]);
-    final c = ConversationChatController(repo, onAnswered: () {});
+    final c = ConversationChatController(repo, onAnswered: (_) {});
 
     c.send(_conv(), '   ');
     await Future<void>.delayed(Duration.zero);
@@ -94,7 +94,7 @@ void main() {
 
   test('a matter conversation sends the matter subject', () async {
     final repo = FakeChatRepository([const SseEvent(event: 'result', data: '{}')]);
-    final c = ConversationChatController(repo, onAnswered: () {});
+    final c = ConversationChatController(repo, onAnswered: (_) {});
 
     c.send(_conv(subject: 'matter', matterId: 'm9'), 'co nowego?');
     await Future<void>.delayed(Duration.zero);
