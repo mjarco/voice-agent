@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_starter.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
@@ -58,6 +60,7 @@ class ConversationsScreen extends ConsumerWidget {
           title: 'Rozmowy',
           onRefresh: () => ref.invalidate(conversationsProvider),
           busy: conversations.isLoading,
+          actions: const [_NewConversationButton()],
         ),
         const Divider(height: 1),
         if (starting) ...[
@@ -76,6 +79,162 @@ class ConversationsScreen extends ConsumerWidget {
             ),
             data: (items) => _ConversationsBody(items: items),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What a new conversation is held on (A15 D1).
+enum _NewOn { day, diet, matter }
+
+/// "Nowa" in the header: a new conversation on the day, the diet or a matter.
+/// It opens an empty thread; its first message starts it in personal-agent.
+class _NewConversationButton extends ConsumerWidget {
+  const _NewConversationButton();
+
+  Future<void> _open(BuildContext context, WidgetRef ref, _NewOn on) async {
+    final ConversationDraft? draft = switch (on) {
+      _NewOn.day => ConversationDraft.day,
+      _NewOn.diet => ConversationDraft.diet,
+      _NewOn.matter => await showDialog<ConversationDraft>(
+          context: context,
+          builder: (_) => const _MatterPicker(),
+        ),
+    };
+    if (draft == null || !context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ConversationDetailScreen.draft(draft: draft),
+    ));
+    ref.invalidate(conversationsProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<_NewOn>(
+      key: const Key('conversations-new'),
+      tooltip: 'Nowa rozmowa',
+      onSelected: (on) => _open(context, ref, on),
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          key: Key('conversations-new-day'),
+          value: _NewOn.day,
+          child: ListTile(
+            leading: Icon(Icons.today_outlined),
+            title: Text('O dniu'),
+          ),
+        ),
+        PopupMenuItem(
+          key: Key('conversations-new-diet'),
+          value: _NewOn.diet,
+          child: ListTile(
+            leading: Icon(Icons.restaurant_outlined),
+            title: Text('O jedzeniu'),
+          ),
+        ),
+        PopupMenuItem(
+          key: Key('conversations-new-matter'),
+          value: _NewOn.matter,
+          child: ListTile(
+            leading: Icon(Icons.topic_outlined),
+            title: Text('O sprawie…'),
+          ),
+        ),
+      ],
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add, size: 18),
+            SizedBox(width: 6),
+            Text('Nowa'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks the matter a new conversation is held on: the current ones but the
+/// closed, with a filter by title.
+class _MatterPicker extends ConsumerStatefulWidget {
+  const _MatterPicker();
+
+  @override
+  ConsumerState<_MatterPicker> createState() => _MatterPickerState();
+}
+
+class _MatterPickerState extends ConsumerState<_MatterPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final matters = ref.watch(conversationMattersProvider);
+    return AlertDialog(
+      title: const Text('Rozmowa o sprawie'),
+      content: SizedBox(
+        width: 440,
+        height: 420,
+        child: Column(
+          children: [
+            TextField(
+              key: const Key('matter-picker-filter'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Szukaj sprawy…',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: matters.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(child: Text('$e')),
+                data: (all) {
+                  final shown = [
+                    for (final m in all)
+                      if (_query.isEmpty ||
+                          m.title.toLowerCase().contains(_query))
+                        m,
+                  ];
+                  if (shown.isEmpty) {
+                    return const Center(child: Text('Brak spraw.'));
+                  }
+                  return ListView(
+                    children: [
+                      for (final m in shown)
+                        ListTile(
+                          key: Key('matter-picker-${m.id}'),
+                          dense: true,
+                          leading: const Icon(Icons.topic_outlined),
+                          title: Text(m.title),
+                          subtitle: m.nextStep.isEmpty
+                              ? null
+                              : Text(m.nextStep,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                          onTap: () => Navigator.of(context).pop(
+                            ConversationDraft(
+                              subject: UtteranceSubject.matter(m.id),
+                              matterTitle: m.title,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Anuluj'),
         ),
       ],
     );

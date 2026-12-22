@@ -6,7 +6,9 @@ import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// The state of sending one message into a conversation.
@@ -39,46 +41,57 @@ class ChatSendError extends ChatSendState {
 /// Sends a message into one conversation and streams the agent's reply
 /// (`tool_use` progress, then a terminal `result`, or an `error`). On a result
 /// it asks the detail screen to re-read the turns, so the owner's message and
-/// the agent's reply appear from the canonical event list. A3 D16.
+/// the agent's reply appear from the canonical event list. A3 D16. A15 D1: the
+/// conversation may not exist yet — the first turn of a new session creates
+/// it, and the result names it ([conversationId]).
 class ConversationChatController extends StateNotifier<ChatSendState> {
   ConversationChatController(this._repository, {required this.onAnswered})
       : super(const ChatIdle());
 
   final ChatRepository _repository;
 
-  /// Called once a result lands, so the caller can re-fetch the turns.
-  final void Function() onAnswered;
+  /// Called once a result lands, with the conversation PA answered in (null
+  /// when the frame does not name it), so the caller can re-fetch the turns.
+  final void Function(String? conversationId) onAnswered;
 
   StreamSubscription<SseEvent>? _subscription;
+
+  /// The conversation the last result named; for a new conversation, the id
+  /// PA gave it on the first turn.
+  String? conversationId;
 
   /// The current send state, read without listening (for tests and callers).
   ChatSendState get currentState => state;
 
-  UtteranceSubject _subjectOf(Conversation c) {
-    if (c.subject == 'diet') return UtteranceSubject.diet;
-    if (c.subject == 'matter' && c.matterId != null) {
-      return UtteranceSubject.matter(c.matterId!);
-    }
-    return UtteranceSubject.day;
-  }
-
   /// Sends [text] as the next turn of [conversation]. No-op when empty or while
   /// another send is in flight.
-  void send(Conversation conversation, String text) {
+  void send(Conversation conversation, String text) => sendTo(
+        sessionId: conversation.sessionId,
+        subject: subjectOf(conversation),
+        text: text,
+      );
+
+  /// Sends [text] into the session [sessionId] held on [subject]; a session PA
+  /// does not know yet starts a new conversation.
+  void sendTo({
+    required String sessionId,
+    required UtteranceSubject subject,
+    required String text,
+  }) {
     final content = text.trim();
     if (content.isEmpty || state is ChatSending) return;
 
     state = ChatSending(pending: content);
-    final key = '${DateTime.now().microsecondsSinceEpoch}';
+    final key = const Uuid().v4();
     var answered = false;
 
     _subscription?.cancel();
     _subscription = _repository
         .streamChat(
-          sessionId: conversation.sessionId,
+          sessionId: sessionId,
           content: content,
           idempotencyKey: key,
-          subject: _subjectOf(conversation).toJson(),
+          subject: subject.toJson(),
         )
         .listen(
       (event) {
@@ -87,7 +100,9 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             state = ChatSending(pending: content, progress: 'Agent pracuje…');
           case 'result':
             answered = true;
-            onAnswered();
+            final id = _conversationIdOf(event.data);
+            if (id != null) conversationId = id;
+            onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
             state = ChatSendError(
@@ -108,6 +123,18 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
     );
   }
 
+  String? _conversationIdOf(String data) {
+    try {
+      final json = jsonDecode(data);
+      if (json is Map && json['conversation_id'] is String) {
+        return json['conversation_id'] as String;
+      }
+    } catch (_) {
+      // not JSON; the caller re-reads what it has
+    }
+    return null;
+  }
+
   String _errorMessage(String data) {
     try {
       final json = jsonDecode(data);
@@ -125,13 +152,15 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   }
 }
 
-/// One send-controller per conversation, keyed by its id.
+/// One send-controller per thread, keyed by the conversation's id, or by
+/// `new:<session id>` for a conversation not yet started (A15 D1).
 final conversationChatControllerProvider = StateNotifierProvider.autoDispose
-    .family<ConversationChatController, ChatSendState, String>(
-        (ref, conversationId) {
+    .family<ConversationChatController, ChatSendState, String>((ref, key) {
   return ConversationChatController(
     ref.watch(chatRepositoryProvider),
-    onAnswered: () =>
-        ref.invalidate(conversationEventsProvider(conversationId)),
+    onAnswered: (id) {
+      ref.invalidate(conversationEventsProvider(id ?? key));
+      ref.invalidate(conversationsProvider);
+    },
   );
 });

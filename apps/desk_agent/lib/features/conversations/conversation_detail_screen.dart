@@ -1,19 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// The turns of one conversation, read from personal-agent, with a compose bar
 /// to continue it: the message streams to the agent and the reply lands as a
 /// new turn (A3 D13 read-only, D16 interactive). Pushed over the shell, so it
-/// carries its own AppBar.
+/// carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
+/// conversation whose first message starts it in personal-agent.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
-  const ConversationDetailScreen({super.key, required this.conversation});
+  const ConversationDetailScreen({
+    super.key,
+    required Conversation this.conversation,
+  }) : draft = null;
 
-  final Conversation conversation;
+  /// A new conversation on [draft]'s subject, started by its first message.
+  const ConversationDetailScreen.draft({
+    super.key,
+    required ConversationDraft this.draft,
+  }) : conversation = null;
+
+  final Conversation? conversation;
+  final ConversationDraft? draft;
 
   @override
   ConsumerState<ConversationDetailScreen> createState() =>
@@ -25,7 +39,23 @@ class _ConversationDetailScreenState
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
-  String get _id => widget.conversation.conversationId;
+  /// The session the turns go into: the conversation's, or a fresh one.
+  late final String _sessionId =
+      widget.conversation?.sessionId ?? const Uuid().v4();
+
+  late final UtteranceSubject _subject = widget.conversation != null
+      ? subjectOf(widget.conversation!)
+      : widget.draft!.subject;
+
+  /// The send controller's key, fixed for the screen's life.
+  late final String _key =
+      widget.conversation?.conversationId ?? 'new:$_sessionId';
+
+  /// The conversation's id; null for a draft until PA answers its first turn.
+  late String? _id = widget.conversation?.conversationId;
+
+  /// A draft's first message, its title once sent.
+  String? _first;
 
   @override
   void dispose() {
@@ -50,20 +80,45 @@ class _ConversationDetailScreenState
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
+    _first ??= text.trim();
     ref
-        .read(conversationChatControllerProvider(_id).notifier)
-        .send(widget.conversation, text);
+        .read(conversationChatControllerProvider(_key).notifier)
+        .sendTo(sessionId: _sessionId, subject: _subject, text: text);
     _scrollToBottom();
+  }
+
+  String get _title {
+    final c = widget.conversation;
+    if (c != null) return conversationTitle(c);
+    return _first ?? 'Nowa rozmowa';
+  }
+
+  String get _subjectLine {
+    final c = widget.conversation;
+    if (c != null) return conversationSubjectLine(c);
+    return subjectLine(subject: _subject, matterTitle: widget.draft!.matterTitle);
   }
 
   @override
   Widget build(BuildContext context) {
-    final events = ref.watch(conversationEventsProvider(_id));
-    final send = ref.watch(conversationChatControllerProvider(_id));
+    final id = _id;
+    final AsyncValue<List<ConversationEvent>> events = id == null
+        ? const AsyncData([])
+        : ref.watch(conversationEventsProvider(id));
+    final send = ref.watch(conversationChatControllerProvider(_key));
 
     // New turns or a change in the send state scroll the list to the newest.
-    ref.listen(conversationEventsProvider(_id), (_, _) => _scrollToBottom());
-    ref.listen(conversationChatControllerProvider(_id), (_, next) {
+    if (id != null) {
+      ref.listen(conversationEventsProvider(id), (_, _) => _scrollToBottom());
+    }
+    ref.listen(conversationChatControllerProvider(_key), (_, next) {
+      // A draft's first answer names the conversation: read its turns now.
+      if (_id == null && next is ChatIdle) {
+        final named = ref
+            .read(conversationChatControllerProvider(_key).notifier)
+            .conversationId;
+        if (named != null) setState(() => _id = named);
+      }
       if (next is ChatSendError) {
         _input.text = next.pending;
         ScaffoldMessenger.of(context)
@@ -73,10 +128,21 @@ class _ConversationDetailScreenState
     });
 
     final sending = send is ChatSending;
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(conversationTitle(widget.conversation),
-            maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              _subjectLine,
+              key: const Key('conversation-subject'),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.outline),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Odśwież',
@@ -87,9 +153,9 @@ class _ConversationDetailScreenState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh),
-            onPressed: events.isLoading
+            onPressed: events.isLoading || id == null
                 ? null
-                : () => ref.invalidate(conversationEventsProvider(_id)),
+                : () => ref.invalidate(conversationEventsProvider(id)),
           ),
         ],
       ),
@@ -100,12 +166,17 @@ class _ConversationDetailScreenState
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => SectionError(
                 message: '$e',
-                onRetry: () => ref.invalidate(conversationEventsProvider(_id)),
+                onRetry: () {
+                  if (id != null) {
+                    ref.invalidate(conversationEventsProvider(id));
+                  }
+                },
               ),
               data: (turns) => _Turns(
                 turns: turns,
                 send: send,
                 controller: _scroll,
+                fresh: id == null,
               ),
             ),
           ),
@@ -125,11 +196,15 @@ class _Turns extends StatelessWidget {
     required this.turns,
     required this.send,
     required this.controller,
+    this.fresh = false,
   });
 
   final List<ConversationEvent> turns;
   final ChatSendState send;
   final ScrollController controller;
+
+  /// A conversation not started yet: the empty list invites a first message.
+  final bool fresh;
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +212,7 @@ class _Turns extends StatelessWidget {
     final current = send;
     if (turns.isEmpty && current is! ChatSending) {
       return Center(
-        child: Text('Brak wiadomości.',
+        child: Text(fresh ? 'Napisz pierwszą wiadomość.' : 'Brak wiadomości.',
             style: theme.textTheme.bodyLarge
                 ?.copyWith(color: theme.colorScheme.outline)),
       );
@@ -282,7 +357,9 @@ class _Composer extends StatelessWidget {
         children: [
           Expanded(
             child: TextField(
+              key: const Key('conversation-input'),
               controller: controller,
+              autofocus: true,
               minLines: 1,
               maxLines: 5,
               textInputAction: TextInputAction.send,
