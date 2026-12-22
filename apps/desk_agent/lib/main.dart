@@ -6,6 +6,7 @@ import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
+import 'package:desk_agent/features/places/places_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
@@ -135,8 +136,8 @@ class HomeShell extends ConsumerWidget {
         return DietScreen(onOpenSettings: () => _openSettings(context));
       case DeskSection.pinezki:
         return PinsScreen(onOpenSettings: () => _openSettings(context));
-      default:
-        return SectionPlaceholder(section: section);
+      case DeskSection.miejsca:
+        return PlacesScreen(onOpenSettings: () => _openSettings(context));
     }
   }
 }
@@ -153,34 +154,6 @@ class _RailLeading extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 16),
       child: Icon(Icons.hub_outlined, size: 28),
-    );
-  }
-}
-
-/// A stand-in body until the section is wired to pa_core in a later slice.
-class SectionPlaceholder extends StatelessWidget {
-  const SectionPlaceholder({super.key, required this.section});
-
-  final DeskSection section;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(section.icon, size: 48, color: theme.colorScheme.primary),
-          const SizedBox(height: 12),
-          Text(section.label, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          Text(
-            'Wkrótce — ta sekcja zostanie podłączona do personal-agent.',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.colorScheme.outline),
-          ),
-        ],
-      ),
     );
   }
 }
