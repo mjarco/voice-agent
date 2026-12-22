@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/pins/pin_text.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
 
-/// One pin, read: its title, its day, its text as markdown, and Edytuj /
-/// Kopiuj / Odepnij (A14 D1).
+/// One pin, read: its title, its text as markdown with its task items to
+/// tick (D2), and Edytuj / Kopiuj / Odepnij (A14 D1).
 class PinView extends ConsumerWidget {
   const PinView({super.key, required this.recordId});
 
@@ -102,12 +102,7 @@ class _Loaded extends ConsumerWidget {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-            child: MarkdownBody(
-              key: const Key('pin-text'),
-              data: pin.text,
-              selectable: true,
-              softLineBreak: true,
-            ),
+            child: PinText(pin: pin),
           ),
         ),
       ],
