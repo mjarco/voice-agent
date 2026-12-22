@@ -316,27 +316,47 @@ Future<DietOwnMeal?> pickOwnMeal(BuildContext context,
   );
 }
 
-class _OwnMealPicker extends ConsumerStatefulWidget {
+class _OwnMealPicker extends StatelessWidget {
   const _OwnMealPicker({required this.title});
 
   final String title;
 
   @override
-  ConsumerState<_OwnMealPicker> createState() => _OwnMealPickerState();
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: OwnMealList(onPick: (m) => Navigator.of(context).pop(m)),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Anuluj'),
+        ),
+      ],
+    );
+  }
 }
 
-class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
+/// The own meals with a search over the name, portion, ingredients and tags
+/// (`pa_core`'s filter, the phone's and the web's); a click picks one.
+class OwnMealList extends ConsumerStatefulWidget {
+  const OwnMealList({super.key, required this.onPick});
+
+  final ValueChanged<DietOwnMeal> onPick;
+
+  @override
+  ConsumerState<OwnMealList> createState() => _OwnMealListState();
+}
+
+class _OwnMealListState extends ConsumerState<OwnMealList> {
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final own = ref.watch(ownMealsProvider);
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 420,
-        height: 420,
-        child: own.when(
+    return ref.watch(ownMealsProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('$e')),
           data: (all) {
@@ -369,7 +389,7 @@ class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
                           title: Text(m.name),
                           subtitle: m.portion.isEmpty ? null : Text(m.portion),
                           trailing: Text('${m.estimate.label} kcal'),
-                          onTap: () => Navigator.of(context).pop(m),
+                          onTap: () => widget.onPick(m),
                         ),
                     ],
                   ),
@@ -377,14 +397,6 @@ class _OwnMealPickerState extends ConsumerState<_OwnMealPicker> {
               ],
             );
           },
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Anuluj'),
-        ),
-      ],
-    );
+        );
   }
 }
