@@ -10,7 +10,8 @@ import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
 /// Dziś — the owner's day as personal-agent composes it (A3 D2), with its
-/// actions (A9): a task's done / skip / undo as the view carries them, a
+/// actions (A9): a task's done / skip (undo in the snackbar) as the view
+/// carries them, a
 /// triage's talk and postpone, and the evening's words to settle.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key, this.onOpenSettings});
@@ -134,12 +135,32 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
   bool _busy = false;
 
   /// Sends the call PA put in the day view, as the phone does (A9), then
-  /// reads the day again.
-  Future<void> _run(TodayAction action, String failed) async {
+  /// reads the day again. After a tick the snackbar offers "Cofnij", which
+  /// sends the view's undo (the row leaves Dziś, as on the phone).
+  Future<void> _run(TodayAction action, String done, String failed) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final undo = widget.item.undo;
+    final repo = ref.read(todayRepositoryProvider);
     try {
-      await ref.read(todayRepositoryProvider).run(action);
+      await repo.run(action);
+      messenger?.showSnackBar(SnackBar(
+        content: Text('$done: ${widget.item.title}'),
+        action: undo == null
+            ? null
+            : SnackBarAction(
+                label: 'Cofnij',
+                onPressed: () async {
+                  try {
+                    await repo.run(undo);
+                  } on Object catch (e) {
+                    messenger.showSnackBar(
+                        SnackBar(content: Text('Nie cofnięto: $e')));
+                  }
+                  ref.invalidate(todayProvider);
+                },
+              ),
+      ));
     } on Object catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('$failed: $e')));
     } finally {
@@ -154,7 +175,6 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     final theme = Theme.of(context);
     final done = item.done;
     final skip = item.skip;
-    final undo = item.undo;
     return ListTile(
       dense: true,
       leading: Icon(
@@ -181,20 +201,14 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                 key: Key('today-done-${item.key}'),
                 tooltip: 'Zrobione',
                 icon: const Icon(Icons.check),
-                onPressed: () => _run(done, 'Nie odhaczono'),
+                onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
               ),
             if (skip != null)
               IconButton(
                 key: Key('today-skip-${item.key}'),
                 tooltip: 'Pomiń',
                 icon: const Icon(Icons.redo),
-                onPressed: () => _run(skip, 'Nie pominięto'),
-              ),
-            if (undo != null)
-              TextButton(
-                key: Key('today-undo-${item.key}'),
-                onPressed: () => _run(undo, 'Nie cofnięto'),
-                child: const Text('Cofnij'),
+                onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
               ),
           ],
         ],
