@@ -37,6 +37,21 @@ void main() {
       expect((await service.load()).backgroundMotion, isFalse);
     });
 
+    test('reminders (A6): default on/3 min, round-trip', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final service = AppConfigService(prefs: prefs);
+
+      final def = await service.load();
+      expect(def.remindersEnabled, isTrue);
+      expect(def.reminderLeadMinutes, 3);
+
+      await service.saveRemindersEnabled(false);
+      await service.saveReminderLeadMinutes(10);
+      final loaded = await service.load();
+      expect(loaded.remindersEnabled, isFalse);
+      expect(loaded.reminderLeadMinutes, 10);
+    });
+
     test('appearance: system when absent, light and dark round-trip, system clears', () async {
       final prefs = await SharedPreferences.getInstance();
       final service = AppConfigService(prefs: prefs);

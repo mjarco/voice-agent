@@ -293,6 +293,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
           ),
           ]),
+          _buildSectionHeader('Przypomnienia'),
+          GlassList(children: [
+            SwitchListTile(
+              key: const Key('reminders-enabled-tile'),
+              title: const Text('Dźwięk przed zdarzeniem z godziną'),
+              subtitle: const Text(
+                  'Spotkania i zobowiązania z godziną z dzisiejszej agendy'),
+              value: config.remindersEnabled,
+              onChanged: (v) {
+                ref.read(appConfigProvider.notifier).updateRemindersEnabled(v);
+              },
+            ),
+            ListTile(
+              enabled: config.remindersEnabled,
+              title: const Text('Wyprzedzenie'),
+              subtitle: const Text('Na ile minut przed startem; 0 = w momencie'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.remove),
+                    onPressed: config.remindersEnabled &&
+                            config.reminderLeadMinutes >
+                                AppConfig.minReminderLeadMinutes
+                        ? () => ref
+                            .read(appConfigProvider.notifier)
+                            .updateReminderLeadMinutes(
+                                config.reminderLeadMinutes - 1)
+                        : null,
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: Text(
+                      config.reminderLeadMinutes == 0
+                          ? 'w punkt'
+                          : '${config.reminderLeadMinutes} min',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add),
+                    onPressed: config.remindersEnabled &&
+                            config.reminderLeadMinutes <
+                                AppConfig.maxReminderLeadMinutes
+                        ? () => ref
+                            .read(appConfigProvider.notifier)
+                            .updateReminderLeadMinutes(
+                                config.reminderLeadMinutes + 1)
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ]),
           _buildSectionHeader('Voice Activity Detection'),
           GlassList(children: [
           ListTile(

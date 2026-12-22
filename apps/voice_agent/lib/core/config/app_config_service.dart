@@ -35,6 +35,10 @@ class AppConfigService {
   static const _appearanceKey = 'appearance';
   static const _backgroundMotionKey = 'background_motion';
 
+  // A6 reminders (Settings → Przypomnienia).
+  static const _remindersEnabledKey = 'reminders_enabled';
+  static const _reminderLeadMinutesKey = 'reminder_lead_minutes';
+
   // Cross-isolate-safe scalar config per ADR-ARCH-005 (P040 amendment).
   // Read by the foreground staleness check on app resume and by the
   // background isolate's 50-min skip guard (workmanager periodic task).
@@ -128,12 +132,25 @@ class AppConfigService {
       appearance: AppearanceMode.values.asNameMap()[prefs.getString(_appearanceKey)] ??
           AppearanceMode.system,
       backgroundMotion: prefs.getBool(_backgroundMotionKey) ?? true,
+      remindersEnabled: prefs.getBool(_remindersEnabledKey) ?? true,
+      reminderLeadMinutes: prefs.getInt(_reminderLeadMinutesKey) ??
+          AppConfig.defaultReminderLeadMinutes,
     );
   }
 
   Future<void> saveBackgroundMotion(bool value) async {
     final prefs = await _preferences;
     await prefs.setBool(_backgroundMotionKey, value);
+  }
+
+  Future<void> saveRemindersEnabled(bool value) async {
+    final prefs = await _preferences;
+    await prefs.setBool(_remindersEnabledKey, value);
+  }
+
+  Future<void> saveReminderLeadMinutes(int minutes) async {
+    final prefs = await _preferences;
+    await prefs.setInt(_reminderLeadMinutesKey, minutes);
   }
 
   Future<void> saveAppearance(AppearanceMode mode) async {
