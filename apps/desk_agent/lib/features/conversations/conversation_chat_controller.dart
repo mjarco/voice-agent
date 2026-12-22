@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
-import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/stopped_turn.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
@@ -61,15 +60,12 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// when the frame does not name it), so the caller can re-fetch the turns.
   final void Function(String? conversationId) onAnswered;
 
-  StreamSubscription<SseEvent>? _subscription;
+  /// The turn last sent; its stream may still run.
+  ChatTurn? _turn;
 
   /// The conversation the last result named; for a new conversation, the id
   /// PA gave it on the first turn.
   String? conversationId;
-
-  /// The send in flight, for [stop]: its session and idempotency key.
-  String? _sessionId;
-  String? _key;
 
   /// The current send state, read without listening (for tests and callers).
   ChatSendState get currentState => state;
@@ -93,24 +89,35 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
     if (content.isEmpty || state is ChatSending) return;
 
     state = ChatSending(pending: content);
-    final key = const Uuid().v4();
-    _sessionId = sessionId;
-    _key = key;
+    // A stopped turn's stream is left to run (see [stop]); any other is cut.
+    _turn?.cancelUnlessStopped();
+    final turn = ChatTurn(sessionId: sessionId, key: const Uuid().v4());
+    _turn = turn;
     var answered = false;
 
-    _subscription?.cancel();
-    _subscription = _repository
+    turn.subscription = _repository
         .streamChat(
           sessionId: sessionId,
           content: content,
-          idempotencyKey: key,
+          idempotencyKey: turn.key,
           subject: subject.toJson(),
         )
         .listen(
       (event) {
+        // A stopped turn's events only end it (A15 D4).
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          if (event.event == 'result' || event.event == 'error') {
+            stopped.streamEnded();
+          }
+          return;
+        }
         switch (event.event) {
           case 'tool_use':
-            state = ChatSending(pending: content, progress: 'Agent pracuje…');
+            if (mounted) {
+              state =
+                  ChatSending(pending: content, progress: 'Agent pracuje…');
+            }
           case 'result':
             answered = true;
             final id = _conversationIdOf(event.data);
@@ -118,16 +125,28 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
-            state = ChatSendError(
-                message: _errorMessage(event.data), pending: content);
+            if (mounted) {
+              state = ChatSendError(
+                  message: _errorMessage(event.data), pending: content);
+            }
         }
       },
       onError: (Object e) {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted) {
           state = ChatSendError(message: _errorMessage('$e'), pending: content);
         }
       },
       onDone: () {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted && !answered && state is ChatSending) {
           state = const ChatIdle();
         }
@@ -136,25 +155,24 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
     );
   }
 
-  /// Stops the answer in flight, as the phone's Stop does: the stream is let
-  /// go and PA is asked to roll the turn back (`POST /chat/cancel`), which
-  /// removes the owner's message and any reply already kept. Then the caller
-  /// re-reads the turns ([onStopped]). No-op when nothing is in flight.
-  Future<void> stop({void Function()? onStopped}) async {
+  /// Stops the answer in flight: the thread is free at once and the typed
+  /// text goes back into the field; PA is asked to roll the turn back
+  /// (`POST /chat/cancel`) when its run ends, which removes the owner's
+  /// message and the reply (A15 D2, D4). Then [onStopped] lets the caller
+  /// re-read the turns. No-op when nothing is in flight.
+  void stop({void Function()? onStopped}) {
     final current = state;
-    final sessionId = _sessionId;
-    final key = _key;
-    if (current is! ChatSending || sessionId == null || key == null) return;
-    // Not awaited: the stream's cancel may settle only when the request ends.
-    unawaited(_subscription?.cancel());
-    _subscription = null;
-    if (mounted) state = ChatStopped(pending: current.pending);
-    try {
-      await _repository.cancelChat(sessionId: sessionId, idempotencyKey: key);
-    } catch (_) {
-      // PA may not know the turn yet; nothing to undo then.
+    final turn = _turn;
+    if (current is! ChatSending || turn == null || turn.stopped != null) {
+      return;
     }
-    onStopped?.call();
+    turn.stopped = StoppedTurn(
+      repository: _repository,
+      sessionId: turn.sessionId,
+      idempotencyKey: turn.key,
+      onRolledBack: onStopped,
+    );
+    state = ChatStopped(pending: current.pending);
   }
 
   String? _conversationIdOf(String data) {
@@ -181,7 +199,8 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    // A stopped turn's stream runs on, so its rollback is still sent.
+    _turn?.cancelUnlessStopped();
     super.dispose();
   }
 }

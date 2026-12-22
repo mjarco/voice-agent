@@ -69,48 +69,97 @@ final _conversation = Conversation.fromMap({
   'first_message_preview': 'Wiersz o morzu',
 });
 
+const _late =
+    '{"conversation_id":"c1","user_event_id":"u1","reply":"Długi wiersz."}';
+
 void main() {
-  test('stop lets the stream go and asks PA to roll the turn back', () async {
-    final repo = HangingChat();
-    var answered = 0;
-    var stopped = 0;
-    final c = ConversationChatController(repo, onAnswered: (_) => answered++);
+  test(
+    'stop frees the thread at once; the rollback waits for the run to end',
+    () async {
+      final repo = HangingChat();
+      var answered = 0;
+      var stopped = 0;
+      final c = ConversationChatController(repo, onAnswered: (_) => answered++);
 
-    c.sendTo(
-      sessionId: 's1',
-      subject: UtteranceSubject.day,
-      text: 'długi wiersz',
-    );
-    expect(c.currentState, isA<ChatSending>());
-    await c.stop(onStopped: () => stopped++);
+      c.sendTo(
+        sessionId: 's1',
+        subject: UtteranceSubject.day,
+        text: 'długi wiersz',
+      );
+      expect(c.currentState, isA<ChatSending>());
+      c.stop(onStopped: () => stopped++);
 
-    expect(repo.cancels.single.session, 's1');
-    expect(repo.cancels.single.key, repo.keys.single);
-    final s = c.currentState;
-    expect(s, isA<ChatStopped>());
-    expect((s as ChatStopped).pending, 'długi wiersz');
-    expect(stopped, 1);
+      final s = c.currentState;
+      expect(s, isA<ChatStopped>());
+      expect((s as ChatStopped).pending, 'długi wiersz');
+      // PA's run still goes on: nothing is rolled back yet.
+      expect(repo.cancels, isEmpty);
 
-    // A result that comes late is not taken.
-    repo.stream!.add(const SseEvent(event: 'result', data: '{}'));
-    await Future<void>.delayed(Duration.zero);
-    expect(answered, 0);
+      // The reply lands late: it is not taken, and now both are rolled back.
+      repo.stream!.add(const SseEvent(event: 'result', data: _late));
+      await Future<void>.delayed(Duration.zero);
+      expect(answered, 0);
+      expect(repo.cancels.single.session, 's1');
+      expect(repo.cancels.single.key, repo.keys.single);
+      expect(stopped, 1);
 
-    // Nothing in flight: stop does nothing.
-    await c.stop();
-    expect(repo.cancels, hasLength(1));
-    c.dispose();
-  });
+      // The stream closing after the result does not roll back twice.
+      await repo.stream!.close();
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.cancels, hasLength(1));
 
-  test('a stopped send can be sent again', () async {
+      // Nothing in flight: stop does nothing.
+      c.stop();
+      expect(repo.cancels, hasLength(1));
+      c.dispose();
+    },
+  );
+
+  test(
+    'a stopped turn that ends in an error or a closed stream is rolled back',
+    () async {
+      final repo = HangingChat();
+      final c = ConversationChatController(repo, onAnswered: (_) {});
+      c.sendTo(sessionId: 's1', subject: UtteranceSubject.day, text: 'raz');
+      c.stop();
+      await repo.stream!.close();
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.cancels, hasLength(1));
+      c.dispose();
+    },
+  );
+
+  test(
+    'a send after a stop is not touched by the stopped turn\'s late reply',
+    () async {
+      final repo = HangingChat();
+      var answered = 0;
+      final c = ConversationChatController(repo, onAnswered: (_) => answered++);
+      c.sendTo(sessionId: 's1', subject: UtteranceSubject.day, text: 'raz');
+      final first = repo.stream!;
+      c.stop();
+      c.sendTo(sessionId: 's1', subject: UtteranceSubject.day, text: 'dwa');
+      expect(repo.keys, hasLength(2));
+      expect(repo.keys[0], isNot(repo.keys[1]));
+
+      first.add(const SseEvent(event: 'result', data: _late));
+      await Future<void>.delayed(Duration.zero);
+      expect(answered, 0);
+      expect(c.currentState, isA<ChatSending>());
+      expect(repo.cancels.single.key, repo.keys[0]);
+      c.dispose();
+    },
+  );
+
+  test('leaving the thread after a stop still rolls the turn back', () async {
     final repo = HangingChat();
     final c = ConversationChatController(repo, onAnswered: (_) {});
     c.sendTo(sessionId: 's1', subject: UtteranceSubject.day, text: 'raz');
-    await c.stop();
-    c.sendTo(sessionId: 's1', subject: UtteranceSubject.day, text: 'raz');
-    expect(repo.keys, hasLength(2));
-    expect(repo.keys[0], isNot(repo.keys[1]));
+    c.stop();
     c.dispose();
+    repo.stream!.add(const SseEvent(event: 'result', data: _late));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.cancels, hasLength(1));
   });
 
   testWidgets('the send button turns into stop; stop puts the text back', (
@@ -126,7 +175,6 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    final readsBefore = repo.eventReads;
 
     await t.enterText(
       find.byKey(const Key('conversation-input')),
@@ -140,15 +188,20 @@ void main() {
     await t.tap(find.byKey(const Key('conversation-stop')));
     await t.pumpAndSettle();
 
-    expect(repo.cancels.single.session, 's1');
     expect(find.text('Zatrzymane. Wiadomość wróciła do pola.'), findsOneWidget);
     final field = t.widget<TextField>(
       find.byKey(const Key('conversation-input')),
     );
     expect(field.controller!.text, 'Napisz długi wiersz');
     expect(find.byTooltip('Wyślij'), findsOneWidget);
-    // The turns are read again, as PA rolled the turn back.
+
+    // PA's run ends: the turn is rolled back and the turns read again.
+    final readsBefore = repo.eventReads;
+    repo.stream!.add(const SseEvent(event: 'result', data: _late));
+    await t.pumpAndSettle();
+    expect(repo.cancels.single.session, 's1');
     expect(repo.eventReads, greaterThan(readsBefore));
+    expect(find.text('Długi wiersz.'), findsNothing);
   });
 
   testWidgets('Esc stops the answer too', (t) async {
@@ -167,6 +220,9 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
+    expect(find.byTooltip('Wyślij'), findsOneWidget);
+    repo.stream!.add(const SseEvent(event: 'result', data: _late));
+    await t.pumpAndSettle();
     expect(repo.cancels, hasLength(1));
   });
 
@@ -174,12 +230,18 @@ void main() {
     final repo = HangingChat();
     final c = QuickAskController(repo);
     c.ask('Co mam dziś?');
-    await c.stop();
-    expect(repo.cancels.single.session, repo.sessions.single);
-    expect(repo.cancels.single.key, repo.keys.single);
+    c.stop();
     final s = c.currentState;
     expect(s, isA<QuickAskError>());
     expect((s as QuickAskError).pending, 'Co mam dziś?');
+    expect(repo.cancels, isEmpty);
+
+    // The late reply is not shown; the ask is rolled back, even after the
+    // popover closed.
     c.dispose();
+    repo.stream!.add(const SseEvent(event: 'result', data: _late));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.cancels.single.session, repo.sessions.single);
+    expect(repo.cancels.single.key, repo.keys.single);
   });
 }
