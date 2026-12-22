@@ -3,19 +3,57 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/today.dart';
 
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
 /// The small window under the menu-bar icon (A4): the day's status at the top,
-/// and a way into the full window. The quick field and the mic land in a later
-/// slice (A4 D4 / A5).
-class MenuBarPopover extends ConsumerWidget {
+/// a quick question to personal-agent with its reply, and a way into the full
+/// window. The mic button is a placeholder until voice lands (A5).
+class MenuBarPopover extends ConsumerStatefulWidget {
   const MenuBarPopover({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MenuBarPopover> createState() => _MenuBarPopoverState();
+}
+
+class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
+  final _field = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _field.text.trim();
+    if (text.isEmpty) return;
+    ref.read(quickAskControllerProvider.notifier).ask(text);
+    _field.clear();
+  }
+
+  void _openConversations() {
+    ref.read(selectedSectionProvider.notifier).state = DeskSection.rozmowy;
+    ref.read(menuBarPresenceProvider).openFull();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final day = ref.watch(todayProvider);
-    final attention =
-        day.asData?.value.attention ?? const TodayAttention();
+    final attention = day.asData?.value.attention ?? const TodayAttention();
+    final ask = ref.watch(quickAskControllerProvider);
+
+    // When an error restores the typed text, put it back in the field.
+    ref.listen<QuickAskState>(quickAskControllerProvider, (prev, next) {
+      if (next is QuickAskError && _field.text.isEmpty) {
+        _field.text = next.pending;
+      }
+    });
+
+    final sending = ask is QuickSending;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -24,20 +62,22 @@ class MenuBarPopover extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Header(attention: attention),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _Status(
-                  day: day,
-                  attention: attention,
-                ),
-              ),
               const SizedBox(height: 8),
+              _StatusLine(day: day, attention: attention),
+              const Divider(height: 20),
+              Expanded(child: _Answer(state: ask, onOpen: _openConversations)),
+              const SizedBox(height: 8),
+              _Composer(
+                field: _field,
+                focus: _focus,
+                sending: sending,
+                onSend: _send,
+              ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: () =>
-                      ref.read(menuBarPresenceProvider).openFull(),
-                  icon: const Icon(Icons.open_in_full, size: 18),
+                  onPressed: () => ref.read(menuBarPresenceProvider).openFull(),
+                  icon: const Icon(Icons.open_in_full, size: 16),
                   label: const Text('Otwórz pełny widok'),
                 ),
               ),
@@ -73,8 +113,8 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _Status extends StatelessWidget {
-  const _Status({required this.day, required this.attention});
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.day, required this.attention});
 
   final AsyncValue<TodayView> day;
   final TodayAttention attention;
@@ -82,29 +122,165 @@ class _Status extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return day.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => Text(
-        'Nie udało się odczytać dnia.',
-        style: theme.textTheme.bodyMedium,
+    final (text, muted) = switch (day) {
+      AsyncLoading() => ('Wczytuję dzień…', true),
+      AsyncError() => ('Nie udało się odczytać dnia.', true),
+      _ => attention.isOrange
+          ? (attention.line, false)
+          : ('Dzień jest spokojny.', true),
+    };
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: muted
+            ? theme.colorScheme.onSurfaceVariant
+            : theme.colorScheme.onSurface,
+        fontWeight: muted ? FontWeight.normal : FontWeight.w600,
       ),
-      data: (_) {
-        final quiet = !attention.isOrange;
+    );
+  }
+}
+
+class _Answer extends StatelessWidget {
+  const _Answer({required this.state, required this.onOpen});
+
+  final QuickAskState state;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    switch (state) {
+      case QuickIdle():
+        return Center(
+          child: Text(
+            'Zapytaj o cokolwiek.',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        );
+      case QuickSending(:final pending, :final progress):
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              quiet ? 'Dzień jest spokojny.' : attention.line,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: quiet
-                    ? theme.colorScheme.onSurfaceVariant
-                    : theme.colorScheme.onSurface,
-                fontWeight: quiet ? FontWeight.normal : FontWeight.w600,
+            _Bubble(text: pending, mine: true),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+                Text(progress ?? 'Wysyłam…',
+                    style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ],
+        );
+      case QuickAnswered(:final reply):
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Text(reply, style: theme.textTheme.bodyMedium),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onOpen,
+                icon: const Icon(Icons.forum_outlined, size: 16),
+                label: const Text('Otwórz rozmowę'),
               ),
             ),
           ],
         );
-      },
+      case QuickAskError(:final message):
+        return Center(
+          child: Text(
+            message,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.error),
+          ),
+        );
+    }
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.text, required this.mine});
+
+  final String text;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: mine
+              ? theme.colorScheme.primaryContainer
+              : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(text, style: theme.textTheme.bodyMedium),
+      ),
+    );
+  }
+}
+
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.field,
+    required this.focus,
+    required this.sending,
+    required this.onSend,
+  });
+
+  final TextEditingController field;
+  final FocusNode focus;
+  final bool sending;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        IconButton(
+          // Voice lands in A5; the button marks its place.
+          onPressed: null,
+          tooltip: 'Dyktowanie — wkrótce',
+          icon: const Icon(Icons.mic_none_outlined),
+        ),
+        Expanded(
+          child: TextField(
+            controller: field,
+            focusNode: focus,
+            autofocus: true,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => sending ? null : onSend(),
+            decoration: const InputDecoration(
+              hintText: 'Napisz do agenta…',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filled(
+          onPressed: sending ? null : onSend,
+          icon: const Icon(Icons.send),
+        ),
+      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
@@ -16,6 +17,11 @@ import 'package:desk_agent/features/places/places_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
+
+// DeskSection and selectedSectionProvider live in core/navigation.dart; keep
+// them importable from main.dart for existing callers and tests.
+export 'package:desk_agent/core/navigation.dart'
+    show DeskSection, selectedSectionProvider;
 
 bool get _isDesktop =>
     Platform.isMacOS || Platform.isLinux || Platform.isWindows;
@@ -82,26 +88,6 @@ class RootWindow extends ConsumerWidget {
     };
   }
 }
-
-/// One entry in the navigation rail.
-enum DeskSection {
-  dzis('Dziś', Icons.today_outlined),
-  agenda('Agenda', Icons.event_note_outlined),
-  sprawy('Sprawy', Icons.topic_outlined),
-  zakupy('Zakupy', Icons.shopping_cart_outlined),
-  rozmowy('Rozmowy', Icons.forum_outlined),
-  jedzenie('Jedzenie', Icons.restaurant_outlined),
-  pinezki('Pinezki', Icons.push_pin_outlined),
-  miejsca('Miejsca', Icons.place_outlined);
-
-  const DeskSection(this.label, this.icon);
-  final String label;
-  final IconData icon;
-}
-
-/// Which section is selected in the rail.
-final selectedSectionProvider =
-    StateProvider<DeskSection>((ref) => DeskSection.dzis);
 
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
