@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:voice_agent/core/config/app_config.dart';
+import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
@@ -57,6 +59,22 @@ class AgendaNotifier extends StateNotifier<AgendaState> {
   void _setupSessionListener() {
     // A task swiped on Dziś (V1 of the redesign): read the day again.
     _ref.listen<int>(agendaChangesProvider, (_, _) => unawaited(refresh()));
+    // A6: a reminders Settings change (toggle or lead) re-reconciles against
+    // the day already loaded, so it takes effect without a refresh.
+    _ref.listen<AppConfig>(appConfigProvider, (prev, next) {
+      if (prev == null) return;
+      if (prev.remindersEnabled == next.remindersEnabled &&
+          prev.reminderLeadMinutes == next.reminderLeadMinutes) {
+        return;
+      }
+      final s = state;
+      if (s is AgendaLoaded && isToday) {
+        unawaited(_safeReconcile(
+          s.response,
+          sessionActive: _ref.read(sessionActiveProvider),
+        ));
+      }
+    });
     _ref.listen<bool>(sessionActiveProvider, (prev, next) {
       if (prev == null) return;
       if (prev == false && next == true) {
@@ -109,7 +127,13 @@ class AgendaNotifier extends StateNotifier<AgendaState> {
     required bool sessionActive,
   }) async {
     try {
-      await _scheduler.reconcile(response, sessionActive: sessionActive);
+      final config = _ref.read(appConfigProvider);
+      await _scheduler.reconcile(
+        response,
+        sessionActive: sessionActive,
+        remindersEnabled: config.remindersEnabled,
+        lead: Duration(minutes: config.reminderLeadMinutes),
+      );
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[AgendaNotifier] reconcile failed: $e\n$st');

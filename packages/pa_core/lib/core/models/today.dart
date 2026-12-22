@@ -10,6 +10,7 @@ class TodayView {
     required this.agenda,
     required this.matters,
     required this.shopping,
+    this.attention = const TodayAttention(),
   });
 
   /// The view version this app reads.
@@ -22,6 +23,10 @@ class TodayView {
   final TodayMatters matters;
   final TodayShopping shopping;
 
+  /// The day's nudge for the desk-agent menu bar (ADR-API-139). Other clients
+  /// may ignore it; the field defaults to a quiet (grey) state when absent.
+  final TodayAttention attention;
+
   factory TodayView.fromMap(Map<String, dynamic> m) => TodayView(
         day: m['day'] as String? ?? '',
         title: m['title'] as String? ?? '',
@@ -29,6 +34,7 @@ class TodayView {
         agenda: TodayAgenda.fromMap(_map(m['agenda'])),
         matters: TodayMatters.fromMap(_map(m['matters'])),
         shopping: TodayShopping.fromMap(_map(m['shopping'])),
+        attention: TodayAttention.fromMap(_map(m['attention'])),
       );
 
   /// The same day with the agenda item [key] taken off, as a swipe leaves it
@@ -46,6 +52,34 @@ class TodayView {
         ),
         matters: matters,
         shopping: shopping,
+        attention: attention,
+      );
+}
+
+/// The day's attention state (ADR-API-139): the desk-agent menu-bar icon is
+/// grey while [level] is `none` and orange otherwise, with [line] shown under
+/// it. [reasons] holds machine-readable causes (`task_overdue`,
+/// `diet_unfilled`).
+class TodayAttention {
+  const TodayAttention({
+    this.level = 'none',
+    this.reasons = const [],
+    this.line = '',
+  });
+
+  final String level;
+  final List<String> reasons;
+  final String line;
+
+  bool get isOrange => level == 'orange';
+
+  factory TodayAttention.fromMap(Map<String, dynamic> m) => TodayAttention(
+        level: m['level'] as String? ?? 'none',
+        reasons: [
+          for (final r in (m['reasons'] is List ? m['reasons'] as List : const []))
+            if (r is String) r,
+        ],
+        line: m['line'] as String? ?? '',
       );
 }
 

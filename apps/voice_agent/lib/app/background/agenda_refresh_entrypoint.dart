@@ -47,7 +47,14 @@ void agendaRefreshDispatcher() {
 
       final today = _today();
       final response = await agenda.repository.fetchAgenda(today);
-      await agenda.scheduler.reconcile(response, sessionActive: false);
+      // A6: honour the owner's reminders Settings in the bg isolate too.
+      final config = await core.configService.load();
+      await agenda.scheduler.reconcile(
+        response,
+        sessionActive: false,
+        remindersEnabled: config.remindersEnabled,
+        lead: Duration(minutes: config.reminderLeadMinutes),
+      );
       await core.configService.setLastAgendaFetchAt(now);
       return true;
     } catch (e, st) {

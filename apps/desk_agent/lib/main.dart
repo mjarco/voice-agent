@@ -1,17 +1,46 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
+import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
+import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
-void main() {
+// DeskSection and selectedSectionProvider live in core/navigation.dart; keep
+// them importable from main.dart for existing callers and tests.
+export 'package:desk_agent/core/navigation.dart'
+    show DeskSection, selectedSectionProvider;
+
+bool get _isDesktop =>
+    Platform.isMacOS || Platform.isLinux || Platform.isWindows;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (_isDesktop) {
+    await windowManager.ensureInitialized();
+    const options = WindowOptions(
+      size: Size(1180, 760),
+      center: true,
+      title: 'desk-agent',
+    );
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
   runApp(const ProviderScope(child: DeskAgentApp()));
 }
 
@@ -38,30 +67,30 @@ class DeskAgentApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const HomeShell(),
+      home: const RootWindow(),
     );
   }
 }
 
-/// One entry in the navigation rail.
-enum DeskSection {
-  dzis('Dziś', Icons.today_outlined),
-  agenda('Agenda', Icons.event_note_outlined),
-  sprawy('Sprawy', Icons.topic_outlined),
-  zakupy('Zakupy', Icons.shopping_cart_outlined),
-  rozmowy('Rozmowy', Icons.forum_outlined),
-  jedzenie('Jedzenie', Icons.restaurant_outlined),
-  pinezki('Pinezki', Icons.push_pin_outlined),
-  miejsca('Miejsca', Icons.place_outlined);
+/// The single window's content. A desk-agent lives in the menu bar (A4): the
+/// tray presence ([menuBarPresenceProvider]) swaps the window between the small
+/// [MenuBarPopover] and the full [HomeShell] through [windowModeProvider].
+class RootWindow extends ConsumerWidget {
+  const RootWindow({super.key});
 
-  const DeskSection(this.label, this.icon);
-  final String label;
-  final IconData icon;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Create the tray presence and keep its icon in step with the day.
+    ref.watch(menuBarPresenceProvider);
+    // Keep agenda reminders reconciled with the OS notification queue (A6).
+    ref.watch(deskReminderSchedulerProvider);
+    final mode = ref.watch(windowModeProvider);
+    return switch (mode) {
+      DeskWindowMode.popover => const MenuBarPopover(),
+      DeskWindowMode.full => const HomeShell(),
+    };
+  }
 }
-
-/// Which section is selected in the rail.
-final selectedSectionProvider =
-    StateProvider<DeskSection>((ref) => DeskSection.dzis);
 
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});

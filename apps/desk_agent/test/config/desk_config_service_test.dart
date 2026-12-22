@@ -53,4 +53,29 @@ void main() {
     );
     expect((await service.load()).isConfigured, isFalse);
   });
+
+  test('reminder settings default on, 3 min (A6)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = DeskConfigService(
+      prefs: await SharedPreferences.getInstance(),
+      tokenStore: InMemoryTokenStore(),
+    );
+    final loaded = await service.load();
+    expect(loaded.remindersEnabled, isTrue);
+    expect(loaded.reminderLeadMinutes, 3);
+  });
+
+  test('reminder settings round-trip (A6)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final service =
+        DeskConfigService(prefs: prefs, tokenStore: InMemoryTokenStore());
+
+    await service.saveRemindersEnabled(false);
+    await service.saveReminderLeadMinutes(10);
+
+    final loaded = await service.load();
+    expect(loaded.remindersEnabled, isFalse);
+    expect(loaded.reminderLeadMinutes, 10);
+  });
 }

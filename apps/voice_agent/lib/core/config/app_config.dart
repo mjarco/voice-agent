@@ -23,7 +23,13 @@ class AppConfig {
     this.otelCollectorUrl = defaultOtelCollectorUrl,
     this.appearance = AppearanceMode.system,
     this.backgroundMotion = true,
+    this.remindersEnabled = true,
+    this.reminderLeadMinutes = defaultReminderLeadMinutes,
   });
+
+  static const defaultReminderLeadMinutes = 3;
+  static const minReminderLeadMinutes = 0;
+  static const maxReminderLeadMinutes = 60;
 
   final String? apiUrl;
   final String? apiToken;
@@ -46,6 +52,11 @@ class AppConfig {
   /// "Tło w ruchu" (off-roadmap S2): the sky drifts; off, it stands still.
   final bool backgroundMotion;
 
+  /// A6: whether the app sounds the agenda reminders, and how long before a
+  /// timed event or commitment (minutes). Owner's Settings → Przypomnienia.
+  final bool remindersEnabled;
+  final int reminderLeadMinutes;
+
   AppConfig copyWith({
     Object? apiUrl = _sentinel,
     Object? apiToken = _sentinel,
@@ -60,6 +71,8 @@ class AppConfig {
     String? otelCollectorUrl,
     AppearanceMode? appearance,
     bool? backgroundMotion,
+    bool? remindersEnabled,
+    int? reminderLeadMinutes,
   }) {
     return AppConfig(
       apiUrl: apiUrl == _sentinel ? this.apiUrl : apiUrl as String?,
@@ -76,6 +89,8 @@ class AppConfig {
       otelCollectorUrl: otelCollectorUrl ?? this.otelCollectorUrl,
       appearance: appearance ?? this.appearance,
       backgroundMotion: backgroundMotion ?? this.backgroundMotion,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      reminderLeadMinutes: reminderLeadMinutes ?? this.reminderLeadMinutes,
     );
   }
 }

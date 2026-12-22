@@ -39,6 +39,15 @@ class AgendaNotificationScheduler {
   @visibleForTesting
   static String deepLinkOf(String routineId) => '/reminder/$routineId';
 
+  /// A timed reminder sounds this long before the event or commitment
+  /// (A6, owner M7: "a sound 3 minutes before a timed event or commitment").
+  static const reminderLead = Duration(minutes: 3);
+
+  /// A calendar meeting's reminder has no routine id; its tap opens the day's
+  /// agenda.
+  @visibleForTesting
+  static const agendaDeepLink = '/agenda';
+
   /// The four daily summaries (9, 12, 15, 19) were removed for now on the
   /// owner's word (off-roadmap 2026-11-11-va-polish). The snapshot is in
   /// memory, so the ones an older build queued are cancelled by id once per
@@ -50,6 +59,13 @@ class AgendaNotificationScheduler {
   /// [sessionActive] gates routine-occurrence reminders (suppressed while a
   /// hands-free session is running).
   ///
+  /// [remindersEnabled] is the owner's Settings toggle (A6): when `false` the
+  /// desired set is empty, so the diff cancels every reminder from the OS
+  /// queue. [lead] is how long before a timed item the reminder sounds
+  /// (Settings; default [reminderLead] = 3 min). Both are read fresh each
+  /// reconcile, so a toggle or a changed lead takes effect on the next refresh
+  /// without rebuilding this instance (keeping its snapshot, ADR-NOTIF-001).
+  ///
   /// Emits `agenda.reconcile` span (dev-flavor telemetry per ADR-OBS-001)
   /// with events for permission short-circuit, revocation cancelAll, and
   /// the diff sizes. Counter `agenda.notifications.scheduled` /
@@ -58,6 +74,8 @@ class AgendaNotificationScheduler {
   Future<void> reconcile(
     AgendaResponse response, {
     required bool sessionActive,
+    bool remindersEnabled = true,
+    Duration lead = reminderLead,
   }) async {
     final span = Telemetry.instance.span('agenda.reconcile', attrs: {
       'session_active': sessionActive,
@@ -89,7 +107,9 @@ class AgendaNotificationScheduler {
       }
 
       final now = tz.TZDateTime.from(_clock(), _location);
-      final desired = _computeDesired(response, now, sessionActive);
+      final desired = remindersEnabled
+          ? _computeDesired(response, now, sessionActive, lead)
+          : const <ScheduledNotification>[];
       final current = await _service.currentlyScheduled();
 
       final desiredIds = desired.map((n) => n.id).toSet();
@@ -133,27 +153,61 @@ class AgendaNotificationScheduler {
     AgendaResponse response,
     tz.TZDateTime now,
     bool sessionActive,
+    Duration lead,
   ) {
     final out = <ScheduledNotification>[];
 
-    // Routine occurrences — gated by sessionActive.
+    // Timed commitments (routine occurrences with a start time) — gated by a
+    // hands-free session. A6: the reminder sounds [reminderLead] before the
+    // start, not at it.
     if (!sessionActive) {
       for (final r in response.routineItems) {
         if (r.startTime == null) continue;
-        final fireAt = _parseRoutineFireTime(r.scheduledFor, r.startTime!);
-        if (fireAt == null) continue;
+        final start = _parseRoutineFireTime(r.scheduledFor, r.startTime!);
+        if (start == null) continue;
+        final fireAt = start.subtract(lead);
         if (!fireAt.isAfter(now)) continue;
         out.add(ScheduledNotification(
           id: _routineReminderId(r.routineId, r.scheduledFor),
           title: r.routineName,
-          body: r.startTime!,
+          body: 'o ${r.startTime!}',
           fireAt: fireAt,
           payload: deepLinkOf(r.routineId),
         ));
       }
     }
+
+    // Timed events (calendar meetings with a clock time). A6: a sound
+    // [reminderLead] before the start. Not gated by a session — an external
+    // meeting is worth the interruption. All-day entries carry no time.
+    for (final m in response.calendarItems) {
+      if (m.allDay) continue;
+      final start = _parseIso(m.start);
+      if (start == null) continue;
+      final fireAt = start.subtract(lead);
+      if (!fireAt.isAfter(now)) continue;
+      out.add(ScheduledNotification(
+        id: _meetingReminderId(m.uid, m.start),
+        title: m.title,
+        body: 'o ${_hhmm(start)}',
+        fireAt: fireAt,
+        payload: agendaDeepLink,
+      ));
+    }
     return out;
   }
+
+  /// Parses an ISO-8601 instant (with or without offset) into the scheduler's
+  /// location, for a calendar meeting's `start`.
+  tz.TZDateTime? _parseIso(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return null;
+    return tz.TZDateTime.from(dt, _location);
+  }
+
+  String _hhmm(tz.TZDateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:'
+      '${t.minute.toString().padLeft(2, '0')}';
 
   tz.TZDateTime? _parseRoutineFireTime(String date, String hhmm) {
     // date is YYYY-MM-DD; hhmm is HH:MM.
@@ -182,6 +236,18 @@ class AgendaNotificationScheduler {
 /// cannot be the key.
 int _routineReminderId(String routineId, String scheduledFor) {
   return routineReminderIdFromHash(_crc32('$routineId@$scheduledFor'));
+}
+
+/// Calendar-meeting reminder id (ADR-NOTIF-005): reserved range
+/// `100_000..999_999`, disjoint from the summaries (`1000–1003`), arrival
+/// alerts (`1_000_000+`), action items (`2_000_000+`) and routine reminders
+/// (`3_000_000+`). Keyed by the meeting's uid and start so it is stable across
+/// reconciles and unique per occurrence (a recurring event shares its uid
+/// across days, so the start disambiguates).
+int _meetingReminderId(String uid, String start) {
+  const base = 100000;
+  const span = 900000; // 100_000..999_999
+  return base + _crc32('$uid|$start') % span;
 }
 
 /// Maps a CRC-32 into `3_000_000..0x7FFFFFFF`: the reserved range

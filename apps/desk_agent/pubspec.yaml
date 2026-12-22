@@ -1,7 +1,7 @@
 name: desk_agent
 description: "personal-agent desktop client (desk-agent) — macOS and Linux"
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.4.0+4
 
 environment:
   sdk: ^3.11.1
@@ -17,6 +17,13 @@ dependencies:
   shared_preferences: ^2.3.5
   flutter_secure_storage: ^9.2.4
   cupertino_icons: ^1.0.8
+  tray_manager: ^0.2.3
+  window_manager: ^0.4.3
+  screen_retriever: ^0.2.2
+  uuid: ^4.5.1
+  flutter_local_notifications: ^18.0.1
+  flutter_timezone: ^3.0.1
+  timezone: ^0.10.0
 
 dev_dependencies:
   flutter_test:
@@ -27,3 +34,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/tray/

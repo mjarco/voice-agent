@@ -42,4 +42,18 @@ class DeskConfigNotifier extends StateNotifier<DeskConfig> {
     await _service.saveApiToken(token);
     state = state.copyWith(apiToken: token.trim().isEmpty ? null : token.trim());
   }
+
+  Future<void> updateRemindersEnabled(bool enabled) async {
+    await _service.saveRemindersEnabled(enabled);
+    state = state.copyWith(remindersEnabled: enabled);
+  }
+
+  Future<void> updateReminderLeadMinutes(int minutes) async {
+    final clamped = minutes.clamp(
+      DeskConfig.minReminderLeadMinutes,
+      DeskConfig.maxReminderLeadMinutes,
+    );
+    await _service.saveReminderLeadMinutes(clamped);
+    state = state.copyWith(reminderLeadMinutes: clamped);
+  }
 }

@@ -29,7 +29,7 @@ Update statuses **in-place during execution** and commit when the plan is fully 
 | T2 | Open Agenda tab → 4 daily summaries scheduled | pending |
 | T3 | Tap notification → app launches on `/agenda` | pending |
 | T4 | Warm tap → routes to `/agenda` | pending |
-| T5 | Routine occurrence reminder fires at `start_time` | pending |
+| T5 | Routine/commitment reminder fires 3 min before `start_time` (A6) | pending |
 | T6 | Timezone correctness in non-UTC zone | pending |
 | T7 | Permission denial path | pending |
 | T8 | Permission revocation between sessions | pending |
@@ -37,6 +37,7 @@ Update statuses **in-place during execution** and commit when the plan is fully 
 | T10 | iOS BGTask registration succeeds | pending |
 | T11 | Foreground >1h staleness trigger | pending |
 | T12 | Session gating end-to-end | pending |
+| T13 | Calendar meeting reminder fires 3 min before start (A6) | pending |
 
 ---
 
@@ -177,13 +178,13 @@ The cases below are ordered "fastest first" — quick smoke checks at top, longe
 **Status:** pending
 
 **Do:**
-1. Schedule (via personal-agent web UI) a routine occurrence for today at **3 minutes from now**, with `start_time` set.
+1. Schedule (via personal-agent web UI) a routine occurrence for today with a `start_time` **6 minutes from now**.
 2. Open the app's Agenda tab to trigger a reconcile (this schedules the reminder).
 3. Lock the device. Wait.
 
-**Why:** verifies the most user-visible P040 promise — per-occurrence reminders at exact times. Tests both reservation of the 3,000,000+ ID range AND `AndroidScheduleMode.exactAllowWhileIdle` / `UILocalNotificationDateInterpretation.absoluteTime`.
+**Why:** verifies the most user-visible promise — per-occurrence reminders at the right time. Tests both reservation of the 3,000,000+ ID range AND `AndroidScheduleMode.exactAllowWhileIdle` / `UILocalNotificationDateInterpretation.absoluteTime`. **A6 (ADR-NOTIF-005) changed the firing time** from *at* `start_time` to **3 minutes before** it, with a body of `o HH:MM`.
 
-**Expected:** notification fires within ±15 s of the configured `start_time` (iOS) or ±60 s (Android). Title = routine name. Body = `start_time` (HH:MM). Tap → routes to `/agenda`.
+**Expected:** notification fires **3 minutes before** `start_time` (A6) — i.e. ~3 minutes from now — within ±15 s (iOS) or ±60 s (Android). Title = routine name. Body = `o HH:MM` (the start time). Tap → routes to `/agenda`.
 
 **On failure:**
 - **iOS late by >2 min:** likely scheduled with `AndroidScheduleMode.inexactAllowWhileIdle` by mistake; check the ID branch in `LocalNotificationService.schedule()` (summaries get inexact, routines get exact).
@@ -324,6 +325,27 @@ The cases below are ordered "fastest first" — quick smoke checks at top, longe
 
 ---
 
+### T13 — Calendar meeting reminder fires 3 min before start (A6, iOS + Android, ~10 min)
+
+**Status:** pending
+
+**Do:**
+1. In the owner's calendar (mirrored by personal-agent, ADR-API-101 there), create a **timed** event (not all-day) for today starting **6 minutes from now**. Let it sync to PA (`GET /agenda` must list it under `calendar_items` with `all_day: false`).
+2. Open the app's Agenda tab (or Dziś) to trigger a reconcile.
+3. **Optional (dev):** confirm in `pendingNotificationRequests()` an id in the **100000–999999** range is present (ADR-NOTIF-005 meeting range).
+4. Lock the device. Wait.
+
+**Why:** A6's new scope — a calendar meeting, not just a routine commitment, now gets a reminder (ADR-NOTIF-005). Verifies the meeting id range, the 3-minute lead, and the `/agenda` tap payload (meetings carry no routine id).
+
+**Expected:** notification fires **3 minutes before** the event start (~3 minutes from now), ±15 s (iOS) / ±60 s (Android). Title = event title. Body = `o HH:MM`. Tap → routes to `/agenda` (not a triage talk — a meeting has no routine id).
+
+**On failure:**
+- **No notification at all:** the meeting may be reaching the app as `all_day: true`, or with a `start` the app can't parse — check `GET /agenda` `calendar_items[].start` is RFC-3339 with a time. Or permission is off (see T1/T7).
+- **Fires at start, not 3 min before:** an old build without ADR-NOTIF-005; confirm the installed version.
+- **Tap errors / dead-ends:** the `/agenda` route must exist (it does — `router.dart`); check the deep-link consumer uses the payload as a route path.
+
+---
+
 ## Cleanup
 
 - Cancel pending notifications by deleting + reinstalling the app, or hit a debug "cancel all" widget if you wired one.
@@ -346,7 +368,7 @@ If 2+ cases fail, open a GitHub issue referencing this doc and the specific case
 ## When this plan is "done"
 
 - Cases T1, T2, T6, T7, T8 must PASS — these are platform-portable and any failure is a real bug.
-- Cases T3, T4, T5, T11, T12 should PASS on the user's daily-driver device. Failures on edge-case Android OEM builds are documented, not blocking.
+- Cases T3, T4, T5, T11, T12, T13 should PASS on the user's daily-driver device. Failures on edge-case Android OEM builds are documented, not blocking. T5 and T13 carry the A6 change (ADR-NOTIF-005): the reminder fires 3 min before the start.
 - Cases T9, T10 are environment-conditional (need Android device / non-Simulator iOS) — N/A is acceptable if hardware unavailable.
 
 After at least the "must PASS" set is green, P040 can be considered shipped without disclaimer.

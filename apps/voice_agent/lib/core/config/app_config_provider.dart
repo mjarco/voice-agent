@@ -28,7 +28,10 @@ class AppConfigNotifier extends StateNotifier<AppConfig> {
 
   Future<void> _load() async {
     try {
-      state = await _service.load();
+      final loaded = await _service.load();
+      // The load may resolve after the provider is disposed (common in tests
+      // that build a short-lived container); writing state then throws.
+      if (mounted) state = loaded;
     } finally {
       if (!_loadCompleter.isCompleted) _loadCompleter.complete();
     }
@@ -57,6 +60,20 @@ class AppConfigNotifier extends StateNotifier<AppConfig> {
   Future<void> updateKeepHistory(bool value) async {
     await _service.saveKeepHistory(value);
     state = state.copyWith(keepHistory: value);
+  }
+
+  Future<void> updateRemindersEnabled(bool value) async {
+    await _service.saveRemindersEnabled(value);
+    state = state.copyWith(remindersEnabled: value);
+  }
+
+  Future<void> updateReminderLeadMinutes(int minutes) async {
+    final clamped = minutes.clamp(
+      AppConfig.minReminderLeadMinutes,
+      AppConfig.maxReminderLeadMinutes,
+    );
+    await _service.saveReminderLeadMinutes(clamped);
+    state = state.copyWith(reminderLeadMinutes: clamped);
   }
 
   Future<void> updateGroqApiKey(String key) async {
