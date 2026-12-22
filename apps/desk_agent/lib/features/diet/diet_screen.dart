@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/meal_correction_dialog.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';

@@ -1,18 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pa_core/features/diet/data/api_diet_repository.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
-import 'package:pa_core/features/diet/domain/diet_repository.dart';
 
-import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/features/diet/diet_days.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
-/// The diet's reads and writes. A write made in the desk is sent as
-/// `source: phone`, `pa_core`'s value: personal-agent knows no `desk` source,
-/// and adding one changes its API (A13 D2, as A10 D2 and A12 D2).
-final dietRepositoryProvider = Provider<DietRepository>((ref) {
-  return ApiDietRepository(ref.watch(apiClientProvider));
-});
+export 'package:desk_agent/core/diet_writes.dart' show dietRepositoryProvider;
 
 /// The clock the diet's pages read "today" from; a fixed one in tests.
 final dietClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
@@ -20,6 +13,7 @@ final dietClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 /// The owner's diet for today, read from personal-agent (`GET /diet/day`):
 /// what was eaten, what's planned, and how it sits against the target.
 final dietDayProvider = FutureProvider.autoDispose<DietDay>((ref) {
+  ref.watch(dietWritesProvider);
   final today = ref.watch(dietClockProvider)();
   return ref.watch(dietRepositoryProvider).day(dayKey(today));
 });
@@ -30,6 +24,7 @@ const dietMenuDays = 7;
 /// The menu from today for [dietMenuDays] days (`GET /diet/menu`).
 final dietMenuProvider =
     FutureProvider.autoDispose<List<DietMenuEntry>>((ref) {
+  ref.watch(dietWritesProvider);
   final n = ref.watch(dietClockProvider)();
   final today = DateTime(n.year, n.month, n.day);
   return ref.watch(dietRepositoryProvider).menu(
@@ -40,6 +35,7 @@ final dietMenuProvider =
 
 /// The own meals (recipes), sorted by PA.
 final ownMealsProvider = FutureProvider.autoDispose<List<DietOwnMeal>>((ref) {
+  ref.watch(dietWritesProvider);
   return ref.watch(dietRepositoryProvider).ownMeals();
 });
 
