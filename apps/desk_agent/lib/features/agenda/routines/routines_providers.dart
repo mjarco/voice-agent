@@ -7,6 +7,10 @@ import 'package:desk_agent/core/api_client_provider.dart';
 
 /// Routines live under Agenda, as on the phone (ADR-ARCH-012): the list, a
 /// routine's page and the form are pages pushed from Agenda's header (A10).
+///
+/// A routine made here is sent with pa_core's `source: phone`: personal-agent
+/// accepts only web / phone / chat / migration, and a `desk` source would be
+/// a change of its API contract (A10 D2).
 final routinesRepositoryProvider = Provider<RoutinesRepository>((ref) {
   return ApiRoutinesRepository(ref.watch(apiClientProvider));
 });
