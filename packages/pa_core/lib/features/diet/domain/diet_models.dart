@@ -224,6 +224,51 @@ class DietOwnMeal {
       );
 }
 
+/// A recipe as a form writes it (personal-agent ADR-API-136): `POST
+/// /diet/own-meals` for a new one, `PUT /diet/own-meals/{id}` for an edit.
+/// [low] and [high] are sent only when one of them is given; a step may hold
+/// lines of its own ("\n").
+class DietOwnMealDraft {
+  const DietOwnMealDraft({
+    required this.name,
+    required this.kcal,
+    required this.ingredients,
+    this.portion = '',
+    this.low,
+    this.high,
+    this.proteinG,
+    this.steps = const [],
+    this.tags = const [],
+  });
+
+  final String name;
+  final String portion;
+  final int kcal;
+  final int? low;
+  final int? high;
+  final double? proteinG;
+  final List<DietIngredient> ingredients;
+  final List<String> steps;
+  final List<String> tags;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'portion': portion,
+        'ingredients': [
+          for (final i in ingredients)
+            {'item': i.item, if (i.amount.isNotEmpty) 'amount': i.amount},
+        ],
+        'estimate': {
+          'kcal': kcal,
+          if (low != null || high != null) 'kcal_low': low ?? kcal,
+          if (low != null || high != null) 'kcal_high': high ?? kcal,
+          'protein_g': ?proteinG,
+        },
+        'steps': steps,
+        'tags': tags,
+      };
+}
+
 class DietException implements Exception {
   DietException(this.message);
 

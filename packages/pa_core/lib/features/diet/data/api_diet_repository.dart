@@ -111,6 +111,19 @@ class ApiDietRepository implements DietRepository {
   Future<void> removeOwnMeal(String id) async => _data(await _api.delete('/diet/own-meals/$id'));
 
   @override
+  Future<DietOwnMeal> keepOwnMeal(DietOwnMealDraft draft) async =>
+      _ownMeal(_data(await _api.postJson('/diet/own-meals', data: draft.toMap())));
+
+  @override
+  Future<DietOwnMeal> editOwnMeal(String id, DietOwnMealDraft draft) async =>
+      _ownMeal(_data(await _api.request('PUT', '/diet/own-meals/$id', data: draft.toMap())));
+
+  DietOwnMeal _ownMeal(Object? data) {
+    if (data is! Map<String, dynamic>) throw DietException('Brak zapisanego przepisu');
+    return DietOwnMeal.fromMap(data);
+  }
+
+  @override
   Future<List<DietTarget>> targets() async =>
       [for (final e in _rows(_data(await _api.get('/diet/targets')))) DietTarget.fromMap(e)];
 
