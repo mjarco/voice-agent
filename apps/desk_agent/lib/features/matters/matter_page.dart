@@ -318,6 +318,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
             ),
+          if (link != null)
+            IconButton(
+              key: Key('matter-task-unlink-${t.id}'),
+              tooltip: 'Odłącz od sprawy',
+              icon: const Icon(Icons.link_off),
+              onPressed: () => _unlink(link),
+            ),
           IconButton(
             key: Key('matter-task-archive-${t.id}'),
             tooltip: 'Usuń z agendy',
@@ -375,7 +382,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       context,
       key: const Key('matter-task-archive-dialog'),
       title: 'Usunąć z agendy?',
-      content: '„${t.routine.name}” trafi do archiwum rutyn i nie wróci.',
+      content:
+          '„${t.routine.name}” trafi do archiwum rutyn i nie wróci. '
+          'Żeby tylko odpiąć je od sprawy, wybierz „Odłącz”.',
       action: 'Usuń',
     );
     if (yes != true || !mounted) return;
