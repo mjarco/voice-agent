@@ -8,6 +8,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/features/today/today_providers.dart';
+import 'display_pick.dart';
 import 'window_mode.dart';
 
 const _popoverSize = Size(380, 480);
@@ -111,40 +112,62 @@ class MenuBarPresence with TrayListener, WindowListener {
     await showPopover();
   }
 
-  /// Show the small window under the tray icon.
+  /// Show the small window under the tray icon, on the display that was
+  /// clicked (A8): each display has its own menu bar with the icon.
   Future<void> showPopover() async {
     _ref.read(windowModeProvider.notifier).state = DeskWindowMode.popover;
     await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
     await windowManager.setResizable(false);
     await windowManager.setSize(_popoverSize);
-    await _positionTopRight(_popoverSize);
+    final place = await _clickedDisplay();
+    if (place != null) {
+      await windowManager.setPosition(
+          popoverOrigin(place.display, place.anchor.dx, _popoverSize));
+    }
     await windowManager.setAlwaysOnTop(true);
     await windowManager.show();
     await windowManager.focus();
   }
 
-  /// Switch the same window to the full eight-section shell.
+  /// Switch the same window to the full eight-section shell, centred on the
+  /// display the owner is working on (where the popover or the menu was).
   Future<void> openFull() async {
     _ref.read(windowModeProvider.notifier).state = DeskWindowMode.full;
     await windowManager.setAlwaysOnTop(false);
     await windowManager.setTitleBarStyle(TitleBarStyle.normal);
     await windowManager.setResizable(true);
-    await windowManager.setSize(_fullSize);
-    await windowManager.center();
+    final place = await _clickedDisplay();
+    if (place != null) {
+      await windowManager.setBounds(centeredOn(place.display, _fullSize));
+    } else {
+      await windowManager.setSize(_fullSize);
+      await windowManager.center();
+    }
     await windowManager.show();
     await windowManager.focus();
   }
 
-  Future<void> _positionTopRight(Size size) async {
+  /// The display under the cursor (the click on the icon, the popover's
+  /// button and the menu item all happen there), falling back to the tray
+  /// icon's own bounds. Null when neither can be read: the window then stays
+  /// where it is.
+  Future<({Rect display, Offset anchor})?> _clickedDisplay() async {
     try {
-      final display = await screenRetriever.getPrimaryDisplay();
-      final pos = display.visiblePosition ?? Offset.zero;
-      final vis = display.visibleSize ?? display.size;
-      final x = pos.dx + vis.width - size.width - 8;
-      final y = pos.dy + 8;
-      await windowManager.setPosition(Offset(x, y));
+      final displays = [
+        for (final d in await screenRetriever.getAllDisplays())
+          (d.visiblePosition ?? Offset.zero) & (d.visibleSize ?? d.size),
+      ];
+      Offset? anchor;
+      try {
+        anchor = await screenRetriever.getCursorScreenPoint();
+      } catch (_) {}
+      anchor ??= (await trayManager.getBounds())?.center;
+      if (anchor == null) return null;
+      final display = displayFor(displays, anchor);
+      return display == null ? null : (display: display, anchor: anchor);
     } catch (_) {
-      // Best effort: if the display can't be read, leave the window where it is.
+      // Best effort: if the displays can't be read, leave the window be.
+      return null;
     }
   }
 
