@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -59,6 +60,11 @@ class DeskAgentApp extends StatelessWidget {
     return MaterialApp(
       title: 'desk-agent',
       debugShowCheckedModeBanner: false,
+      // The desk speaks Polish: the date and time pickers, Cancel / OK and
+      // the tooltips too (A10 D3).
+      locale: const Locale('pl'),
+      supportedLocales: const [Locale('pl')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B5BDB)),
         useMaterial3: true,

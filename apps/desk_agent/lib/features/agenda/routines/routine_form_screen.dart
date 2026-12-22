@@ -558,29 +558,37 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       ],
       if (kind == RoutineScheduleKind.weeks) ...[
         const SizedBox(height: 12),
-        SizedBox(
-          width: 160,
-          child: TextField(
-            key: const Key('routine-interval'),
-            controller: _interval,
-            keyboardType: TextInputType.number,
-            decoration: deco('Co ile tygodni', RoutineFormField.interval),
-            onChanged: (_) =>
-                setState(() => _touched(RoutineFormField.interval)),
+        Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: SizedBox(
+            width: 160,
+            child: TextField(
+              key: const Key('routine-interval'),
+              controller: _interval,
+              keyboardType: TextInputType.number,
+              decoration: deco('Co ile tygodni', RoutineFormField.interval),
+              onChanged: (_) =>
+                  setState(() => _touched(RoutineFormField.interval)),
+            ),
           ),
         ),
       ],
       if (kind == RoutineScheduleKind.monthly) ...[
         const SizedBox(height: 12),
-        SizedBox(
-          width: 160,
-          child: TextField(
-            key: const Key('routine-monthday'),
-            controller: _monthday,
-            keyboardType: TextInputType.number,
-            decoration: deco('Dzień miesiąca', RoutineFormField.monthday),
-            onChanged: (_) =>
-                setState(() => _touched(RoutineFormField.monthday)),
+        Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: SizedBox(
+            width: 160,
+            child: TextField(
+              key: const Key('routine-monthday'),
+              controller: _monthday,
+              keyboardType: TextInputType.number,
+              decoration: deco('Dzień miesiąca', RoutineFormField.monthday),
+              onChanged: (_) =>
+                  setState(() => _touched(RoutineFormField.monthday)),
+            ),
           ),
         ),
       ],
