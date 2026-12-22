@@ -1,7 +1,7 @@
 name: desk_agent
 description: "personal-agent desktop client (desk-agent) — macOS and Linux"
 publish_to: 'none'
-version: 0.6.0+6
+version: 0.7.0+7
 
 environment:
   sdk: ^3.11.1
@@ -11,6 +11,8 @@ resolution: workspace
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   pa_core: ^0.1.0
   flutter_riverpod: ^2.6.1
