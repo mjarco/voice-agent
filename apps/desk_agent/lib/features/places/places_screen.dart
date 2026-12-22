@@ -1,26 +1,87 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/places/place_editor.dart';
+import 'package:desk_agent/features/places/place_form.dart';
+import 'package:desk_agent/features/places/places_map.dart';
 import 'package:desk_agent/features/places/places_providers.dart';
 
-/// Miejsca — the owner's saved places, read from personal-agent. Read-only in
-/// this slice (A3 D12); adding and editing a place come later.
-class PlacesScreen extends ConsumerWidget {
+/// Miejsca — the owner's saved places on a map, with a side panel that lists
+/// them or holds the form of one (A16 D1). A click on the map adds a place
+/// there; a click inside a saved place's circle opens it.
+class PlacesScreen extends ConsumerStatefulWidget {
   const PlacesScreen({super.key, this.onOpenSettings});
 
   final VoidCallback? onOpenSettings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlacesScreen> createState() => _PlacesScreenState();
+}
+
+class _PlacesScreenState extends ConsumerState<PlacesScreen> {
+  final _map = MapController();
+  bool _mapReady = false;
+
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
+  void _onMapTap(LatLng point, PlacesData data) {
+    final editor = ref.read(placeEditorProvider.notifier);
+    final state = ref.read(placeEditorProvider);
+    final d = state.draft;
+    if (d != null && (d.isNew || state.moveArmed)) {
+      editor.moveTo(point.latitude, point.longitude);
+      return;
+    }
+    // A saved place moves only after "Przesuń", so a stray click cannot
+    // shift it.
+    if (d != null) return;
+    final hit = Place.containing(
+      data.places,
+      PlaceReading(
+        latitude: point.latitude,
+        longitude: point.longitude,
+        accuracyM: null,
+        age: Duration.zero,
+      ),
+    );
+    if (hit != null) {
+      editor.edit(hit);
+    } else {
+      editor.startNew(point.latitude, point.longitude);
+    }
+  }
+
+  void _newAtCentre() {
+    final c = _mapReady ? _map.camera.center : placesMapHome;
+    ref.read(placeEditorProvider.notifier).startNew(c.latitude, c.longitude);
+  }
+
+  void _open(Place p) {
+    ref.read(placeEditorProvider.notifier).edit(p);
+    if (_mapReady) {
+      final z = _map.camera.zoom;
+      _map.move(LatLng(p.latitude, p.longitude), z < 15 ? 16 : z);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final configured = ref.watch(deskConfigProvider).isConfigured;
     if (!configured) {
-      return NotConnected(onOpenSettings: onOpenSettings);
+      return NotConnected(onOpenSettings: widget.onOpenSettings);
     }
 
     final places = ref.watch(placesProvider);
+    final editing = ref.watch(placeEditorProvider.select((s) => s.draft));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -28,16 +89,59 @@ class PlacesScreen extends ConsumerWidget {
           title: 'Miejsca',
           onRefresh: () => ref.invalidate(placesProvider),
           busy: places.isLoading,
+          actions: [
+            TextButton.icon(
+              key: const Key('places-new'),
+              onPressed: places.hasValue ? _newAtCentre : null,
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: const Text('Nowe'),
+            ),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
           child: places.when(
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',
               onRetry: () => ref.invalidate(placesProvider),
             ),
-            data: (data) => _PlacesBody(data: data),
+            data: (data) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: PlacesMap(
+                          controller: _map,
+                          places: data.places,
+                          draft: editing,
+                          showTiles: ref.watch(placesMapTilesProvider),
+                          onReady: () => _mapReady = true,
+                          onTap: (p) => _onMapTap(p, data),
+                        ),
+                      ),
+                      Positioned(
+                        left: 12,
+                        bottom: 12,
+                        child: _MapHint(armed: ref.watch(
+                            placeEditorProvider.select((s) => s.moveArmed))),
+                      ),
+                    ],
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                SizedBox(
+                  width: 380,
+                  child: editing == null
+                      ? _PlacesList(data: data, onOpen: _open)
+                      : PlaceForm(storeTypes: data.storeTypes),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -45,10 +149,37 @@ class PlacesScreen extends ConsumerWidget {
   }
 }
 
-class _PlacesBody extends StatelessWidget {
-  const _PlacesBody({required this.data});
+class _MapHint extends StatelessWidget {
+  const _MapHint({required this.armed});
+
+  final bool armed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          armed
+              ? 'Kliknij mapę tam, gdzie miejsce ma stać.'
+              : 'Kliknij mapę, by dodać miejsce; kliknij koło, by je zmienić.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
+
+class _PlacesList extends StatelessWidget {
+  const _PlacesList({required this.data, required this.onOpen});
 
   final PlacesData data;
+  final void Function(Place) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -67,19 +198,25 @@ class _PlacesBody extends StatelessWidget {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        for (final p in data.places) _PlaceCard(place: p, data: data),
+        for (final p in data.places)
+          _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
       ],
     );
   }
 }
 
 class _PlaceCard extends StatelessWidget {
-  const _PlaceCard({required this.place, required this.data});
+  const _PlaceCard({
+    required this.place,
+    required this.data,
+    required this.onOpen,
+  });
 
   final Place place;
   final PlacesData data;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -90,34 +227,39 @@ class _PlaceCard extends StatelessWidget {
     ];
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.place_outlined, color: theme.colorScheme.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(place.name, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text('promień ${place.radiusM} m',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: theme.colorScheme.outline)),
-                  if (chips.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [for (final c in chips) _Chip(label: c)],
-                    ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('place-row-${place.id}'),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.place_outlined, color: theme.colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(place.name, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text('promień ${place.radiusM} m',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: theme.colorScheme.outline)),
+                    if (chips.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [for (final c in chips) _Chip(label: c)],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
