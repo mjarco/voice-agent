@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
@@ -24,6 +26,17 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
   final _focus = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    // The field takes the cursor each time the popover opens. `autofocus`
+    // alone does not: the full window, kept alive behind it (A15 D6), may
+    // still hold the focus (A15 D7).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
   void dispose() {
     _field.dispose();
     _focus.dispose();
@@ -35,11 +48,25 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
     if (text.isEmpty) return;
     ref.read(quickAskControllerProvider.notifier).ask(text);
     _field.clear();
+    _focus.requestFocus();
   }
 
-  void _openConversations() {
+  /// Goes on with the answered question in the full window: Rozmowy opens
+  /// that very conversation, ready for the next message (A15 D3).
+  void _continue(QuickAnswered answer) {
+    final now = DateTime.now();
+    ref.read(openConversationProvider.notifier).state = Conversation(
+      conversationId: answer.conversationId,
+      sessionId: answer.sessionId,
+      status: ConversationStatus.open,
+      createdAt: now,
+      lastEventAt: now,
+      eventCount: 2,
+      firstMessagePreview: answer.question,
+    );
     ref.read(selectedSectionProvider.notifier).state = DeskSection.rozmowy;
     ref.read(menuBarPresenceProvider).openFull();
+    ref.read(quickAskControllerProvider.notifier).reset();
   }
 
   @override
@@ -71,13 +98,15 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
               const SizedBox(height: 8),
               _StatusLine(day: day, attention: attention),
               const Divider(height: 20),
-              Expanded(child: _Answer(state: ask, onOpen: _openConversations)),
+              Expanded(child: _Answer(state: ask, onContinue: _continue)),
               const SizedBox(height: 8),
               _Composer(
                 field: _field,
                 focus: _focus,
                 sending: sending,
                 onSend: _send,
+                onStop: () =>
+                    ref.read(quickAskControllerProvider.notifier).stop(),
               ),
               Align(
                 alignment: Alignment.centerRight,
@@ -148,10 +177,10 @@ class _StatusLine extends StatelessWidget {
 }
 
 class _Answer extends StatelessWidget {
-  const _Answer({required this.state, required this.onOpen});
+  const _Answer({required this.state, required this.onContinue});
 
   final QuickAskState state;
-  final VoidCallback onOpen;
+  final void Function(QuickAnswered answer) onContinue;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +214,7 @@ class _Answer extends StatelessWidget {
             ),
           ],
         );
-      case QuickAnswered(:final reply, :final actions):
+      case QuickAnswered(:final reply, :final actions) && final answer:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -204,9 +233,10 @@ class _Answer extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: onOpen,
+                key: const Key('quick-continue'),
+                onPressed: () => onContinue(answer),
                 icon: const Icon(Icons.forum_outlined, size: 16),
-                label: const Text('Otwórz rozmowę'),
+                label: const Text('Rozmawiaj dalej'),
               ),
             ),
           ],
@@ -254,12 +284,16 @@ class _Composer extends StatelessWidget {
     required this.focus,
     required this.sending,
     required this.onSend,
+    required this.onStop,
   });
 
   final TextEditingController field;
   final FocusNode focus;
   final bool sending;
   final VoidCallback onSend;
+
+  /// Stops the answer in flight (A15 D2); the send button turns into it.
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +315,8 @@ class _Composer extends StatelessWidget {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => sending ? null : onSend(),
+            // Enter sends without dropping the cursor (A15 D7).
+            onEditingComplete: () {},
             decoration: const InputDecoration(
               hintText: 'Napisz do agenta…',
               isDense: true,
@@ -289,10 +325,18 @@ class _Composer extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton.filled(
-          onPressed: sending ? null : onSend,
-          icon: const Icon(Icons.send),
-        ),
+        if (sending)
+          IconButton.filledTonal(
+            key: const Key('quick-stop'),
+            tooltip: 'Zatrzymaj',
+            onPressed: onStop,
+            icon: const Icon(Icons.stop_rounded),
+          )
+        else
+          IconButton.filled(
+            onPressed: onSend,
+            icon: const Icon(Icons.send),
+          ),
       ],
     );
   }

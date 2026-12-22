@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
-import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/stopped_turn.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// The state of one quick question asked from the menu-bar popover.
@@ -28,17 +27,22 @@ class QuickSending extends QuickAskState {
   final String? progress;
 }
 
-/// The agent answered. [reply] is the whole reply; [conversationId] opens it in
-/// Rozmowy; [actions] is what the turn did (a meal logged has a card under the
-/// reply, A13 D6).
+/// The agent answered. [reply] is the whole reply; [conversationId] and
+/// [sessionId] let the owner go on with it in Rozmowy (A15 D3), where
+/// [question] is its first message; [actions] is what the turn did (a meal
+/// logged has a card under the reply, A13 D6).
 class QuickAnswered extends QuickAskState {
   const QuickAnswered({
     required this.reply,
     required this.conversationId,
+    this.sessionId = '',
+    this.question = '',
     this.actions = const [],
   });
   final String reply;
   final String conversationId;
+  final String sessionId;
+  final String question;
   final List<AgentAction> actions;
 }
 
@@ -57,31 +61,62 @@ class QuickAskController extends StateNotifier<QuickAskState> {
   QuickAskController(this._repository) : super(const QuickIdle());
 
   final ChatRepository _repository;
-  StreamSubscription<SseEvent>? _subscription;
+  /// The ask last sent; its stream may still run.
+  ChatTurn? _turn;
 
   QuickAskState get currentState => state;
+
+  /// Stops the answer in flight (A15 D2, D4): the question goes back into the
+  /// field at once, as an error would put it; PA is asked to roll the turn
+  /// back (`POST /chat/cancel`) when its run ends, so neither the question nor
+  /// a late reply is kept.
+  void stop() {
+    final current = state;
+    final turn = _turn;
+    if (current is! QuickSending || turn == null || turn.stopped != null) {
+      return;
+    }
+    turn.stopped = StoppedTurn(
+      repository: _repository,
+      sessionId: turn.sessionId,
+      idempotencyKey: turn.key,
+    );
+    state = QuickAskError(message: 'Zatrzymane.', pending: current.pending);
+  }
 
   void ask(String text) {
     final content = text.trim();
     if (content.isEmpty || state is QuickSending) return;
     state = QuickSending(pending: content);
 
-    final sessionId = const Uuid().v4();
-    final idempotencyKey = const Uuid().v4();
+    // A stopped ask's stream is left to run until PA's run ends.
+    _turn?.cancelUnlessStopped();
+    final turn = ChatTurn(sessionId: const Uuid().v4(), key: const Uuid().v4());
+    _turn = turn;
 
-    _subscription?.cancel();
-    _subscription = _repository
+    turn.subscription = _repository
         .streamChat(
-          sessionId: sessionId,
+          sessionId: turn.sessionId,
           content: content,
-          idempotencyKey: idempotencyKey,
+          idempotencyKey: turn.key,
           subject: UtteranceSubject.day.toJson(),
         )
         .listen(
       (event) {
+        // A stopped ask's events only end it (A15 D4).
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          if (event.event == 'result' || event.event == 'error') {
+            stopped.streamEnded();
+          }
+          return;
+        }
         switch (event.event) {
           case 'tool_use':
-            state = QuickSending(pending: content, progress: 'Agent pracuje…');
+            if (mounted) {
+              state =
+                  QuickSending(pending: content, progress: 'Agent pracuje…');
+            }
           case 'result':
             try {
               final result = ChatResult.fromMap(
@@ -90,6 +125,8 @@ class QuickAskController extends StateNotifier<QuickAskState> {
                 state = QuickAnswered(
                   reply: result.reply,
                   conversationId: result.conversationId,
+                  sessionId: turn.sessionId,
+                  question: content,
                   actions: result.actions,
                 );
               }
@@ -97,17 +134,29 @@ class QuickAskController extends StateNotifier<QuickAskState> {
               if (mounted) state = const QuickIdle();
             }
           case 'error':
-            state = QuickAskError(
-                message: _errorMessage(event.data), pending: content);
+            if (mounted) {
+              state = QuickAskError(
+                  message: _errorMessage(event.data), pending: content);
+            }
         }
       },
       onError: (Object e) {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted) {
           state =
               QuickAskError(message: _errorMessage('$e'), pending: content);
         }
       },
       onDone: () {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted && state is QuickSending) state = const QuickIdle();
       },
       cancelOnError: true,
@@ -131,7 +180,8 @@ class QuickAskController extends StateNotifier<QuickAskState> {
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    // A stopped ask's stream runs on, so its rollback is still sent.
+    _turn?.cancelUnlessStopped();
     super.dispose();
   }
 }

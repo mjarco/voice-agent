@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
@@ -17,11 +21,22 @@ import 'package:desk_agent/features/conversations/conversations_providers.dart';
 /// new turn (A3 D13 read-only, D16 interactive). A shopping proposal the
 /// conversation made stands as a card under its reply, with accept and skip
 /// (A12 D3); a meal a reply logged stands as a card under it, with Popraw and
-/// Cofnij (A13 D6). Pushed over the shell, so it carries its own AppBar.
+/// Cofnij (A13 D6). Pushed over the shell, so it carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
+/// conversation whose first message starts it in personal-agent.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
-  const ConversationDetailScreen({super.key, required this.conversation});
+  const ConversationDetailScreen({
+    super.key,
+    required Conversation this.conversation,
+  }) : draft = null;
 
-  final Conversation conversation;
+  /// A new conversation on [draft]'s subject, started by its first message.
+  const ConversationDetailScreen.draft({
+    super.key,
+    required ConversationDraft this.draft,
+  }) : conversation = null;
+
+  final Conversation? conversation;
+  final ConversationDraft? draft;
 
   @override
   ConsumerState<ConversationDetailScreen> createState() =>
@@ -33,12 +48,33 @@ class _ConversationDetailScreenState
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
-  String get _id => widget.conversation.conversationId;
+  /// The field keeps the cursor after a send or a stop, so the owner types on
+  /// (A15 D5).
+  final _focus = FocusNode();
+
+  /// The session the turns go into: the conversation's, or a fresh one.
+  late final String _sessionId =
+      widget.conversation?.sessionId ?? const Uuid().v4();
+
+  late final UtteranceSubject _subject = widget.conversation != null
+      ? subjectOf(widget.conversation!)
+      : widget.draft!.subject;
+
+  /// The send controller's key, fixed for the screen's life.
+  late final String _key =
+      widget.conversation?.conversationId ?? 'new:$_sessionId';
+
+  /// The conversation's id; null for a draft until PA answers its first turn.
+  late String? _id = widget.conversation?.conversationId;
+
+  /// A draft's first message, its title once sent.
+  String? _first;
 
   @override
   void dispose() {
     _input.dispose();
     _scroll.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -58,30 +94,84 @@ class _ConversationDetailScreenState
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
+    _first ??= text.trim();
     ref
-        .read(conversationChatControllerProvider(_id).notifier)
-        .send(widget.conversation, text);
+        .read(conversationChatControllerProvider(_key).notifier)
+        .sendTo(sessionId: _sessionId, subject: _subject, text: text);
+    _focus.requestFocus();
     _scrollToBottom();
+  }
+
+  void _stop() {
+    _focus.requestFocus();
+    ref.read(conversationChatControllerProvider(_key).notifier).stop(
+      onStopped: () {
+        final id = _id;
+        if (mounted && id != null) {
+          ref.invalidate(conversationEventsProvider(id));
+        }
+      },
+    );
+  }
+
+  bool _centredTitle(ThemeData theme) =>
+      theme.appBarTheme.centerTitle ??
+      (theme.platform == TargetPlatform.macOS ||
+          theme.platform == TargetPlatform.iOS);
+
+  String get _title {
+    final c = widget.conversation;
+    if (c != null) return conversationTitle(c);
+    return _first ?? 'Nowa rozmowa';
+  }
+
+  String get _subjectLine {
+    final c = widget.conversation;
+    if (c != null) return conversationSubjectLine(c);
+    return subjectLine(subject: _subject, matterTitle: widget.draft!.matterTitle);
   }
 
   @override
   Widget build(BuildContext context) {
-    final events = ref.watch(conversationEventsProvider(_id));
-    final send = ref.watch(conversationChatControllerProvider(_id));
-    final proposals = ref.watch(conversationProposalsControllerProvider(_id));
+    final id = _id;
+    final AsyncValue<List<ConversationEvent>> events = id == null
+        ? const AsyncData([])
+        : ref.watch(conversationEventsProvider(id));
+    final send = ref.watch(conversationChatControllerProvider(_key));
+    final proposals = id == null
+        ? const <ShoppingProposalRow>[]
+        : ref.watch(conversationProposalsControllerProvider(id));
 
     // New turns or a change in the send state scroll the list to the newest.
-    ref.listen(conversationEventsProvider(_id), (_, _) => _scrollToBottom());
-    ref.listen(conversationChatControllerProvider(_id), (prev, next) {
+    if (id != null) {
+      ref.listen(conversationEventsProvider(id), (_, _) => _scrollToBottom());
+    }
+    ref.listen(conversationChatControllerProvider(_key), (prev, next) {
       // A reply that logged a meal changed the diet: Jedzenie and Dziś read
       // it again (A13 D6).
       if (prev is ChatSending &&
           next is ChatIdle &&
           mealsLogged(ref
-                  .read(conversationChatControllerProvider(_id).notifier)
+                  .read(conversationChatControllerProvider(_key).notifier)
                   .lastActions)
               .isNotEmpty) {
         ref.read(dietWritesProvider.notifier).state++;
+      }
+      // A draft's first answer names the conversation: read its turns now.
+      if (_id == null && next is ChatIdle) {
+        final named = ref
+            .read(conversationChatControllerProvider(_key).notifier)
+            .conversationId;
+        if (named != null) setState(() => _id = named);
+      }
+      if (next is ChatStopped) {
+        // A draft's stopped first message was never its title.
+        if (_id == null) _first = null;
+        _input.text = next.pending;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(
+              content: Text('Zatrzymane. Wiadomość wróciła do pola.')));
       }
       if (next is ChatSendError) {
         _input.text = next.pending;
@@ -92,10 +182,31 @@ class _ConversationDetailScreenState
     });
 
     final sending = send is ChatSending;
-    return Scaffold(
+    final theme = Theme.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        // Esc stops an answer in flight, as the stop button does.
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (sending) _stop();
+        },
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: Text(conversationTitle(widget.conversation),
-            maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Column(
+          // Under a centred title (macOS) the subject line is centred too.
+          crossAxisAlignment: _centredTitle(theme)
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              _subjectLine,
+              key: const Key('conversation-subject'),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.outline),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Odśwież',
@@ -106,12 +217,12 @@ class _ConversationDetailScreenState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh),
-            onPressed: events.isLoading
+            onPressed: events.isLoading || id == null
                 ? null
                 : () {
-                    ref.invalidate(conversationEventsProvider(_id));
+                    ref.invalidate(conversationEventsProvider(id));
                     ref
-                        .read(conversationProposalsControllerProvider(_id)
+                        .read(conversationProposalsControllerProvider(id)
                             .notifier)
                         .load();
                   },
@@ -125,29 +236,39 @@ class _ConversationDetailScreenState
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => SectionError(
                 message: '$e',
-                onRetry: () => ref.invalidate(conversationEventsProvider(_id)),
+                onRetry: () {
+                  if (id != null) {
+                    ref.invalidate(conversationEventsProvider(id));
+                  }
+                },
               ),
               data: (turns) => _Turns(
                 turns: turns,
                 send: send,
                 controller: _scroll,
+                fresh: id == null,
                 proposals: proposals,
-                onAnswer: (id, {required accept}) => ref
-                    .read(conversationProposalsControllerProvider(_id)
-                        .notifier)
-                    .answer(id, accept: accept),
+                onAnswer: id == null
+                    ? null
+                    : (pid, {required accept}) => ref
+                        .read(conversationProposalsControllerProvider(id)
+                            .notifier)
+                        .answer(pid, accept: accept),
                 actionsOf: ref
-                    .read(conversationChatControllerProvider(_id).notifier)
+                    .read(conversationChatControllerProvider(_key).notifier)
                     .actionsOf,
               ),
             ),
           ),
           _Composer(
             controller: _input,
+            focus: _focus,
             sending: sending,
             onSend: _send,
+            onStop: _stop,
           ),
         ],
+      ),
       ),
     );
   }
@@ -158,6 +279,7 @@ class _Turns extends StatelessWidget {
     required this.turns,
     required this.send,
     required this.controller,
+    this.fresh = false,
     this.proposals = const [],
     this.onAnswer,
     this.actionsOf,
@@ -172,13 +294,16 @@ class _Turns extends StatelessWidget {
   /// The actions of a reply, for the meal cards under it.
   final List<AgentAction> Function(String eventId)? actionsOf;
 
+  /// A conversation not started yet: the empty list invites a first message.
+  final bool fresh;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final current = send;
     if (turns.isEmpty && current is! ChatSending) {
       return Center(
-        child: Text('Brak wiadomości.',
+        child: Text(fresh ? 'Napisz pierwszą wiadomość.' : 'Brak wiadomości.',
             style: theme.textTheme.bodyLarge
                 ?.copyWith(color: theme.colorScheme.outline)),
       );
@@ -325,13 +450,19 @@ class _ProgressBubble extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
+    required this.focus,
     required this.sending,
     required this.onSend,
+    required this.onStop,
   });
 
   final TextEditingController controller;
+  final FocusNode focus;
   final bool sending;
   final VoidCallback onSend;
+
+  /// Stops the answer in flight (A15 D2); the send button turns into it.
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -346,11 +477,16 @@ class _Composer extends StatelessWidget {
         children: [
           Expanded(
             child: TextField(
+              key: const Key('conversation-input'),
               controller: controller,
+              focusNode: focus,
+              autofocus: true,
               minLines: 1,
               maxLines: 5,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
+              // Enter sends without dropping the cursor (A15 D5).
+              onEditingComplete: () {},
               decoration: const InputDecoration(
                 hintText: 'Napisz wiadomość…',
                 border: OutlineInputBorder(),
@@ -359,11 +495,19 @@ class _Composer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          IconButton.filled(
-            tooltip: 'Wyślij',
-            onPressed: sending ? null : onSend,
-            icon: const Icon(Icons.send),
-          ),
+          if (sending)
+            IconButton.filledTonal(
+              key: const Key('conversation-stop'),
+              tooltip: 'Zatrzymaj (Esc)',
+              onPressed: onStop,
+              icon: const Icon(Icons.stop_rounded),
+            )
+          else
+            IconButton.filled(
+              tooltip: 'Wyślij',
+              onPressed: onSend,
+              icon: const Icon(Icons.send),
+            ),
         ],
       ),
     );

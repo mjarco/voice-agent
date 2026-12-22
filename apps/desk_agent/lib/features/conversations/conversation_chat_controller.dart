@@ -1,13 +1,14 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
-import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
+import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/stopped_turn.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
@@ -30,6 +31,13 @@ class ChatSending extends ChatSendState {
   final String? progress;
 }
 
+/// The owner stopped the answer (A15 D2): PA was asked to forget the turn, and
+/// the typed [pending] text goes back into the field.
+class ChatStopped extends ChatSendState {
+  const ChatStopped({required this.pending});
+  final String pending;
+}
+
 /// The send failed; [message] is shown and the typed [pending] text is kept so
 /// the owner can retry.
 class ChatSendError extends ChatSendState {
@@ -41,17 +49,25 @@ class ChatSendError extends ChatSendState {
 /// Sends a message into one conversation and streams the agent's reply
 /// (`tool_use` progress, then a terminal `result`, or an `error`). On a result
 /// it asks the detail screen to re-read the turns, so the owner's message and
-/// the agent's reply appear from the canonical event list. A3 D16.
+/// the agent's reply appear from the canonical event list. A3 D16. A15 D1: the
+/// conversation may not exist yet — the first turn of a new session creates
+/// it, and the result names it ([conversationId]).
 class ConversationChatController extends StateNotifier<ChatSendState> {
   ConversationChatController(this._repository, {required this.onAnswered})
       : super(const ChatIdle());
 
   final ChatRepository _repository;
 
-  /// Called once a result lands, so the caller can re-fetch the turns.
-  final void Function() onAnswered;
+  /// Called once a result lands, with the conversation PA answered in (null
+  /// when the frame does not name it), so the caller can re-fetch the turns.
+  final void Function(String? conversationId) onAnswered;
 
-  StreamSubscription<SseEvent>? _subscription;
+  /// The turn last sent; its stream may still run.
+  ChatTurn? _turn;
+
+  /// The conversation the last result named; for a new conversation, the id
+  /// PA gave it on the first turn.
+  String? conversationId;
 
   /// What the replies of this page's sends did, by the agent turn's id: the
   /// cards under them (A13 D6). Kept in memory, as the phone keeps them:
@@ -82,60 +98,123 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
     }
   }
 
-  UtteranceSubject _subjectOf(Conversation c) {
-    if (c.subject == 'diet') return UtteranceSubject.diet;
-    if (c.subject == 'matter' && c.matterId != null) {
-      return UtteranceSubject.matter(c.matterId!);
-    }
-    return UtteranceSubject.day;
-  }
-
   /// Sends [text] as the next turn of [conversation]. No-op when empty or while
   /// another send is in flight.
-  void send(Conversation conversation, String text) {
+  void send(Conversation conversation, String text) => sendTo(
+        sessionId: conversation.sessionId,
+        subject: subjectOf(conversation),
+        text: text,
+      );
+
+  /// Sends [text] into the session [sessionId] held on [subject]; a session PA
+  /// does not know yet starts a new conversation.
+  void sendTo({
+    required String sessionId,
+    required UtteranceSubject subject,
+    required String text,
+  }) {
     final content = text.trim();
     if (content.isEmpty || state is ChatSending) return;
 
     state = ChatSending(pending: content);
     lastActions = const [];
-    final key = '${DateTime.now().microsecondsSinceEpoch}';
+    // A stopped turn's stream is left to run (see [stop]); any other is cut.
+    _turn?.cancelUnlessStopped();
+    final turn = ChatTurn(sessionId: sessionId, key: const Uuid().v4());
+    _turn = turn;
     var answered = false;
 
-    _subscription?.cancel();
-    _subscription = _repository
+    turn.subscription = _repository
         .streamChat(
-          sessionId: conversation.sessionId,
+          sessionId: sessionId,
           content: content,
-          idempotencyKey: key,
-          subject: _subjectOf(conversation).toJson(),
+          idempotencyKey: turn.key,
+          subject: subject.toJson(),
         )
         .listen(
       (event) {
+        // A stopped turn's events only end it (A15 D4).
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          if (event.event == 'result' || event.event == 'error') {
+            stopped.streamEnded();
+          }
+          return;
+        }
         switch (event.event) {
           case 'tool_use':
-            state = ChatSending(pending: content, progress: 'Agent pracuje…');
+            if (mounted) {
+              state =
+                  ChatSending(pending: content, progress: 'Agent pracuje…');
+            }
           case 'result':
             answered = true;
             _keepActions(event.data);
-            onAnswered();
+            final id = _conversationIdOf(event.data);
+            if (id != null) conversationId = id;
+            onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
-            state = ChatSendError(
-                message: _errorMessage(event.data), pending: content);
+            if (mounted) {
+              state = ChatSendError(
+                  message: _errorMessage(event.data), pending: content);
+            }
         }
       },
       onError: (Object e) {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted) {
           state = ChatSendError(message: _errorMessage('$e'), pending: content);
         }
       },
       onDone: () {
+        final stopped = turn.stopped;
+        if (stopped != null) {
+          stopped.streamEnded();
+          return;
+        }
         if (mounted && !answered && state is ChatSending) {
           state = const ChatIdle();
         }
       },
       cancelOnError: true,
     );
+  }
+
+  /// Stops the answer in flight: the thread is free at once and the typed
+  /// text goes back into the field; PA is asked to roll the turn back
+  /// (`POST /chat/cancel`) when its run ends, which removes the owner's
+  /// message and the reply (A15 D2, D4). Then [onStopped] lets the caller
+  /// re-read the turns. No-op when nothing is in flight.
+  void stop({void Function()? onStopped}) {
+    final current = state;
+    final turn = _turn;
+    if (current is! ChatSending || turn == null || turn.stopped != null) {
+      return;
+    }
+    turn.stopped = StoppedTurn(
+      repository: _repository,
+      sessionId: turn.sessionId,
+      idempotencyKey: turn.key,
+      onRolledBack: onStopped,
+    );
+    state = ChatStopped(pending: current.pending);
+  }
+
+  String? _conversationIdOf(String data) {
+    try {
+      final json = jsonDecode(data);
+      if (json is Map && json['conversation_id'] is String) {
+        return json['conversation_id'] as String;
+      }
+    } catch (_) {
+      // not JSON; the caller re-reads what it has
+    }
+    return null;
   }
 
   String _errorMessage(String data) {
@@ -150,24 +229,30 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    // A stopped turn's stream runs on, so its rollback is still sent.
+    _turn?.cancelUnlessStopped();
     super.dispose();
   }
 }
 
-/// One send-controller per conversation, keyed by its id.
+/// One send-controller per thread, keyed by the conversation's id, or by
+/// `new:<session id>` for a conversation not yet started (A15 D1).
 final conversationChatControllerProvider = StateNotifierProvider.autoDispose
-    .family<ConversationChatController, ChatSendState, String>(
-        (ref, conversationId) {
+    .family<ConversationChatController, ChatSendState, String>((ref, key) {
   return ConversationChatController(
     ref.watch(chatRepositoryProvider),
-    onAnswered: () {
-      ref.invalidate(conversationEventsProvider(conversationId));
-      // A reply may have proposed a purchase (A12 D3).
-      ref
-          .read(conversationProposalsControllerProvider(conversationId)
-              .notifier)
-          .load();
+    onAnswered: (id) {
+      final conversation = id ?? key;
+      ref.invalidate(conversationEventsProvider(conversation));
+      ref.invalidate(conversationsProvider);
+      // A reply may have proposed a purchase (A12 D3); a thread not started
+      // yet has no proposals to read.
+      if (!conversation.startsWith('new:')) {
+        ref
+            .read(conversationProposalsControllerProvider(conversation)
+                .notifier)
+            .load();
+      }
     },
   );
 });
