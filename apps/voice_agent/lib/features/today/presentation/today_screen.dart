@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:voice_agent/core/providers/open_triages_provider.dart';
+import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
@@ -358,6 +360,11 @@ class _TaskRow extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final notifier = ref.read(todayNotifierProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
+    // A triage's commitment (ADR-CORE-138 of personal-agent): the tap opens
+    // its talk, the left swipe puts it off with a reason.
+    final triage = item.routineId.isEmpty
+        ? null
+        : ref.watch(openTriagesProvider).valueOrNull?[item.routineId];
 
     Future<bool> act(TodayAction? action, String said) async {
       if (action == null) return false;
@@ -393,21 +400,33 @@ class _TaskRow extends ConsumerWidget {
       secondaryBackground: _SwipeBackground(
         color: scheme.outline,
         onColor: scheme.surface,
-        icon: Icons.redo,
-        label: 'Pomiń',
+        icon: triage == null ? Icons.redo : Icons.schedule,
+        label: triage == null ? 'Pomiń' : 'Przełóż',
         alignment: Alignment.centerRight,
       ),
       confirmDismiss: (direction) => direction == DismissDirection.startToEnd
           ? act(item.done, 'Zrobione')
-          : act(item.skip, 'Pominięte'),
+          : triage != null
+              ? postponeTriage(context, ref, triage)
+              : act(item.skip, 'Pominięte'),
       onDismissed: (_) => notifier.drop(item.key),
       child: GlassRow(
-        leading: item.overdue
-            ? const GlassPill('zaległe', warning: true)
-            : GlassPill(item.time.isEmpty ? '·' : item.time),
+        key: triage == null ? null : Key('today-triage-${triage.id}'),
+        leading: triage != null
+            ? const GlassPill('triaż')
+            : item.overdue
+                ? const GlassPill('zaległe', warning: true)
+                : GlassPill(item.time.isEmpty ? '·' : item.time),
         title: item.title,
+        subtitle: triage == null
+            ? null
+            : [if (item.time.isNotEmpty) item.time, triage.why(DateTime.now())].join(' · '),
         trailing: item.note.isEmpty ? null : Text(item.note),
-        onTap: item.routineId.isEmpty ? null : () => open('/routine/${item.routineId}'),
+        onTap: triage != null
+            ? () => openTriageTalk(context, ref, triage)
+            : item.routineId.isEmpty
+                ? null
+                : () => open('/routine/${item.routineId}'),
       ),
     );
   }
