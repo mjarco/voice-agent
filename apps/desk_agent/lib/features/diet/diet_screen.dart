@@ -6,11 +6,13 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
+import 'package:desk_agent/features/diet/menu_screen.dart';
 
 /// Jedzenie — the owner's diet today, read from personal-agent and written
 /// in place (A13 D1): Zjedzone on a planned meal, Z własnych (an own meal
 /// eaten now), Inny posiłek (name and kcal, the web's form), and a click on
-/// an eaten meal opens its correction, with Usuń.
+/// an eaten meal opens its correction, with Usuń. Jadłospis, Przepisy and Cel
+/// are pages pushed from the header (D3–D5).
 class DietScreen extends ConsumerWidget {
   const DietScreen({super.key, this.onOpenSettings});
 
@@ -31,6 +33,14 @@ class DietScreen extends ConsumerWidget {
           title: 'Jedzenie',
           onRefresh: () => dietChanged(ref),
           busy: day.isLoading,
+          actions: [
+            TextButton.icon(
+              key: const Key('diet-open-menu'),
+              onPressed: () => _push(context, ref, const MenuScreen()),
+              icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
+              label: const Text('Jadłospis'),
+            ),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
@@ -46,6 +56,15 @@ class DietScreen extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Pushes one of the diet's pages over the shell; the day is read again when
+/// it closes.
+Future<void> _push(BuildContext context, WidgetRef ref, Widget page) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  await Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => page));
+  dietChangedBy(container.invalidate);
 }
 
 /// Runs a diet write, says what it did (or why not) and reads the diet again.
