@@ -1,0 +1,29 @@
+name: desk_agent
+description: "personal-agent desktop client (desk-agent) — macOS and Linux"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.1
+
+# Resolved as part of the repo's pub workspace (root pubspec.yaml).
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  pa_core: ^0.1.0
+  flutter_riverpod: ^2.6.1
+  shared_preferences: ^2.3.5
+  flutter_secure_storage: ^9.2.4
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

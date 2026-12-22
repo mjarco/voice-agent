@@ -1,0 +1,26 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
+
+import 'package:desk_agent/core/api_client_provider.dart';
+
+final agendaRepositoryProvider = Provider<AgendaRepository>((ref) {
+  return ApiAgendaRepository(ref.watch(apiClientProvider));
+});
+
+/// Today's date as `YYYY-MM-DD` in the local zone, the day the Agenda section
+/// reads. (A later slice adds day navigation.)
+String todayDate([DateTime? now]) {
+  final d = now ?? DateTime.now();
+  final m = d.month.toString().padLeft(2, '0');
+  final day = d.day.toString().padLeft(2, '0');
+  return '${d.year}-$m-$day';
+}
+
+/// The owner's agenda for today, read from personal-agent (`GET /agenda`).
+/// Read-only in this slice (A3 D6); ticking off comes later. Refetched on
+/// refresh and whenever the client (address/token) changes.
+final agendaProvider = FutureProvider.autoDispose<AgendaResponse>((ref) {
+  return ref.watch(agendaRepositoryProvider).fetchAgenda(todayDate());
+});

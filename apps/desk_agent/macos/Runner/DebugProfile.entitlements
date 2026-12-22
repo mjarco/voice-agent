@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  desk-agent is a personal desktop tool, not a Mac App Store app, so the
+	  App Sandbox is off. Without it the keychain (flutter_secure_storage) and
+	  network work under local ad-hoc signing, with no development certificate.
+	  Re-enabling the sandbox for signed distribution (A6/A7) also means a
+	  signing identity plus a keychain-access-groups entitlement and
+	  com.apple.security.network.client.
+	-->
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>

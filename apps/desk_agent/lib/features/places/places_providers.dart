@@ -1,0 +1,36 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/features/places/data/api_places_repository.dart';
+import 'package:pa_core/features/places/domain/place.dart';
+import 'package:pa_core/features/places/domain/places_ports.dart';
+
+import 'package:desk_agent/core/api_client_provider.dart';
+
+final placesRepositoryProvider = Provider<PlacesRepository>((ref) {
+  return ApiPlacesRepository(ref.watch(apiClientProvider));
+});
+
+/// The owner's places with the store-type catalogue that labels them.
+class PlacesData {
+  const PlacesData({required this.places, required this.storeTypes});
+  final List<Place> places;
+  final List<PlaceStoreType> storeTypes;
+
+  /// The label of store-type [id], or [id] when the catalogue lacks it.
+  String storeLabel(String id) {
+    for (final t in storeTypes) {
+      if (t.id == id) return t.label;
+    }
+    return id;
+  }
+}
+
+/// The owner's places, read from personal-agent (`GET /places`), with the
+/// store-type catalogue that labels them. Read-only in this slice (A3 D12);
+/// adding and editing a place come later. Refetched on refresh and whenever
+/// the client changes.
+final placesProvider = FutureProvider.autoDispose<PlacesData>((ref) async {
+  final repo = ref.watch(placesRepositoryProvider);
+  final places = await repo.fetchPlaces();
+  final storeTypes = await repo.fetchStoreTypes();
+  return PlacesData(places: places, storeTypes: storeTypes);
+});
