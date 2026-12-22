@@ -78,6 +78,11 @@ final _view = TodayView.fromMap({
         'title': 'Leki',
         'key': 'r2',
         'routine_id': 'r2',
+        'done': {
+          'method': 'POST',
+          'path': '/routines/r2/resolve',
+          'body': {'status': 'done'},
+        },
         'undo': {'method': 'DELETE', 'path': '/routines/r2/resolve'},
       },
     ],
@@ -140,15 +145,17 @@ void main() {
     expect(today.runs.last.body, {'status': 'skipped'});
   });
 
-  testWidgets('a ticked item offers only Cofnij', (t) async {
+  testWidgets('Cofnij in the snackbar sends the view\'s undo', (t) async {
     final today = _Today(_view);
     await t.pumpWidget(await _host(today, _Story()));
     await t.pumpAndSettle();
 
-    expect(find.byKey(const Key('today-done-r2')), findsNothing);
-    await t.tap(find.byKey(const Key('today-undo-r2')));
+    await t.tap(find.byKey(const Key('today-done-r2')));
     await t.pumpAndSettle();
-    expect(today.runs.single.method, 'DELETE');
+    expect(find.text('Zrobione: Leki'), findsOneWidget);
+    await t.tap(find.text('Cofnij'));
+    await t.pumpAndSettle();
+    expect(today.runs.map((a) => a.method), ['POST', 'DELETE']);
   });
 
   testWidgets('a refused call is a snackbar', (t) async {
