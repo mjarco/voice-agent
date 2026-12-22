@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
@@ -50,6 +52,10 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
     ref.listen<QuickAskState>(quickAskControllerProvider, (prev, next) {
       if (next is QuickAskError && _field.text.isEmpty) {
         _field.text = next.pending;
+      }
+      // A reply that logged a meal changed the day (A13 D6).
+      if (next is QuickAnswered && mealsLogged(next.actions).isNotEmpty) {
+        ref.read(dietWritesProvider.notifier).state++;
       }
     });
 
@@ -179,13 +185,20 @@ class _Answer extends StatelessWidget {
             ),
           ],
         );
-      case QuickAnswered(:final reply):
+      case QuickAnswered(:final reply, :final actions):
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: SingleChildScrollView(
-                child: Text(reply, style: theme.textTheme.bodyMedium),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(reply, style: theme.textTheme.bodyMedium),
+                    for (final a in mealsLogged(actions))
+                      MealActionCard(action: a),
+                  ],
+                ),
               ),
             ),
             Align(

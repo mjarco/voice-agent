@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
@@ -28,11 +29,17 @@ class QuickSending extends QuickAskState {
 }
 
 /// The agent answered. [reply] is the whole reply; [conversationId] opens it in
-/// Rozmowy.
+/// Rozmowy; [actions] is what the turn did (a meal logged has a card under the
+/// reply, A13 D6).
 class QuickAnswered extends QuickAskState {
-  const QuickAnswered({required this.reply, required this.conversationId});
+  const QuickAnswered({
+    required this.reply,
+    required this.conversationId,
+    this.actions = const [],
+  });
   final String reply;
   final String conversationId;
+  final List<AgentAction> actions;
 }
 
 /// The ask failed; [pending] is kept so the owner can retry.
@@ -83,6 +90,7 @@ class QuickAskController extends StateNotifier<QuickAskState> {
                 state = QuickAnswered(
                   reply: result.reply,
                   conversationId: result.conversationId,
+                  actions: result.actions,
                 );
               }
             } catch (_) {
