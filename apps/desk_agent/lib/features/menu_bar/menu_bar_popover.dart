@@ -72,6 +72,8 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
                 focus: _focus,
                 sending: sending,
                 onSend: _send,
+                onStop: () =>
+                    ref.read(quickAskControllerProvider.notifier).stop(),
               ),
               Align(
                 alignment: Alignment.centerRight,
@@ -241,12 +243,16 @@ class _Composer extends StatelessWidget {
     required this.focus,
     required this.sending,
     required this.onSend,
+    required this.onStop,
   });
 
   final TextEditingController field;
   final FocusNode focus;
   final bool sending;
   final VoidCallback onSend;
+
+  /// Stops the answer in flight (A15 D2); the send button turns into it.
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -276,10 +282,18 @@ class _Composer extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton.filled(
-          onPressed: sending ? null : onSend,
-          icon: const Icon(Icons.send),
-        ),
+        if (sending)
+          IconButton.filledTonal(
+            key: const Key('quick-stop'),
+            tooltip: 'Zatrzymaj',
+            onPressed: onStop,
+            icon: const Icon(Icons.stop_rounded),
+          )
+        else
+          IconButton.filled(
+            onPressed: onSend,
+            icon: const Icon(Icons.send),
+          ),
       ],
     );
   }

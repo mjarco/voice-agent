@@ -54,6 +54,31 @@ class QuickAskController extends StateNotifier<QuickAskState> {
 
   QuickAskState get currentState => state;
 
+  /// The ask in flight, for [stop].
+  String? _sessionId;
+  String? _key;
+
+  /// Stops the answer in flight (A15 D2): the stream is let go, PA rolls the
+  /// turn back (`POST /chat/cancel`), and the question goes back into the
+  /// field as an error would put it.
+  Future<void> stop() async {
+    final current = state;
+    final sessionId = _sessionId;
+    final key = _key;
+    if (current is! QuickSending || sessionId == null || key == null) return;
+    // Not awaited: the stream's cancel may settle only when the request ends.
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    if (mounted) {
+      state = QuickAskError(message: 'Zatrzymane.', pending: current.pending);
+    }
+    try {
+      await _repository.cancelChat(sessionId: sessionId, idempotencyKey: key);
+    } catch (_) {
+      // PA may not know the turn yet; nothing to undo then.
+    }
+  }
+
   void ask(String text) {
     final content = text.trim();
     if (content.isEmpty || state is QuickSending) return;
@@ -61,6 +86,8 @@ class QuickAskController extends StateNotifier<QuickAskState> {
 
     final sessionId = const Uuid().v4();
     final idempotencyKey = const Uuid().v4();
+    _sessionId = sessionId;
+    _key = idempotencyKey;
 
     _subscription?.cancel();
     _subscription = _repository

@@ -30,6 +30,13 @@ class ChatSending extends ChatSendState {
   final String? progress;
 }
 
+/// The owner stopped the answer (A15 D2): PA was asked to forget the turn, and
+/// the typed [pending] text goes back into the field.
+class ChatStopped extends ChatSendState {
+  const ChatStopped({required this.pending});
+  final String pending;
+}
+
 /// The send failed; [message] is shown and the typed [pending] text is kept so
 /// the owner can retry.
 class ChatSendError extends ChatSendState {
@@ -60,6 +67,10 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// PA gave it on the first turn.
   String? conversationId;
 
+  /// The send in flight, for [stop]: its session and idempotency key.
+  String? _sessionId;
+  String? _key;
+
   /// The current send state, read without listening (for tests and callers).
   ChatSendState get currentState => state;
 
@@ -83,6 +94,8 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
     state = ChatSending(pending: content);
     final key = const Uuid().v4();
+    _sessionId = sessionId;
+    _key = key;
     var answered = false;
 
     _subscription?.cancel();
@@ -121,6 +134,27 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
       },
       cancelOnError: true,
     );
+  }
+
+  /// Stops the answer in flight, as the phone's Stop does: the stream is let
+  /// go and PA is asked to roll the turn back (`POST /chat/cancel`), which
+  /// removes the owner's message and any reply already kept. Then the caller
+  /// re-reads the turns ([onStopped]). No-op when nothing is in flight.
+  Future<void> stop({void Function()? onStopped}) async {
+    final current = state;
+    final sessionId = _sessionId;
+    final key = _key;
+    if (current is! ChatSending || sessionId == null || key == null) return;
+    // Not awaited: the stream's cancel may settle only when the request ends.
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    if (mounted) state = ChatStopped(pending: current.pending);
+    try {
+      await _repository.cancelChat(sessionId: sessionId, idempotencyKey: key);
+    } catch (_) {
+      // PA may not know the turn yet; nothing to undo then.
+    }
+    onStopped?.call();
   }
 
   String? _conversationIdOf(String data) {

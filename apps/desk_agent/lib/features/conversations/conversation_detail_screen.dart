@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
@@ -87,6 +88,17 @@ class _ConversationDetailScreenState
     _scrollToBottom();
   }
 
+  void _stop() {
+    ref.read(conversationChatControllerProvider(_key).notifier).stop(
+      onStopped: () {
+        final id = _id;
+        if (mounted && id != null) {
+          ref.invalidate(conversationEventsProvider(id));
+        }
+      },
+    );
+  }
+
   String get _title {
     final c = widget.conversation;
     if (c != null) return conversationTitle(c);
@@ -119,6 +131,15 @@ class _ConversationDetailScreenState
             .conversationId;
         if (named != null) setState(() => _id = named);
       }
+      if (next is ChatStopped) {
+        // A draft's stopped first message was never its title.
+        if (_id == null) _first = null;
+        _input.text = next.pending;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(
+              content: Text('Zatrzymane. Wiadomość wróciła do pola.')));
+      }
       if (next is ChatSendError) {
         _input.text = next.pending;
         ScaffoldMessenger.of(context)
@@ -129,7 +150,14 @@ class _ConversationDetailScreenState
 
     final sending = send is ChatSending;
     final theme = Theme.of(context);
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: {
+        // Esc stops an answer in flight, as the stop button does.
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (sending) _stop();
+        },
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,8 +212,10 @@ class _ConversationDetailScreenState
             controller: _input,
             sending: sending,
             onSend: _send,
+            onStop: _stop,
           ),
         ],
+      ),
       ),
     );
   }
@@ -338,11 +368,15 @@ class _Composer extends StatelessWidget {
     required this.controller,
     required this.sending,
     required this.onSend,
+    required this.onStop,
   });
 
   final TextEditingController controller;
   final bool sending;
   final VoidCallback onSend;
+
+  /// Stops the answer in flight (A15 D2); the send button turns into it.
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -372,11 +406,19 @@ class _Composer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          IconButton.filled(
-            tooltip: 'Wyślij',
-            onPressed: sending ? null : onSend,
-            icon: const Icon(Icons.send),
-          ),
+          if (sending)
+            IconButton.filledTonal(
+              key: const Key('conversation-stop'),
+              tooltip: 'Zatrzymaj (Esc)',
+              onPressed: onStop,
+              icon: const Icon(Icons.stop_rounded),
+            )
+          else
+            IconButton.filled(
+              tooltip: 'Wyślij',
+              onPressed: onSend,
+              icon: const Icon(Icons.send),
+            ),
         ],
       ),
     );
