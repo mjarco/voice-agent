@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/routine.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
 /// Agenda — the routines due today, the meetings, and what has been ticked off,
@@ -30,6 +31,28 @@ class AgendaScreen extends ConsumerWidget {
           title: 'Agenda',
           onRefresh: () => ref.invalidate(agendaProvider),
           busy: agenda.isLoading,
+          actions: [
+            TextButton.icon(
+              key: const Key('agenda-new-routine'),
+              onPressed: () async {
+                if (await openRoutineForm(context, ref) != null) {
+                  ref.invalidate(agendaProvider);
+                }
+              },
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Nowa'),
+            ),
+            TextButton.icon(
+              key: const Key('agenda-routines'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const RoutinesScreen()));
+                ref.invalidate(agendaProvider);
+              },
+              icon: const Icon(Icons.list_alt, size: 18),
+              label: const Text('Rutyny'),
+            ),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
