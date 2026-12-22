@@ -25,3 +25,23 @@ final conversationsProvider =
     FutureProvider.autoDispose<List<Conversation>>((ref) {
   return ref.watch(chatRepositoryProvider).listConversations();
 });
+
+/// The turns of one conversation, read from personal-agent
+/// (`GET /conversations/<id>/events`). Read-only in this slice (A3 D13);
+/// composing and streaming a reply come later.
+final conversationEventsProvider = FutureProvider.autoDispose
+    .family<List<ConversationEvent>, String>((ref, conversationId) {
+  return ref.watch(chatRepositoryProvider).getEvents(conversationId);
+});
+
+/// A human title for a conversation: its first message, else a label for the
+/// subject it was held in.
+String conversationTitle(Conversation c) {
+  final preview = c.firstMessagePreview?.trim();
+  if (preview != null && preview.isNotEmpty) return preview;
+  return switch (c.subject) {
+    'matter' => 'Rozmowa o sprawie',
+    'diet' => 'Rozmowa o jedzeniu',
+    _ => 'Rozmowa dnia',
+  };
+}

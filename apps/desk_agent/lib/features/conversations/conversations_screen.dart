@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/conversation.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// Rozmowy — the owner's recent conversations with the agent, read from
@@ -83,16 +84,21 @@ class _ConversationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = conversation;
-    final title = (c.firstMessagePreview?.trim().isNotEmpty ?? false)
-        ? c.firstMessagePreview!.trim()
-        : _subjectLabel(c.subject);
+    final title = conversationTitle(c);
     final voice = c.channel == 'voice';
     final muted = c.status == ConversationStatus.closed;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ConversationDetailScreen(conversation: c),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(voice ? Icons.mic_none : Icons.keyboard_outlined,
@@ -120,6 +126,7 @@ class _ConversationCard extends StatelessWidget {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -136,12 +143,6 @@ class _ConversationCard extends StatelessWidget {
     if (c.status == ConversationStatus.closed) parts.add('zamknięta');
     return parts.join(' · ');
   }
-
-  String _subjectLabel(String subject) => switch (subject) {
-        'matter' => 'Rozmowa o sprawie',
-        'diet' => 'Rozmowa o jedzeniu',
-        _ => 'Rozmowa dnia',
-      };
 
   /// `HH:MM` for today, else `YYYY-MM-DD`.
   String _when(DateTime t) {
