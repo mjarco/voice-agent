@@ -40,6 +40,10 @@ class _ConversationDetailScreenState
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
+  /// The field keeps the cursor after a send or a stop, so the owner types on
+  /// (A15 D5).
+  final _focus = FocusNode();
+
   /// The session the turns go into: the conversation's, or a fresh one.
   late final String _sessionId =
       widget.conversation?.sessionId ?? const Uuid().v4();
@@ -62,6 +66,7 @@ class _ConversationDetailScreenState
   void dispose() {
     _input.dispose();
     _scroll.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -85,10 +90,12 @@ class _ConversationDetailScreenState
     ref
         .read(conversationChatControllerProvider(_key).notifier)
         .sendTo(sessionId: _sessionId, subject: _subject, text: text);
+    _focus.requestFocus();
     _scrollToBottom();
   }
 
   void _stop() {
+    _focus.requestFocus();
     ref.read(conversationChatControllerProvider(_key).notifier).stop(
       onStopped: () {
         final id = _id;
@@ -98,6 +105,11 @@ class _ConversationDetailScreenState
       },
     );
   }
+
+  bool _centredTitle(ThemeData theme) =>
+      theme.appBarTheme.centerTitle ??
+      (theme.platform == TargetPlatform.macOS ||
+          theme.platform == TargetPlatform.iOS);
 
   String get _title {
     final c = widget.conversation;
@@ -160,7 +172,10 @@ class _ConversationDetailScreenState
       child: Scaffold(
       appBar: AppBar(
         title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          // Under a centred title (macOS) the subject line is centred too.
+          crossAxisAlignment: _centredTitle(theme)
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           children: [
             Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
@@ -210,6 +225,7 @@ class _ConversationDetailScreenState
           ),
           _Composer(
             controller: _input,
+            focus: _focus,
             sending: sending,
             onSend: _send,
             onStop: _stop,
@@ -366,12 +382,14 @@ class _ProgressBubble extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
+    required this.focus,
     required this.sending,
     required this.onSend,
     required this.onStop,
   });
 
   final TextEditingController controller;
+  final FocusNode focus;
   final bool sending;
   final VoidCallback onSend;
 
@@ -393,11 +411,14 @@ class _Composer extends StatelessWidget {
             child: TextField(
               key: const Key('conversation-input'),
               controller: controller,
+              focusNode: focus,
               autofocus: true,
               minLines: 1,
               maxLines: 5,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
+              // Enter sends without dropping the cursor (A15 D5).
+              onEditingComplete: () {},
               decoration: const InputDecoration(
                 hintText: 'Napisz wiadomość…',
                 border: OutlineInputBorder(),

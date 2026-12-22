@@ -155,7 +155,18 @@ void main() {
       // The first message is the title now.
       expect(find.text('Jak minął dzień?'), findsWidgets);
 
-      // The next message goes on in the same session.
+      // The field keeps the cursor after Enter (A15 D5).
+    await t.enterText(find.byKey(const Key('conversation-input')), 'Enterem');
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await t.pump();
+    final field =
+        t.widget<TextField>(find.byKey(const Key('conversation-input')));
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(repo.sends.last.content, 'Enterem');
+    repo.stream!.add(const SseEvent(event: 'result', data: _result));
+    await t.pumpAndSettle();
+
+    // The next message goes on in the same session.
       await t.enterText(
         find.byKey(const Key('conversation-input')),
         'A jutro?',
