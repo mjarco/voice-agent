@@ -7,6 +7,7 @@ import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
@@ -36,7 +37,29 @@ class AgendaScreen extends ConsumerWidget {
             ref.invalidate(openTriagesProvider);
           },
           busy: agenda.isLoading,
-          actions: const [_CalendarsButton()],
+          actions: [
+            TextButton.icon(
+              key: const Key('agenda-new-routine'),
+              onPressed: () async {
+                if (await openRoutineForm(context, ref) != null) {
+                  ref.invalidate(agendaProvider);
+                }
+              },
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Nowa'),
+            ),
+            TextButton.icon(
+              key: const Key('agenda-routines'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const RoutinesScreen()));
+                ref.invalidate(agendaProvider);
+              },
+              icon: const Icon(Icons.list_alt, size: 18),
+              label: const Text('Rutyny'),
+            ),
+            const _CalendarsButton(),
+          ],
         ),
         const Divider(height: 1),
         Expanded(
