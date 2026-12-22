@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, exit;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,7 +96,9 @@ class MenuBarPresence with TrayListener, WindowListener {
       case 'refresh':
         _ref.invalidate(todayProvider);
       case 'quit':
-        windowManager.destroy();
+        // The app no longer quits when its window closes (AppDelegate), so quit
+        // the process directly.
+        exit(0);
     }
   }
 
