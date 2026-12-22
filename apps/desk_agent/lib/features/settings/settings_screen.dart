@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/login_item/login_item.dart';
 
 /// Connection settings: the personal-agent API base URL and the bearer token.
 /// The URL lives in preferences, the token in the OS keychain.
@@ -91,6 +92,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const Divider(height: 48),
               const _RemindersSection(),
+              const Divider(height: 48),
+              const _StartSection(),
             ],
           ),
         ),
@@ -157,6 +160,33 @@ class _RemindersSection extends ConsumerWidget {
         Text(
           'Na ile minut przed startem zadzwonić. 0 = w momencie startu.',
           style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+/// A8: start desk-agent at login, into the menu bar (no window).
+class _StartSection extends ConsumerWidget {
+  const _StartSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final supported = ref.watch(loginItemProvider).supported;
+    final on = ref.watch(loginItemControllerProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Start', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Uruchamiaj przy logowaniu'),
+          subtitle: const Text('desk-agent startuje w pasku menu, bez okna.'),
+          value: supported && on,
+          onChanged: supported
+              ? ref.read(loginItemControllerProvider.notifier).setEnabled
+              : null,
         ),
       ],
     );
