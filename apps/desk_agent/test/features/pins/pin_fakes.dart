@@ -1,5 +1,6 @@
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
+import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 /// In-memory pins: a list the writer below changes, as PA would.
@@ -136,3 +137,43 @@ List<PinDetail> samplePins() => [
     createdAt: DateTime.utc(2026, 12, 18, 12),
   ),
 ];
+
+/// Ticks as personal-agent does: on the line, guarded by its text.
+class FakePinLineTicker implements PinLineTicker {
+  FakePinLineTicker(this.repo, {this.refuse});
+
+  final FakePinsRepository repo;
+  Object? refuse;
+  final calls = <(String, int, String, bool)>[];
+
+  @override
+  Future<PinDetail> setLine(
+    String recordId,
+    PinLine line, {
+    required bool done,
+  }) async {
+    calls.add((recordId, line.n, line.text, done));
+    if (refuse != null) throw refuse!;
+    final old = await repo.fetchPin(recordId);
+    final lines = old.text.split('\n');
+    lines[line.n] = lines[line.n].replaceFirst(
+      RegExp(r'\[[ xX]\]'),
+      done ? '[x]' : '[ ]',
+    );
+    final pin = PinDetail(
+      recordId: recordId,
+      pinName: old.pinName,
+      text: lines.join('\n'),
+      createdAt: old.createdAt,
+    );
+    repo.put(pin);
+    return pin;
+  }
+}
+
+PinDetail checklistPin() => PinDetail(
+  recordId: 'c1',
+  pinName: 'Lista na wyjazd',
+  text: '# Wyjazd\n- [ ] paszport\n- [x] ładowarka\n  - [ ] kabel\nKoniec.',
+  createdAt: DateTime.utc(2026, 12, 21, 9),
+);

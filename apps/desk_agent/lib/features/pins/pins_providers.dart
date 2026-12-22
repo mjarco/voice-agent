@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/pin.dart';
+import 'package:pa_core/features/pins/data/api_pin_line_ticker.dart';
 import 'package:pa_core/features/pins/data/api_pins_repository.dart';
 import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
@@ -55,3 +57,8 @@ final pinPaneProvider = StateProvider<PinPane>((ref) => const PinPaneEmpty());
 final pinDraftsProvider = StateProvider<Map<String, PinDraft>>(
   (ref) => const {},
 );
+
+/// Ticks a pin's task item in personal-agent, by its line (A14 D2).
+final pinLineTickerProvider = Provider<PinLineTicker>((ref) {
+  return ApiPinLineTicker(ref.watch(apiClientProvider));
+});

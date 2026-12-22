@@ -328,7 +328,8 @@ class _PinFormState extends ConsumerState<PinForm> {
                 textAlignVertical: TextAlignVertical.top,
                 keyboardType: TextInputType.multiline,
                 decoration: const InputDecoration(
-                  labelText: 'Tekst (markdown)',
+                  labelText:
+                      'Tekst (markdown; „- [ ] …” to punkt do odhaczenia)',
                   alignLabelWithHint: true,
                   border: OutlineInputBorder(),
                 ),
