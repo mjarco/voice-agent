@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
 void main() {
@@ -123,6 +124,8 @@ class HomeShell extends ConsumerWidget {
         return AgendaScreen(onOpenSettings: () => _openSettings(context));
       case DeskSection.sprawy:
         return MattersScreen(onOpenSettings: () => _openSettings(context));
+      case DeskSection.zakupy:
+        return ShoppingScreen(onOpenSettings: () => _openSettings(context));
       default:
         return SectionPlaceholder(section: section);
     }
