@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+
+/// The title row at the top of a section, with an optional refresh button.
+/// Every section that reads from personal-agent shares it (A3 D6).
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.onRefresh,
+    this.busy = false,
+  });
+
+  final String title;
+  final VoidCallback? onRefresh;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 16, 16),
+      child: Row(
+        children: [
+          Text(title, style: Theme.of(context).textTheme.headlineSmall),
+          const Spacer(),
+          if (onRefresh != null)
+            IconButton(
+              tooltip: 'Odśwież',
+              onPressed: busy ? null : onRefresh,
+              icon: const Icon(Icons.refresh),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when a section's fetch fails, with a retry.
+class SectionError extends StatelessWidget {
+  const SectionError({super.key, required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off, size: 40, color: theme.colorScheme.error),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonal(
+            onPressed: onRetry,
+            child: const Text('Spróbuj ponownie'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown in a section before personal-agent is configured.
+class NotConnected extends StatelessWidget {
+  const NotConnected({super.key, this.onOpenSettings});
+
+  final VoidCallback? onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.settings_ethernet,
+              size: 48, color: theme.colorScheme.primary),
+          const SizedBox(height: 12),
+          Text('Najpierw połącz z personal-agent',
+              style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('Podaj adres serwera w Ustawieniach.',
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: theme.colorScheme.outline)),
+          if (onOpenSettings != null) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+                onPressed: onOpenSettings, child: const Text('Ustawienia')),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A card that groups a section's rows under an icon and a title, with an
+/// optional one-line summary. Shared by the sections (A3 D6).
+class SectionCard extends StatelessWidget {
+  const SectionCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.line = '',
+    this.children = const [],
+  });
+
+  final IconData icon;
+  final String title;
+  final String line;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 20, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(title, style: theme.textTheme.titleMedium),
+              ],
+            ),
+            if (line.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 28),
+                child: Text(line, style: theme.textTheme.bodyMedium),
+              ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}

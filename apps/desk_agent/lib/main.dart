@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
@@ -117,6 +118,8 @@ class HomeShell extends ConsumerWidget {
     switch (section) {
       case DeskSection.dzis:
         return TodayScreen(onOpenSettings: () => _openSettings(context));
+      case DeskSection.agenda:
+        return AgendaScreen(onOpenSettings: () => _openSettings(context));
       default:
         return SectionPlaceholder(section: section);
     }

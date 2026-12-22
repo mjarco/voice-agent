@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/config/desk_config_service.dart';
+import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/agenda_screen.dart';
+
+class InMemoryTokenStore implements TokenStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String v) async => value = v;
+  @override
+  Future<void> delete() async => value = null;
+}
+
+class FakeAgendaRepository implements AgendaRepository {
+  FakeAgendaRepository({this.response, this.error});
+  final AgendaResponse? response;
+  final Object? error;
+
+  @override
+  Future<AgendaResponse> fetchAgenda(String date) async {
+    if (error != null) throw error!;
+    return response!;
+  }
+
+  @override
+  Future<CachedAgenda?> getCachedAgenda(String date) async => null;
+  @override
+  Future<void> cacheAgenda(String date, AgendaResponse response) async {}
+  @override
+  Future<void> refreshCalendars() async {}
+  @override
+  Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
+      {String? scheduledFor}) async {}
+  @override
+  Future<void> unresolveOccurrence(String routineId,
+      {String? scheduledFor}) async {}
+}
+
+final _sample = AgendaResponse.fromMap({
+  'date': '2026-12-22',
+  'granularity': 'day',
+  'from': '2026-12-22',
+  'to': '2026-12-22',
+  'routine_items': [
+    {
+      'routine_id': 'r1',
+      'routine_name': 'Poranne leki',
+      'kind': 'recurring',
+      'scheduled_for': '2026-12-22',
+      'start_time': '08:00',
+      'overdue': false,
+    },
+    {
+      'routine_id': 'r2',
+      'routine_name': 'Zapłacić rachunek',
+      'kind': 'one_off',
+      'scheduled_for': '2026-12-20',
+      'due_window': 'day',
+      'overdue': true,
+    },
+  ],
+  'calendar_items': [
+    {
+      'calendar': 'PRIV',
+      'uid': 'u1',
+      'title': 'Dentysta',
+      'start': '2026-12-22T09:30',
+      'end': '2026-12-22T10:00',
+      'all_day': false,
+    },
+  ],
+  'ticked_items': [
+    {
+      'routine_id': 'r3',
+      'routine_name': 'Śniadanie',
+      'kind': 'recurring',
+      'scheduled_for': '2026-12-22',
+      'status': 'done',
+      'ticked_at': '2026-12-22T07:15:00',
+    },
+  ],
+});
+
+Future<Widget> _host({
+  required String? apiBaseUrl,
+  required AgendaRepository repo,
+}) async {
+  SharedPreferences.setMockInitialValues(
+      apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
+  final service = DeskConfigService(
+    prefs: await SharedPreferences.getInstance(),
+    tokenStore: InMemoryTokenStore(),
+  );
+  return ProviderScope(
+    overrides: [
+      deskConfigServiceProvider.overrideWithValue(service),
+      agendaRepositoryProvider.overrideWithValue(repo),
+    ],
+    child: const MaterialApp(home: Scaffold(body: AgendaScreen())),
+  );
+}
+
+void main() {
+  testWidgets('unconfigured shows the connect prompt, not the agenda',
+      (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: null,
+      repo: FakeAgendaRepository(response: _sample),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Najpierw połącz z personal-agent'), findsOneWidget);
+    expect(find.text('Dentysta'), findsNothing);
+  });
+
+  testWidgets('configured renders meetings, due routines and ticks',
+      (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(response: _sample),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Dentysta'), findsOneWidget);
+    expect(find.text('09:30–10:00 · PRIV'), findsOneWidget);
+    expect(find.text('Poranne leki'), findsOneWidget);
+    expect(find.text('Zapłacić rachunek'), findsOneWidget);
+    expect(find.text('zaległe'), findsOneWidget);
+    expect(find.text('Śniadanie'), findsOneWidget);
+  });
+
+  testWidgets('empty agenda shows the nothing-today state', (t) async {
+    final empty = AgendaResponse.fromMap({
+      'date': '2026-12-22',
+      'granularity': 'day',
+      'from': '2026-12-22',
+      'to': '2026-12-22',
+      'routine_items': <dynamic>[],
+    });
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(response: empty),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Nic na dziś.'), findsOneWidget);
+  });
+
+  testWidgets('an error shows the message and a retry', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(error: AgendaException('Brak połączenia')),
+    ));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Brak połączenia'), findsOneWidget);
+    expect(find.text('Spróbuj ponownie'), findsOneWidget);
+  });
+}

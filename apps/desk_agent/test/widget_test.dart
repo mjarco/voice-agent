@@ -13,13 +13,14 @@ void main() {
     }
     expect(find.text('Dziś'), findsWidgets);
 
-    // Tapping Agenda in the rail changes the body heading.
-    await tester.tap(find.text('Agenda').first);
+    // Tapping a not-yet-wired section in the rail switches the body to its
+    // placeholder. (Miejsca is still a placeholder; Dziś and Agenda are wired.)
+    await tester.tap(find.text('Miejsca').first);
     await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byType(SectionPlaceholder),
-        matching: find.text('Agenda'),
+        matching: find.text('Miejsca'),
       ),
       findsOneWidget,
     );
