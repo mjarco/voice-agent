@@ -8,6 +8,7 @@ import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/features/diet/menu_screen.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
+import 'package:desk_agent/features/diet/target_screen.dart';
 
 /// Jedzenie — the owner's diet today, read from personal-agent and written
 /// in place (A13 D1): Zjedzone on a planned meal, Z własnych (an own meal
@@ -46,6 +47,12 @@ class DietScreen extends ConsumerWidget {
               onPressed: () => _push(context, ref, const RecipesScreen()),
               icon: const Icon(Icons.menu_book_outlined, size: 18),
               label: const Text('Przepisy'),
+            ),
+            TextButton.icon(
+              key: const Key('diet-open-target'),
+              onPressed: () => _push(context, ref, const TargetScreen()),
+              icon: const Icon(Icons.flag_outlined, size: 18),
+              label: const Text('Cel'),
             ),
           ],
         ),
@@ -187,6 +194,13 @@ class _DietBody extends ConsumerWidget {
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.outline),
                 ),
+                if (day.target == null)
+                  TextButton(
+                    key: const Key('diet-set-target'),
+                    onPressed: () =>
+                        _push(context, ref, const TargetScreen()),
+                    child: const Text('Ustaw cel'),
+                  ),
               ],
             ),
           ),
