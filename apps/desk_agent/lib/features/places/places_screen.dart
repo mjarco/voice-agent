@@ -8,12 +8,15 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/places/place_editor.dart';
 import 'package:desk_agent/features/places/place_form.dart';
+import 'package:desk_agent/features/places/place_search.dart';
+import 'package:desk_agent/features/places/place_search_bar.dart';
 import 'package:desk_agent/features/places/places_map.dart';
 import 'package:desk_agent/features/places/places_providers.dart';
 
 /// Miejsca — the owner's saved places on a map, with a side panel that lists
 /// them or holds the form of one (A16 D1). A click on the map adds a place
-/// there; a click inside a saved place's circle opens it.
+/// there; a click inside a saved place's circle opens it. The search box over
+/// the map finds an address or a store (A16 D2).
 class PlacesScreen extends ConsumerStatefulWidget {
   const PlacesScreen({super.key, this.onOpenSettings});
 
@@ -73,6 +76,39 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
     }
   }
 
+  List<double>? _viewbox() {
+    if (!_mapReady) return null;
+    final b = _map.camera.visibleBounds;
+    return [b.west, b.north, b.east, b.south];
+  }
+
+  void _moveMap(double lat, double lon, double zoom) {
+    if (_mapReady) _map.move(LatLng(lat, lon), zoom);
+  }
+
+  /// A found store opens a new place, named and typed from OpenStreetMap; a
+  /// town or a street only moves the map (A16 D2, the web's rule).
+  void _onFound(FoundPlace f, PlacesData data) {
+    if (!f.isStore) {
+      _moveMap(f.latitude, f.longitude, f.isArea ? 14 : 17);
+      return;
+    }
+    _moveMap(f.latitude, f.longitude, 17);
+    ref.read(placeEditorProvider.notifier).startNew(
+          f.latitude,
+          f.longitude,
+          name: f.name,
+          storeTypes: osmStoreTypes(f, data.storeTypes),
+        );
+  }
+
+  void _onLink(LinkedPoint p) {
+    _moveMap(p.latitude, p.longitude, 17);
+    ref
+        .read(placeEditorProvider.notifier)
+        .startNew(p.latitude, p.longitude, name: p.name);
+  }
+
   @override
   Widget build(BuildContext context) {
     final configured = ref.watch(deskConfigProvider).isConfigured;
@@ -122,6 +158,16 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
                           showTiles: ref.watch(placesMapTilesProvider),
                           onReady: () => _mapReady = true,
                           onTap: (p) => _onMapTap(p, data),
+                        ),
+                      ),
+                      Positioned(
+                        left: 12,
+                        top: 12,
+                        width: 440,
+                        child: PlaceSearchBar(
+                          viewbox: _viewbox,
+                          onFound: (f) => _onFound(f, data),
+                          onLink: _onLink,
                         ),
                       ),
                       Positioned(
