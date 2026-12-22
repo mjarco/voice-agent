@@ -52,4 +52,26 @@ void main() {
     expect(v.agenda.items, isEmpty);
     expect(v.food.warning, FoodWarning.none);
   });
+
+  test('reads the attention state (ADR-API-139)', () {
+    final v = TodayView.fromMap({
+      'day': '2026-11-15',
+      'attention': {
+        'level': 'orange',
+        'reasons': ['task_overdue', 'diet_unfilled'],
+        'line': '2 zadania po terminie, brak posiłku.',
+      },
+    });
+    expect(v.attention.isOrange, isTrue);
+    expect(v.attention.reasons, ['task_overdue', 'diet_unfilled']);
+    expect(v.attention.line, '2 zadania po terminie, brak posiłku.');
+  });
+
+  test('a missing attention block is quiet (grey), not a crash', () {
+    final v = TodayView.fromMap({'day': '2026-11-15'});
+    expect(v.attention.isOrange, isFalse);
+    expect(v.attention.level, 'none');
+    expect(v.attention.reasons, isEmpty);
+    expect(v.attention.line, '');
+  });
 }
