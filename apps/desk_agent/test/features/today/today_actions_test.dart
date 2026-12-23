@@ -270,6 +270,18 @@ void main() {
     final request = container.read(pageRequestProvider);
     expect((request! as MatterPageRequest).matterId, 'm1');
 
+    // Porozmawiaj: in the task's matter, or general for the other.
+    await t.tap(find.byKey(const Key('today-talk-r1')));
+    await t.pump();
+    var talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Zapłacić rachunek”: ');
+    expect(talk.matterId, 'm1');
+    await t.tap(find.byKey(const Key('today-talk-r2')));
+    await t.pump();
+    talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Leki”: ');
+    expect(talk.matterId, isNull);
+
     // A done task reads the day again, and its matters with it.
     await t.tap(find.byKey(const Key('today-done-r2')));
     await t.pumpAndSettle();

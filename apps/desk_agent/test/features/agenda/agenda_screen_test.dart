@@ -165,6 +165,31 @@ void main() {
     expect(request.onClosed, isNotNull);
   });
 
+  testWidgets('Porozmawiaj asks for a talk in the row\'s matter, or a '
+      'general one, with the row named in the field (A23)', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(response: _sample),
+    ));
+    await t.pumpAndSettle();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(AgendaScreen)));
+
+    await t.tap(find.byKey(const Key('agenda-talk-r2')));
+    await t.pump();
+    var talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Zapłacić rachunek”: ');
+    expect(talk.matterId, 'm1');
+    expect(talk.matterTitle, 'Rachunki domowe');
+    expect(talk.onClosed, isNotNull);
+
+    await t.tap(find.byKey(const Key('agenda-talk-r1')));
+    await t.pump();
+    talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Poranne leki”: ');
+    expect(talk.matterId, isNull);
+  });
+
   testWidgets('empty agenda shows the nothing-today state', (t) async {
     final empty = AgendaResponse.fromMap({
       'date': '2026-12-22',

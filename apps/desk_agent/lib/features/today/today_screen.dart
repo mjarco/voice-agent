@@ -233,6 +233,15 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                 onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
               ),
           ],
+          // A task only: a meeting is not a commitment to talk through.
+          if (item.isTask)
+            TalkAboutButton(
+              key: Key('today-talk-${item.key}'),
+              name: item.title,
+              matterId: matterId,
+              matterTitle: matter?.matterTitle,
+              onClosed: reread,
+            ),
         ],
       ),
     );

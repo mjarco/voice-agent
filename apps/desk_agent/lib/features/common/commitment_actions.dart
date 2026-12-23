@@ -40,6 +40,47 @@ class CommitmentMatterLink extends ConsumerWidget {
   }
 }
 
+/// The first line of a talk about the commitment [name] (A23): it names the
+/// commitment, and the owner completes it with what they want (put it off,
+/// split it, find something out) before sending.
+String talkLine(String name) => 'O zadaniu „${name.trim()}”: ';
+
+/// "Porozmawiaj" on a commitment (A23; the exploration's 07 §2 point 1): a new
+/// conversation beside the rail, in the commitment's matter when it has one
+/// ([matterId]), else general ("Ogólna"), with [talkLine] in its field.
+/// Nothing reaches personal-agent until the owner sends.
+class TalkAboutButton extends ConsumerWidget {
+  const TalkAboutButton({
+    super.key,
+    required this.name,
+    this.matterId,
+    this.matterTitle,
+    this.onClosed,
+  });
+
+  final String name;
+  final String? matterId;
+  final String? matterTitle;
+  final VoidCallback? onClosed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return IconButton(
+      tooltip: 'Porozmawiaj',
+      icon: const Icon(Icons.forum_outlined),
+      onPressed: () => requestPage(
+        ref,
+        TalkPageRequest(
+          text: talkLine(name),
+          matterId: matterId,
+          matterTitle: matterTitle,
+          onClosed: onClosed,
+        ),
+      ),
+    );
+  }
+}
+
 /// A row's line under its title: what the row says ([note], e.g. "zaległe",
 /// in [noteColor]) and the matter's link after it.
 class CommitmentSubtitle extends StatelessWidget {

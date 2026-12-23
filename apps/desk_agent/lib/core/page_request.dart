@@ -24,6 +24,22 @@ class MatterPageRequest extends PageRequest {
   final String matterId;
 }
 
+/// A new conversation, not started yet, with [text] in its field for the
+/// owner to complete: in the matter [matterId] when there is one, else
+/// general ("Ogólna").
+class TalkPageRequest extends PageRequest {
+  const TalkPageRequest({
+    required this.text,
+    this.matterId,
+    this.matterTitle,
+    super.onClosed,
+  });
+
+  final String text;
+  final String? matterId;
+  final String? matterTitle;
+}
+
 final pageRequestProvider = StateProvider<PageRequest?>((ref) => null);
 
 /// Asks the shell to open [request] beside the rail.
