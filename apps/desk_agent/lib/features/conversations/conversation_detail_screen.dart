@@ -636,6 +636,8 @@ class _Turns extends StatelessWidget {
       index: index,
       id: 'turn-${t.eventId}',
       copyText: messageForCopy(t.content, markdown: agent),
+      // The bubble shows the cursor, not the row's full width.
+      frame: false,
       child: body,
     );
   }
@@ -693,6 +695,13 @@ class _Bubble extends StatelessWidget {
             color: color,
             borderRadius: BorderRadius.circular(14),
           ),
+          // The list cursor on this message (A33).
+          foregroundDecoration: KeyRow.isCurrent(context)
+              ? BoxDecoration(
+                  border: Border.all(color: theme.colorScheme.primary, width: 2),
+                  borderRadius: BorderRadius.circular(14),
+                )
+              : null,
           child: Column(
             crossAxisAlignment: mine
                 ? CrossAxisAlignment.end

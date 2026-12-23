@@ -273,8 +273,19 @@ class KeyRow extends StatefulWidget {
     this.onDone,
     this.onDelete,
     this.copyText,
+    this.frame = true,
     required this.child,
   });
+
+  /// Whether the row draws the cursor's frame around itself. A row whose
+  /// part shows the cursor (a conversation's bubble, A33) turns it off and
+  /// asks [isCurrent].
+  final bool frame;
+
+  /// Whether the row around [context] is under the cursor.
+  static bool isCurrent(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CurrentRow>()?.current ??
+      false;
 
   /// What ⌘C copies with the cursor on the row and no text selected (A33):
   /// a message of a conversation. Null leaves ⌘C to the rest.
@@ -439,15 +450,25 @@ class KeyRowState extends State<KeyRow> {
       child: Semantics(
         selected: current,
         child: Container(
-          foregroundDecoration: current
+          foregroundDecoration: current && widget.frame
               ? BoxDecoration(
                   border: Border.all(color: scheme.primary, width: 2),
                   borderRadius: BorderRadius.circular(10),
                 )
               : null,
-          child: widget.child,
+          child: _CurrentRow(current: current, child: widget.child),
         ),
       ),
     );
   }
+}
+
+/// Tells a row's parts whether the row is under the cursor.
+class _CurrentRow extends InheritedWidget {
+  const _CurrentRow({required this.current, required super.child});
+
+  final bool current;
+
+  @override
+  bool updateShouldNotify(_CurrentRow old) => old.current != current;
 }
