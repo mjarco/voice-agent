@@ -1,6 +1,6 @@
 import 'dart:io' show Platform, exit;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:screen_retriever/screen_retriever.dart';
@@ -16,6 +16,11 @@ const _fullSize = Size(1180, 760);
 
 const _iconIdle = 'assets/tray/tray_idle.png';
 const _iconAttention = 'assets/tray/tray_attention.png';
+
+/// The native side tells Dart that the owner asked for the app (A17): it was
+/// activated (a launcher, Cmd-Tab, a notification) or reopened (the Dock,
+/// `open`) while its window was off screen. See macOS `AppDelegate.swift`.
+const _appChannel = MethodChannel('desk_agent/app');
 
 /// Whether the tray presence should run: a real desktop, and not a widget test
 /// (the tray/window plugins have no test channel).
@@ -44,6 +49,7 @@ class MenuBarPresence with TrayListener, WindowListener {
     _started = true;
     trayManager.addListener(this);
     windowManager.addListener(this);
+    _appChannel.setMethodCallHandler(_onAppCall);
     await _buildMenu();
     await _apply(_latest);
   }
@@ -101,6 +107,14 @@ class MenuBarPresence with TrayListener, WindowListener {
         // the process directly.
         exit(0);
     }
+  }
+
+  /// Activating the app shows the full window, unless a window is already on
+  /// screen (the popover a click on the icon has just opened stays).
+  Future<void> _onAppCall(MethodCall call) async {
+    if (call.method != 'activated') return;
+    if (await windowManager.isVisible()) return;
+    await openFull();
   }
 
   Future<void> _togglePopover() async {
@@ -183,6 +197,7 @@ class MenuBarPresence with TrayListener, WindowListener {
     if (!_started) return;
     trayManager.removeListener(this);
     windowManager.removeListener(this);
+    _appChannel.setMethodCallHandler(null);
   }
 }
 
