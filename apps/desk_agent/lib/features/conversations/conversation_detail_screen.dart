@@ -13,6 +13,7 @@ import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
+import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
@@ -503,8 +504,11 @@ class _Bubble extends StatelessWidget {
             crossAxisAlignment:
                 mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
-              Text(text,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: onColor)),
+              // The mouse selects the message's text; the agent's renders
+              // as markdown (A18 D2).
+              SelectionArea(
+                child: MessageText(text: text, markdown: !mine, color: onColor),
+              ),
               if (time != null) ...[
                 const SizedBox(height: 4),
                 Text(time!,

@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+
+/// The text of one message in a conversation (A18 D2): the owner's as plain
+/// text, the agent's rendered as markdown, as on the phone
+/// (`apps/voice_agent/lib/features/chat/presentation/thread_screen.dart`).
+/// It does not select by itself: the bubble wraps it in a [SelectionArea], so
+/// the mouse selects across the paragraphs, lists and code of one answer, and
+/// ⌘C or the context menu copies the selection.
+class MessageText extends StatelessWidget {
+  const MessageText({
+    super.key,
+    required this.text,
+    required this.markdown,
+    this.color,
+  });
+
+  final String text;
+
+  /// The agent's answer: rendered as markdown.
+  final bool markdown;
+
+  /// The text colour on the bubble.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (!markdown) {
+      return Text(
+        text,
+        style: theme.textTheme.bodyMedium?.copyWith(color: color),
+      );
+    }
+    return MarkdownBody(
+      data: messageForCopy(text, markdown: true),
+      styleSheet: agentMarkdownStyle(theme, color: color),
+      softLineBreak: true,
+    );
+  }
+}
+
+/// The SSML language marks a spoken answer may carry, which the phone strips
+/// before rendering too.
+final _ssmlLang = RegExp(
+  r'<lang xml:lang="[a-z]{2,3}(?:-[A-Z]{2,4})?">|</lang>',
+);
+
+/// What a message shows and what its copy button copies: the agent's answer
+/// as its markdown source without SSML marks, the owner's as typed.
+String messageForCopy(String text, {required bool markdown}) =>
+    markdown ? text.replaceAll(_ssmlLang, '') : text;
+
+/// The markdown style of an agent's answer, the phone's
+/// (`apps/voice_agent/lib/core/widgets/agent_markdown_style.dart`) on the
+/// desk's theme.
+MarkdownStyleSheet agentMarkdownStyle(ThemeData theme, {Color? color}) {
+  final tt = theme.textTheme;
+  final cs = theme.colorScheme;
+  final fg = color ?? cs.onSurface;
+  final base = tt.bodyMedium?.copyWith(height: 1.45, color: fg);
+  final mono = TextStyle(
+    fontFamily: 'Menlo',
+    fontFamilyFallback: const ['monospace'],
+    fontSize: (base?.fontSize ?? 14) - 1,
+    color: fg,
+  );
+  final codeBg = cs.surfaceContainerLow;
+  return MarkdownStyleSheet(
+    p: base,
+    pPadding: const EdgeInsets.only(bottom: 4),
+    h1: tt.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: fg),
+    h1Padding: const EdgeInsets.only(top: 8, bottom: 4),
+    h2: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: fg),
+    h2Padding: const EdgeInsets.only(top: 8, bottom: 4),
+    h3: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: fg),
+    h3Padding: const EdgeInsets.only(top: 6, bottom: 2),
+    h4: tt.titleSmall?.copyWith(color: fg),
+    h5: tt.titleSmall?.copyWith(color: fg),
+    h6: tt.titleSmall?.copyWith(color: fg),
+    strong: const TextStyle(fontWeight: FontWeight.w700),
+    em: const TextStyle(fontStyle: FontStyle.italic),
+    a: TextStyle(color: cs.primary, decoration: TextDecoration.underline),
+    code: mono.copyWith(backgroundColor: codeBg),
+    codeblockDecoration: BoxDecoration(
+      color: codeBg,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    codeblockPadding: const EdgeInsets.all(10),
+    blockquoteDecoration: BoxDecoration(
+      border: Border(left: BorderSide(color: cs.primary, width: 3)),
+    ),
+    blockquotePadding: const EdgeInsets.only(left: 10, top: 2, bottom: 2),
+    blockquote: base?.copyWith(color: cs.onSurfaceVariant),
+    listBullet: base,
+    listIndent: 20,
+    tableBody: base,
+    tableBorder: TableBorder.all(color: cs.outlineVariant, width: 1),
+    tableHead: const TextStyle(fontWeight: FontWeight.w700),
+    tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(color: cs.outlineVariant, width: 1)),
+    ),
+  );
+}
+
