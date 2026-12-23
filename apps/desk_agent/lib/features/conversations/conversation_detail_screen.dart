@@ -602,21 +602,26 @@ class _Composer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: TextField(
-              key: const Key('conversation-input'),
-              controller: controller,
-              focusNode: focus,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 5,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend(),
-              // Enter sends without dropping the cursor (A15 D5).
-              onEditingComplete: () {},
-              decoration: const InputDecoration(
-                hintText: 'Napisz wiadomość…',
-                border: OutlineInputBorder(),
-                isDense: true,
+            child: Semantics(
+              container: true,
+              // Its own semantics node: without it the field took the whole
+              // page as its node, hiding the turns from VoiceOver (A18 D6).
+              child: TextField(
+                key: const Key('conversation-input'),
+                controller: controller,
+                focusNode: focus,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                // Enter sends without dropping the cursor (A15 D5).
+                onEditingComplete: () {},
+                decoration: const InputDecoration(
+                  hintText: 'Napisz wiadomość…',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
             ),
           ),

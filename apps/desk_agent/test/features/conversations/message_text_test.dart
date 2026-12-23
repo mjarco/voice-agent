@@ -137,4 +137,18 @@ void main() {
     expect(copied.last, 'Co kupić na **obiad**?');
     await t.pump(const Duration(seconds: 2));
   });
+
+  testWidgets('the turns stay readable to VoiceOver beside the field '
+      '(A18 D6)', (t) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(_host());
+    await t.pumpAndSettle();
+
+    // The field is a node of its own, not the whole page.
+    final field = t.getSemantics(find.byKey(const Key('conversation-input')));
+    expect(field.rect.height, lessThan(200));
+    expect(field.getSemanticsData().flagsCollection.isTextField, isTrue);
+    expect(find.bySemanticsLabel(RegExp('Smacznego')), findsOneWidget);
+    semantics.dispose();
+  });
 }
