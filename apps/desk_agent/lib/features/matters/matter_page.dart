@@ -104,7 +104,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.refresh),
               onPressed: _reload,
             ),
-            if (d != null && !proposed)
+            // An older PA has no tree (no move route): not offered (A27).
+            if (d != null && !proposed && d.matter.hasTree)
               IconButton(
                 key: const Key('matter-move'),
                 tooltip: 'Przenieś do sprawy…',
@@ -290,6 +291,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget _miniMatters(MatterDetail d) {
     final m = d.matter;
     final closed = m.status == MatterStatus.closed;
+    // An older PA has no tree: it would open a "mini" matter at the top.
+    if (!m.hasTree) return const SizedBox.shrink();
     if (closed && d.miniMatters.isEmpty && m.progress.isEmpty) {
       return const SizedBox.shrink();
     }

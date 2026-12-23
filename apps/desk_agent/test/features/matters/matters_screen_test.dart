@@ -654,6 +654,19 @@ void main() {
       expect(find.byKey(const Key('matter-task-split-rr')), findsNothing);
     });
 
+    testWidgets('an older PA (no tree fields) offers no mini matters and no '
+        'move', (t) async {
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(_repo(), home: const MatterPage(matterId: 'm1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-title')), findsOneWidget);
+      expect(find.byKey(const Key('matter-mini-block')), findsNothing);
+      expect(find.byKey(const Key('matter-new-mini')), findsNothing);
+      expect(find.byKey(const Key('matter-move')), findsNothing);
+    });
+
     testWidgets('a closed matter offers no new mini matter', (t) async {
       await _wide(t);
       final repo = treePage();

@@ -230,6 +230,7 @@ void main() {
       expect(m.titlePath, ['Prezenty', 'Prezent dla mamy']);
       expect(m.depth, 1);
       expect(m.children, ['g1', 'g2']);
+      expect(m.hasTree, isTrue);
       expect(m.treeLastActivity, DateTime.utc(2026, 12, 23, 11, 33, 2));
       expect(m.progress.done, 2);
       expect(m.progress.open, 3);
@@ -253,6 +254,7 @@ void main() {
       expect(m.progress.isEmpty, isTrue);
       expect(m.progress.next, isNull);
       expect(m.closedReason, isNull);
+      expect(m.hasTree, isFalse);
     });
 
     test('malformed tree fields read as empty', () {

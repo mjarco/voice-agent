@@ -88,6 +88,7 @@ class FakeMattersRepository implements MattersRepository {
       parentId: parentId,
       children: m.children,
       progress: m.progress,
+      hasTree: m.hasTree,
     );
     matters = [for (final x in matters) x.id == id ? moved : x];
     return details[id] = MatterDetail(
@@ -127,6 +128,7 @@ class FakeMattersRepository implements MattersRepository {
         depth: m.depth,
         children: m.children,
         progress: m.progress,
+        hasTree: m.hasTree,
       ),
       timeline: old.timeline,
       links: old.links,

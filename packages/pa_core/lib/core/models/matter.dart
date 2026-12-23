@@ -69,6 +69,7 @@ class MatterSummary {
     this.closedReason,
     this.treeLastActivity,
     this.progress = MatterProgress.none,
+    this.hasTree = false,
   });
 
   final String id;
@@ -117,6 +118,11 @@ class MatterSummary {
   /// The commitments of its whole tree.
   final MatterProgress progress;
 
+  /// The server sent the tree's fields (ADR-CORE-141): it takes a parent on
+  /// create and moves a matter. False from an older server, where a client
+  /// offers neither.
+  final bool hasTree;
+
   bool get isMini => parentId != null;
 
   /// The titles from the top-level matter down to this one.
@@ -151,6 +157,7 @@ class MatterSummary {
         progress: map['progress'] is Map<String, dynamic>
             ? MatterProgress.fromMap(map['progress'] as Map<String, dynamic>)
             : MatterProgress.none,
+        hasTree: map['children'] is List || map['progress'] is Map,
       );
 
   /// Whole days since the last activity (or the last change) up to [now];
