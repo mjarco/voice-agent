@@ -531,7 +531,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               at: l.lastAt ?? l.createdAt,
               day: l.day ?? '',
               text:
-                  '${l.matterTitle == null ? 'Rozmowa' : 'Rozmowa w „${l.matterTitle}”'}'
+                  '${!mini
+                      ? 'Rozmowa'
+                      : l.matterTitle == null
+                      ? 'Rozmowa w mini sprawie'
+                      : 'Rozmowa w „${l.matterTitle}”'}'
                   ': ${l.label.isEmpty ? '…' : l.label}'
                   '${l.turns > 0 ? ' (${l.turns})' : ''}',
               conversation: l,

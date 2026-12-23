@@ -483,4 +483,44 @@ void main() {
     expect(find.text('Rozmowa: Co kupić na święta (4)'), findsNWidgets(2));
     expect(find.textContaining('Podlać kwiaty'), findsNWidgets(2));
   });
+
+  testWidgets('a mini matter\'s conversation without its matter\'s title '
+      'still reads as a mini matter\'s, with no Odłącz', (t) async {
+    await _wide(t);
+    final m = MatterSummary.fromMap({
+      'id': 'm1',
+      'title': 'Prezenty',
+      'status': 'active',
+    });
+    final repo = FakeMattersRepository(
+      matters: [m],
+      details: {
+        'm1': MatterDetail(
+          matter: m,
+          miniConversations: [
+            MatterLink.fromMap({
+              'id': 'l9',
+              'kind': 'conversation',
+              'target_id': 'c9',
+              'label': 'Szal czy rękawiczki',
+              'turns': 4,
+              'matter_id': 'm2',
+              'matter_title': '',
+            }),
+          ],
+        ),
+      },
+    );
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Rozmowa w mini sprawie: Szal czy rękawiczki (4)'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('matter-story-mini-conversation-l9')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('matter-link-remove-l9')), findsNothing);
+  });
 }
