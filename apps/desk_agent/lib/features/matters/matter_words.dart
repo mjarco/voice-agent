@@ -15,7 +15,13 @@ String statusLine(MatterSummary m, DateTime now) {
     MatterStatus.active => recent ? 'W toku' : 'Aktywna',
     MatterStatus.waiting => 'Czeka',
     MatterStatus.paused => 'Wstrzymana',
-    MatterStatus.closed => 'Zamknięta',
+    // Why, when PA says (A27): a mini matter closes with the one above it,
+    // or when its last task is done.
+    MatterStatus.closed => switch (m.closedReason) {
+      'parent' => 'Zamknięta razem ze sprawą wyżej',
+      'last_task' => 'Zamknięta: ostatnie zadanie zrobione',
+      _ => 'Zamknięta',
+    },
     MatterStatus.proposed => 'Do przejrzenia',
     MatterStatus.unknown => 'Sprawa',
   };

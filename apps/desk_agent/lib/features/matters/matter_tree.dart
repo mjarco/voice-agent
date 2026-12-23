@@ -389,7 +389,9 @@ class MiniMatterRows extends StatelessWidget {
 String matterErrorText(Object e) {
   if (e is MatterRefusedException) {
     return switch (e.code) {
-      'matter_closed' => 'sprawa nadrzędna jest zamknięta; najpierw ją wznów',
+      // A write under a closed matter: its own, or one above it.
+      'matter_closed' =>
+        'sprawa (albo ta, w której leży) jest zamknięta; najpierw ją wznów',
       'has_mini_matters' =>
         'sprawa ma mini sprawy; najpierw je przenieś albo usuń',
       'invalid_request'

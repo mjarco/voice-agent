@@ -320,7 +320,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: MatterProgressView(matter: m),
         ),
-        if (d.miniMatters.isEmpty)
+        // A closed matter takes no new mini matter: no hint to open one.
+        if (d.miniMatters.isEmpty && !closed)
           const ListTile(
             key: Key('matter-mini-empty'),
             dense: true,

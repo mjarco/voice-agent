@@ -29,4 +29,21 @@ void main() {
       'Odłączone zadanie: Kupić fugę',
     );
   });
+
+  test('a closed matter says why it closed, when PA says', () {
+    final now = DateTime(2026, 12, 23);
+    MatterSummary closed(String? reason) => MatterSummary.fromMap({
+      'id': 'm',
+      'title': 'T',
+      'status': 'closed',
+      'closed_reason': ?reason,
+    });
+    expect(statusLine(closed(null), now), 'Zamknięta');
+    expect(statusLine(closed('owner'), now), 'Zamknięta');
+    expect(statusLine(closed('parent'), now), 'Zamknięta razem ze sprawą wyżej');
+    expect(
+      statusLine(closed('last_task'), now),
+      'Zamknięta: ostatnie zadanie zrobione',
+    );
+  });
 }

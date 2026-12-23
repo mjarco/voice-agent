@@ -740,6 +740,7 @@ void main() {
         'Prezenty',
         'closed',
         more: {
+          'closed_reason': 'parent',
           'progress': {'done': 1, 'open': 0, 'overdue': 0, 'held': 2},
         },
       );
@@ -749,6 +750,12 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.byKey(const Key('matter-new-mini')), findsNothing);
+      // Nor a hint to open one; the status says why it closed.
+      expect(find.byKey(const Key('matter-mini-empty')), findsNothing);
+      expect(
+        find.textContaining('Zamknięta razem ze sprawą wyżej'),
+        findsOneWidget,
+      );
       expect(
         find.text('1 z 1 zrobione · 2 czeka, bo sprawa zamknięta'),
         findsOneWidget,
