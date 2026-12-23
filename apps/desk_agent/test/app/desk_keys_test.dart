@@ -105,6 +105,33 @@ void main() {
     expect(container.read(textSizeProvider), 1.0);
   });
 
+  testWidgets('⌘[ goes back to the page under, then to the section shown '
+      'before (A28 D3)', (tester) async {
+    final container = await pumpApp(tester);
+    DeskSection shown() => container.read(selectedSectionProvider);
+
+    await press(tester, LogicalKeyboardKey.digit3, meta: true);
+    await press(tester, LogicalKeyboardKey.comma, meta: true);
+    await press(tester, LogicalKeyboardKey.digit5, meta: true);
+    expect(shown(), DeskSection.rozmowy);
+
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.sprawy);
+    // A section comes back on its first screen (A18 D1): Settings, opened
+    // over Sprawy, was dropped by the switch.
+    expect(find.byType(SettingsScreen), findsNothing);
+    await press(tester, LogicalKeyboardKey.comma, meta: true);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(shown(), DeskSection.sprawy);
+
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.dzis);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.dzis);
+  });
+
   testWidgets('⌘, opens Settings beside the rail, once', (tester) async {
     await pumpApp(tester);
     await press(tester, LogicalKeyboardKey.comma, meta: true);

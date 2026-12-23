@@ -22,7 +22,8 @@ enum DeskCommand {
   /// Read the section again.
   refresh,
 
-  /// Back from a page (⌘[).
+  /// Back to the previous view (⌘[): the page under, else the section
+  /// shown before (A28 D3).
   back,
 
   /// Esc: stop an answer being written, else back from a page, else leave
@@ -180,7 +181,7 @@ final List<DeskShortcut> deskShortcuts = [
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true),
     DeskIntent(DeskCommand.back),
-    'Wstecz',
+    'Wstecz (poprzedni widok)',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(

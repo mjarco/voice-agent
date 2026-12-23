@@ -144,7 +144,7 @@ class DeskCommands {
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
       case DeskCommand.back:
-        currentSectionNavigator(_ref)?.maybePop();
+        goBack(_ref);
       case DeskCommand.escape:
         _escape();
       case DeskCommand.copyAnswer:

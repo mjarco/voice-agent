@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,9 +93,7 @@ class DeskAgentApp extends ConsumerWidget {
         final media = MediaQuery.of(context);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: TextScaler.linear(
-              media.textScaler.scale(1) * scale,
-            ),
+            textScaler: TextScaler.linear(media.textScaler.scale(1) * scale),
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -133,10 +132,7 @@ class RootWindow extends ConsumerWidget {
           children: [
             Offstage(
               offstage: !full,
-              child: TickerMode(
-                enabled: full,
-                child: const _ShellNavigator(),
-              ),
+              child: TickerMode(enabled: full, child: const _ShellNavigator()),
             ),
             if (!full) const MenuBarPopover(),
           ],
@@ -183,10 +179,12 @@ class HomeShell extends ConsumerWidget {
             text: text,
           ),
         ),
-      ConversationPageRequest(:final conversation) =>
-        ConversationDetailScreen(conversation: conversation),
-      RoutinePageRequest(:final routineId) =>
-        RoutineDetailScreen(routineId: routineId),
+      ConversationPageRequest(:final conversation) => ConversationDetailScreen(
+        conversation: conversation,
+      ),
+      RoutinePageRequest(:final routineId) => RoutineDetailScreen(
+        routineId: routineId,
+      ),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
@@ -196,6 +194,8 @@ class HomeShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSectionProvider);
+    // Keep the sections' history from the first switch on (A28 D3).
+    ref.watch(sectionHistoryProvider);
     // Settings opens beside the rail too, in the section's area (A18 D1).
     void showSettings() => openSettings(ref);
     // Taken from the container, not the widget's ref: the microtask may
@@ -206,74 +206,81 @@ class HomeShell extends ConsumerWidget {
       _openRequested(ref, request);
       // Taken: drop it, so the callback it holds is not kept.
       Future.microtask(
-          () => container.read(pageRequestProvider.notifier).state = null);
+        () => container.read(pageRequestProvider.notifier).state = null,
+      );
     });
-    return Scaffold(
-      body: Row(
-        children: [
-          // The rail scrolls when the window is too short for all eight
-          // sections plus the settings button, so the button is always
-          // reachable. IntrinsicHeight lets the trailing Expanded still push
-          // it to the bottom when there is room.
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: IntrinsicHeight(
-                  child: NavigationRail(
-                    selectedIndex: selected.index,
-                    onDestinationSelected: (i) =>
-                        selectSection(ref, DeskSection.values[i]),
-                    labelType: NavigationRailLabelType.all,
-                    leading: _RailLeading(),
-                    trailing: Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: IconButton(
-                            tooltip: 'Ustawienia',
-                            icon: const Icon(Icons.settings_outlined),
-                            onPressed: showSettings,
+    // The mouse's back button goes back, as ⌘[ does (A28 D3).
+    return Listener(
+      onPointerDown: (e) {
+        if (e.buttons & kBackMouseButton != 0) goBack(ref);
+      },
+      child: Scaffold(
+        body: Row(
+          children: [
+            // The rail scrolls when the window is too short for all eight
+            // sections plus the settings button, so the button is always
+            // reachable. IntrinsicHeight lets the trailing Expanded still push
+            // it to the bottom when there is room.
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: NavigationRail(
+                      selectedIndex: selected.index,
+                      onDestinationSelected: (i) =>
+                          selectSection(ref, DeskSection.values[i]),
+                      labelType: NavigationRailLabelType.all,
+                      leading: _RailLeading(),
+                      trailing: Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: IconButton(
+                              tooltip: 'Ustawienia',
+                              icon: const Icon(Icons.settings_outlined),
+                              onPressed: showSettings,
+                            ),
                           ),
                         ),
                       ),
+                      destinations: [
+                        for (final s in DeskSection.values)
+                          NavigationRailDestination(
+                            icon: Icon(s.icon),
+                            label: Text(s.label),
+                          ),
+                      ],
                     ),
-                    destinations: [
-                      for (final s in DeskSection.values)
-                        NavigationRailDestination(
-                          icon: Icon(s.icon),
-                          label: Text(s.label),
-                        ),
-                    ],
                   ),
                 ),
               ),
             ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            // A semantics container of its own: a route's modal barrier
-            // blocks the semantics of what was painted before it in the same
-            // container, which would drop the rail from the accessibility
-            // tree (A18 D5).
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              // Its own key per section: a switch drops the pages of the
-              // section left and builds the new one fresh.
-              child: Navigator(
-                key: ref.watch(sectionNavigatorKeysProvider)[selected],
-                onGenerateRoute: (_) => PageRouteBuilder<void>(
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
-                  pageBuilder: (_, _, _) =>
-                      _sectionBody(selected, showSettings),
+            const VerticalDivider(width: 1),
+            Expanded(
+              // A semantics container of its own: a route's modal barrier
+              // blocks the semantics of what was painted before it in the same
+              // container, which would drop the rail from the accessibility
+              // tree (A18 D5).
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                // Its own key per section: a switch drops the pages of the
+                // section left and builds the new one fresh.
+                child: Navigator(
+                  key: ref.watch(sectionNavigatorKeysProvider)[selected],
+                  onGenerateRoute: (_) => PageRouteBuilder<void>(
+                    transitionDuration: Duration.zero,
+                    reverseTransitionDuration: Duration.zero,
+                    pageBuilder: (_, _, _) =>
+                        _sectionBody(selected, showSettings),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
