@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,14 +179,18 @@ class DeskCommands {
         return;
       default:
     }
+    // The full window first. openFull switches the mode at once and then
+    // moves the native window; the command does not wait for the window
+    // calls (on the Mac they did not all come back, and the command was
+    // lost: A24 D5), only for the frame that shows the shell.
     final presence = _ref.read(menuBarPresenceProvider);
     if (presence.enabled) {
-      await presence.openFull();
+      unawaited(presence.openFull());
     } else {
       _ref.read(windowModeProvider.notifier).state = DeskWindowMode.full;
     }
-    // The shell is shown from the next frame; run the command there.
-    WidgetsBinding.instance.addPostFrameCallback((_) => run(intent));
+    await WidgetsBinding.instance.endOfFrame;
+    run(intent);
   }
 }
 
