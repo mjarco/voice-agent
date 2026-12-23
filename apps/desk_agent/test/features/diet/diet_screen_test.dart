@@ -230,6 +230,12 @@ void main() {
       await t.enterText(find.byKey(const Key('own-meal-search')), 'jaje');
       await t.pumpAndSettle();
       expect(find.text('Inny: jaje'), findsOneWidget);
+      // The row Enter picks is marked.
+      expect(t.widget<ListTile>(find.byKey(const Key('own-meal-om1'))).selected,
+          isTrue);
+      expect(
+          t.widget<ListTile>(find.byKey(const Key('own-meal-other'))).selected,
+          isFalse);
       await press(t, LogicalKeyboardKey.enter);
       expect(repo.calls, contains('eatOwnMeal om1'));
       expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);

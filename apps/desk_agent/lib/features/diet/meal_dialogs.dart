@@ -240,6 +240,11 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
             }
             final shown = filterOwnMeals(all, query: _query);
             final typed = _query.trim();
+            // The row Enter in the field picks is marked, as in the palette
+            // (A30): the first match, else "Inny".
+            final enterOnFirst = typed.isNotEmpty && shown.isNotEmpty;
+            final enterOnOther =
+                typed.isNotEmpty && shown.isEmpty && onOther != null;
             void first() {
               if (shown.isNotEmpty) {
                 widget.onPick(shown.first);
@@ -268,10 +273,11 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
                 Expanded(
                   child: ListView(
                     children: [
-                      for (final m in shown)
+                      for (final (i, m) in shown.indexed)
                         ListTile(
                           key: Key('own-meal-${m.id}'),
                           dense: true,
+                          selected: enterOnFirst && i == 0,
                           title: Text(m.name),
                           subtitle: m.portion.isEmpty ? null : Text(m.portion),
                           trailing: Text('${m.estimate.label} kcal'),
@@ -281,6 +287,7 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
                         ListTile(
                           key: const Key('own-meal-other'),
                           dense: true,
+                          selected: enterOnOther,
                           leading: const Icon(Icons.add, size: 18),
                           title: Text(
                             typed.isEmpty ? 'Inny posiłek…' : 'Inny: $typed',
