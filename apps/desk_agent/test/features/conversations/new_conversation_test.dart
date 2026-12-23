@@ -11,6 +11,7 @@ import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
@@ -156,17 +157,18 @@ void main() {
       expect(find.text('Jak minął dzień?'), findsWidgets);
 
       // The field keeps the cursor after Enter (A15 D5).
-    await t.enterText(find.byKey(const Key('conversation-input')), 'Enterem');
-    await t.testTextInput.receiveAction(TextInputAction.send);
-    await t.pump();
-    final field =
-        t.widget<TextField>(find.byKey(const Key('conversation-input')));
-    expect(field.focusNode!.hasFocus, isTrue);
-    expect(repo.sends.last.content, 'Enterem');
-    repo.stream!.add(const SseEvent(event: 'result', data: _result));
-    await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('conversation-input')), 'Enterem');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pump();
+      final field = t.widget<TextField>(
+        find.byKey(const Key('conversation-input')),
+      );
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(repo.sends.last.content, 'Enterem');
+      repo.stream!.add(const SseEvent(event: 'result', data: _result));
+      await t.pumpAndSettle();
 
-    // The next message goes on in the same session.
+      // The next message goes on in the same session.
       await t.enterText(
         find.byKey(const Key('conversation-input')),
         'A jutro?',
@@ -178,6 +180,59 @@ void main() {
       await t.pumpAndSettle();
     },
   );
+
+  testWidgets('a chat box in a page talks in its subject, does not take the '
+      'cursor, and tells the page after each answer (A28 D7)', (t) async {
+    final repo = ScriptedChat()
+      ..events = {
+        'c-new': [
+          _turn('e1', 'user', 'Dopisz mleko'),
+          _turn('e2', 'agent', 'Dopisane.'),
+        ],
+      };
+    var answered = 0;
+    await t.pumpWidget(
+      host(
+        repo,
+        Scaffold(
+          body: SizedBox(
+            height: 400,
+            child: ConversationDetailScreen.panel(
+              panel: ChatPanelSpec(
+                subject: const UtteranceSubject.matter('m1'),
+                matterTitle: 'Prezenty',
+                title: 'Rozmowa o sprawie',
+                hint: 'Napisz, co zrobić.',
+                onAnswered: () => answered++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Rozmowa o sprawie'), findsOneWidget);
+    expect(find.text('Sprawa: Prezenty'), findsOneWidget);
+    expect(find.text('Napisz, co zrobić.'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    final field = t.widget<TextField>(
+      find.byKey(const Key('conversation-input')),
+    );
+    expect(field.focusNode!.hasFocus, isFalse);
+
+    await t.enterText(
+      find.byKey(const Key('conversation-input')),
+      'Dopisz mleko',
+    );
+    await t.tap(find.byTooltip('Wyślij'));
+    await t.pump();
+    expect(repo.sends.single.subject, {'kind': 'matter', 'matter_id': 'm1'});
+    expect(answered, 0);
+    repo.stream!.add(const SseEvent(event: 'result', data: _result));
+    await t.pumpAndSettle();
+    expect(answered, 1);
+    expect(find.text('Dopisane.'), findsOneWidget);
+  });
 
   Future<Widget> rozmowy(
     ChatRepository repo,

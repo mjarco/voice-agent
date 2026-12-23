@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
@@ -268,13 +269,20 @@ class HomeShell extends ConsumerWidget {
                 explicitChildNodes: true,
                 // Its own key per section: a switch drops the pages of the
                 // section left and builds the new one fresh.
-                child: Navigator(
-                  key: ref.watch(sectionNavigatorKeysProvider)[selected],
-                  onGenerateRoute: (_) => PageRouteBuilder<void>(
-                    transitionDuration: Duration.zero,
-                    reverseTransitionDuration: Duration.zero,
-                    pageBuilder: (_, _, _) =>
-                        _sectionBody(selected, showSettings),
+                // The chat box a page may embed (A28 D7) is the thread of
+                // Rozmowy as a box: built here, so the features need not
+                // import each other.
+                child: ChatPanelHost(
+                  build: (spec, {key}) =>
+                      ConversationDetailScreen.panel(key: key, panel: spec),
+                  child: Navigator(
+                    key: ref.watch(sectionNavigatorKeysProvider)[selected],
+                    onGenerateRoute: (_) => PageRouteBuilder<void>(
+                      transitionDuration: Duration.zero,
+                      reverseTransitionDuration: Duration.zero,
+                      pageBuilder: (_, _, _) =>
+                          _sectionBody(selected, showSettings),
+                    ),
                   ),
                 ),
               ),

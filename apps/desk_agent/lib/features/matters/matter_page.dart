@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -36,6 +38,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// Links whose thread is being looked up for "Przejdź do wątku".
   final Set<String> _finding = {};
+
+  /// The chat box keeps its talk when the page's layout changes (A28 D7).
+  final _chatKey = GlobalKey(debugLabel: 'matter chat');
 
   DateTime _now() => ref.read(mattersClockProvider)();
 
@@ -85,56 +90,88 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return ShortcutScope(
       onRefresh: _reload,
       onNew: canNewMini ? () => _newMini(d.matter.title) : null,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  d?.matter.title ?? 'Sprawa',
-                  key: const Key('matter-title'),
-                  overflow: TextOverflow.ellipsis,
+      // Tab goes to the chat box's field first, then the rest in reading
+      // order (A28 D7; the owner's "przejść tabem do okna czatu").
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Scaffold(
+          appBar: AppBar(
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    d?.matter.title ?? 'Sprawa',
+                    key: const Key('matter-title'),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                if (d != null && !proposed)
+                  IconButton(
+                    key: const Key('matter-edit-title'),
+                    tooltip: 'Zmień tytuł',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _editTitle(d.matter.title),
+                  ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Odśwież',
+                icon: const Icon(Icons.refresh),
+                onPressed: _reload,
               ),
+              // An older PA has no tree (no move route): not offered (A27).
+              if (d != null && !proposed && d.matter.hasTree)
+                IconButton(
+                  key: const Key('matter-move'),
+                  tooltip: 'Przenieś do sprawy…',
+                  icon: const Icon(Icons.drive_file_move_outlined),
+                  onPressed: () => _move(d.matter),
+                ),
               if (d != null && !proposed)
                 IconButton(
-                  key: const Key('matter-edit-title'),
-                  tooltip: 'Zmień tytuł',
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: () => _editTitle(d.matter.title),
+                  key: const Key('matter-delete'),
+                  tooltip: 'Usuń sprawę',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _delete,
                 ),
+              const SizedBox(width: 8),
             ],
           ),
-          actions: [
-            IconButton(
-              tooltip: 'Odśwież',
-              icon: const Icon(Icons.refresh),
-              onPressed: _reload,
-            ),
-            // An older PA has no tree (no move route): not offered (A27).
-            if (d != null && !proposed && d.matter.hasTree)
-              IconButton(
-                key: const Key('matter-move'),
-                tooltip: 'Przenieś do sprawy…',
-                icon: const Icon(Icons.drive_file_move_outlined),
-                onPressed: () => _move(d.matter),
-              ),
-            if (d != null && !proposed)
-              IconButton(
-                key: const Key('matter-delete'),
-                tooltip: 'Usuń sprawę',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _delete,
-              ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: detail.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => SectionError(message: '$e', onRetry: _reload),
-          data: _body,
+          body: detail.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => SectionError(message: '$e', onRetry: _reload),
+            data: _body,
+          ),
         ),
       ),
+    );
+  }
+
+  /// The chat box about the matter (A28 D7): a talk in the matter's subject,
+  /// beside its history; the page reads the matter again after each answer.
+  /// Null for a proposed matter, or where the app gave no box (tests).
+  Widget? _chat(MatterDetail d) {
+    if (d.matter.status == MatterStatus.proposed) return null;
+    final panel = ChatPanelHost.panel(
+      context,
+      ChatPanelSpec(
+        subject: UtteranceSubject.matter(_id),
+        title: 'Rozmowa o sprawie',
+        matterTitle: d.matter.title,
+        hint:
+            'Napisz, co zrobić w tej sprawie. Agent zna jej zadania, '
+            'historię i mini sprawy.',
+        onAnswered: () {
+          if (mounted) _reload();
+        },
+      ),
+      key: _chatKey,
+    );
+    if (panel == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SizedBox(height: 420, child: panel),
     );
   }
 
@@ -155,7 +192,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       _stateCard(d),
       if (!proposed) ...[_miniMatters(d), _agenda(d), _joined(d)],
     ];
-    final right = <Widget>[_history(d)];
+    final chat = _chat(d);
+    final right = <Widget>[?chat, _history(d)];
     return LayoutBuilder(
       builder: (context, box) {
         if (box.maxWidth < 900) {
