@@ -242,7 +242,12 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     // check (with its Cofnij).
     return KeyRow(
       index: widget.index,
-      id: 'item-${item.key}',
+      // A task has PA's key; a meeting has none, so its time and title
+      // with its place name it (two all-day meetings shared one id: both
+      // showed as under the cursor and ↓ could not pass them).
+      id: item.key.isNotEmpty
+          ? 'item-${item.key}'
+          : 'meeting-${widget.index}-${item.time}-${item.title}',
       onOpen: item.isTask && item.routineId.isNotEmpty
           ? () => requestPage(
               ref,
