@@ -11,6 +11,7 @@ import 'package:desk_agent/features/conversations/conversation_detail_screen.dar
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_starter.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
+import 'package:desk_agent/core/shortcuts/picker_search.dart';
 
 /// Rozmowy — the owner's recent conversations with the agent, read from
 /// personal-agent (A3 D9); opening one continues it (A3 D16). A9: it also
@@ -210,15 +211,18 @@ class _MatterPickerState extends ConsumerState<_MatterPicker> {
         height: 420,
         child: Column(
           children: [
-            TextField(
-              key: const Key('matter-picker-filter'),
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Szukaj sprawy…',
-                prefixIcon: Icon(Icons.search),
-                isDense: true,
+            // ↓ to the results, Enter picks the first (A29).
+            PickerSearch(
+              child: TextField(
+                key: const Key('matter-picker-filter'),
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Szukaj sprawy…',
+                  prefixIcon: Icon(Icons.search),
+                  isDense: true,
+                ),
+                onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
               ),
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
             ),
             const SizedBox(height: 8),
             Expanded(
