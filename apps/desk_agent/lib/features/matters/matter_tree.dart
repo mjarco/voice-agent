@@ -375,6 +375,7 @@ class MiniMatterRows extends StatelessWidget {
           else
             KeyRow(
               index: first + i,
+              id: 'mini-${n.id}',
               onOpen: () => onOpen(n.id),
               child: MiniMatterRow(node: n, onOpen: onOpen),
             ),
