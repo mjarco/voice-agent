@@ -406,4 +406,26 @@ void main() {
     await press(t, LogicalKeyboardKey.keyR, meta: true);
     expect(repo.fetches, before + 1);
   });
+
+  testWidgets('the summary is a semantics node of its own, under its row, '
+      'not merged into the Historia title', (t) async {
+    await _wide(t);
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(
+      await _host(
+        _repo(
+          summary: const LinkSummary(text: 'Wybrano książkę.', current: true),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+    await t.pumpAndSettle();
+    final title = t.getSemantics(find.text('Historia'));
+    expect(title.label, isNot(contains('Wybrano książkę.')));
+    final summary = t.getSemantics(find.text('Wybrano książkę.'));
+    expect(summary.label, contains('Wybrano książkę.'));
+    expect(summary.label, isNot(contains('Historia')));
+    semantics.dispose();
+  });
 }

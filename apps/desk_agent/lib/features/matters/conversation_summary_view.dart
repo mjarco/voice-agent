@@ -51,18 +51,23 @@ class ConversationSummaryView extends ConsumerWidget {
         ],
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(104, 0, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ...body,
-          if (actions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(spacing: 8, children: actions),
-            ),
-        ],
+    // A node of its own, so VoiceOver reads the summary under its row and
+    // not merged into the card's title (D14; A18 D5's lesson).
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(104, 0, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...body,
+            if (actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(spacing: 8, children: actions),
+              ),
+          ],
+        ),
       ),
     );
   }
