@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
+import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
 
 void main() {
@@ -69,5 +71,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Strona w pełnym oknie'), findsOneWidget);
     expect(find.byType(MenuBarPopover), findsNothing);
+  });
+
+  testWidgets('a page a section opens stays beside the rail (A18 D1)',
+      (tester) async {
+    // The window's size, so the rail's settings button is on screen.
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const DeskAgentApp(),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> openPage() async {
+      Navigator.of(tester.element(find.byType(TodayScreen))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Strona sekcji')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // The page opens in the section's area: the rail is still there, and
+    // the page has its own way back.
+    await openPage();
+    expect(find.text('Strona sekcji').hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+
+    // The section already shown, picked again: back to its first screen.
+    await tester.tap(find.text('Dziś').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Strona sekcji'), findsNothing);
+    expect(find.byType(TodayScreen), findsOneWidget);
+
+    // Another section drops the page; coming back shows the section fresh.
+    await openPage();
+    await tester.tap(find.text('Agenda').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Strona sekcji'), findsNothing);
+    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    await tester.tap(find.text('Dziś').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Strona sekcji'), findsNothing);
+    expect(find.byType(TodayScreen), findsOneWidget);
+
+    // Settings opens beside the rail too.
+    await tester.tap(find.byTooltip('Ustawienia'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+
+    // A section page is never drawn under the popover either (A15 D6).
+    container.read(windowModeProvider.notifier).state = DeskWindowMode.popover;
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuBarPopover), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+    container.read(windowModeProvider.notifier).state = DeskWindowMode.full;
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the rail stays in the accessibility tree beside a section '
+      '(A18 D5)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: DeskAgentApp()));
+    await tester.pumpAndSettle();
+
+    // A section's route must not block the rail's semantics.
+    expect(find.bySemanticsLabel(RegExp('^Agenda')), findsOneWidget);
+    expect(find.bySemanticsLabel('Ustawienia'), findsOneWidget);
+
+    // Nor a page the section opens.
+    Navigator.of(tester.element(find.byType(TodayScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Strona sekcji')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Agenda')), findsOneWidget);
+    expect(find.bySemanticsLabel('Strona sekcji'), findsOneWidget);
+    semantics.dispose();
   });
 }

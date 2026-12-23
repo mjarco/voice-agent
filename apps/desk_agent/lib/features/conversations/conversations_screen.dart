@@ -102,7 +102,8 @@ class ConversationsScreen extends ConsumerWidget {
 /// What a new conversation is held on (A15 D1).
 enum _NewOn { day, diet, matter }
 
-/// "Nowa" in the header: a new conversation on the day, the diet or a matter.
+/// "Nowa" in the header: a new general conversation, or one on the diet or a
+/// matter.
 /// It opens an empty thread; its first message starts it in personal-agent.
 class _NewConversationButton extends ConsumerWidget {
   const _NewConversationButton();
@@ -130,12 +131,14 @@ class _NewConversationButton extends ConsumerWidget {
       tooltip: 'Nowa rozmowa',
       onSelected: (on) => _open(context, ref, on),
       itemBuilder: (_) => const [
+        // The general conversation, about anything: PA's day subject,
+        // named "Ogólna" so it does not read as about the day only (A18 D4).
         PopupMenuItem(
           key: Key('conversations-new-day'),
           value: _NewOn.day,
           child: ListTile(
-            leading: Icon(Icons.today_outlined),
-            title: Text('O dniu'),
+            leading: Icon(Icons.chat_bubble_outline),
+            title: Text('Ogólna'),
           ),
         ),
         PopupMenuItem(

@@ -13,6 +13,7 @@ import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
+import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
@@ -26,7 +27,7 @@ import 'package:desk_agent/features/conversations/pin_message_dialog.dart';
 /// new turn (A3 D13 read-only, D16 interactive). A shopping proposal the
 /// conversation made stands as a card under its reply, with accept and skip
 /// (A12 D3); a meal a reply logged stands as a card under it, with Popraw and
-/// Cofnij (A13 D6). Pushed over the shell, so it carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
+/// Cofnij (A13 D6). Pushed in the section's area beside the rail (A18 D1), so it carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
 /// conversation whose first message starts it in personal-agent.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
   const ConversationDetailScreen({
@@ -411,6 +412,7 @@ class _Turns extends StatelessWidget {
             mine: t.role == EventRole.user,
             text: t.content,
             time: _time(t.occurredAt ?? t.receivedAt),
+            copyKey: Key('copy-message-${t.eventId}'),
             pin: t.role == EventRole.agent && onPin != null
                 ? _PinAction(
                     eventId: t.eventId,
@@ -468,7 +470,11 @@ class _Bubble extends StatelessWidget {
     required this.time,
     this.faded = false,
     this.pin,
+    this.copyKey,
   });
+
+  /// The copy button's key, for tests and the a11y tree.
+  final Key? copyKey;
 
   final bool mine;
   final String text;
@@ -503,15 +509,29 @@ class _Bubble extends StatelessWidget {
             crossAxisAlignment:
                 mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
-              Text(text,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: onColor)),
-              if (time != null) ...[
-                const SizedBox(height: 4),
-                Text(time!,
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: onColor.withValues(alpha: 0.7))),
-              ],
-              ?pin,
+              // The mouse selects the message's text; the agent's renders
+              // as markdown (A18 D2).
+              SelectionArea(
+                child: MessageText(text: text, markdown: !mine, color: onColor),
+              ),
+              if (time != null)
+                // The time, then copy (A18 D3) and the agent's pin.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(time!,
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: onColor.withValues(alpha: 0.7))),
+                    const SizedBox(width: 4),
+                    CopyMessageButton(
+                      key: copyKey,
+                      text: text,
+                      markdown: !mine,
+                      color: onColor.withValues(alpha: 0.7),
+                    ),
+                    ?pin,
+                  ],
+                ),
             ],
           ),
         ),
@@ -582,21 +602,26 @@ class _Composer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: TextField(
-              key: const Key('conversation-input'),
-              controller: controller,
-              focusNode: focus,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 5,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend(),
-              // Enter sends without dropping the cursor (A15 D5).
-              onEditingComplete: () {},
-              decoration: const InputDecoration(
-                hintText: 'Napisz wiadomość…',
-                border: OutlineInputBorder(),
-                isDense: true,
+            child: Semantics(
+              container: true,
+              // Its own semantics node: without it the field took the whole
+              // page as its node, hiding the turns from VoiceOver (A18 D6).
+              child: TextField(
+                key: const Key('conversation-input'),
+                controller: controller,
+                focusNode: focus,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                // Enter sends without dropping the cursor (A15 D5).
+                onEditingComplete: () {},
+                decoration: const InputDecoration(
+                  hintText: 'Napisz wiadomość…',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
             ),
           ),

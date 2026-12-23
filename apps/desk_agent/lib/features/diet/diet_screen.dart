@@ -73,7 +73,7 @@ class DietScreen extends ConsumerWidget {
   }
 }
 
-/// Pushes one of the diet's pages over the shell; the day is read again when
+/// Pushes one of the diet's pages beside the rail; the day is read again when
 /// it closes.
 Future<void> _push(BuildContext context, WidgetRef ref, Widget page) async {
   final container = ProviderScope.containerOf(context, listen: false);

@@ -8,6 +8,7 @@ import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
+import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
@@ -223,21 +224,33 @@ class _Answer extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(reply, style: theme.textTheme.bodyMedium),
+                    // Selects with the mouse, rendered as markdown, as in
+                    // a thread (A18 D2).
+                    SelectionArea(
+                      child: MessageText(text: reply, markdown: true),
+                    ),
                     for (final a in mealsLogged(actions))
                       MealActionCard(action: a),
                   ],
                 ),
               ),
             ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('quick-continue'),
-                onPressed: () => onContinue(answer),
-                icon: const Icon(Icons.forum_outlined, size: 16),
-                label: const Text('Rozmawiaj dalej'),
-              ),
+            Row(
+              children: [
+                TextButton.icon(
+                  key: const Key('quick-continue'),
+                  onPressed: () => onContinue(answer),
+                  icon: const Icon(Icons.forum_outlined, size: 16),
+                  label: const Text('Rozmawiaj dalej'),
+                ),
+                const Spacer(),
+                // Copies the answer (A18 D3).
+                CopyMessageButton(
+                  key: const Key('quick-copy'),
+                  text: reply,
+                  markdown: true,
+                ),
+              ],
             ),
           ],
         );
