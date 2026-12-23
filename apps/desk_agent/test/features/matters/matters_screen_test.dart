@@ -471,7 +471,13 @@ void main() {
         },
       );
       final repo = FakeMattersRepository(
-        matters: [root, c1],
+        matters: [
+          root,
+          c1,
+          _m('g1', 'Pomysły', 'active', more: {'parent_id': 'c1'}),
+          _m('other', 'Święta', 'active'),
+          _m('done', 'Stare', 'closed'),
+        ],
         details: {
           'root': MatterDetail(
             matter: root,
@@ -553,6 +559,53 @@ void main() {
       await t.tap(find.byKey(const Key('matter-path-root')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('matter-tree-row-c1')), findsOneWidget);
+    });
+
+    testWidgets('"Przenieś do sprawy…" moves a mini matter under another '
+        'matter or to the top', (t) async {
+      final repo = await open(t, 'c1');
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-move-dialog')), findsOneWidget);
+      // Not itself, not below it, not its parent, not a closed one.
+      expect(find.byKey(const Key('matter-move-pick-other')), findsOneWidget);
+      for (final id in ['c1', 'g1', 'root', 'done']) {
+        expect(find.byKey(Key('matter-move-pick-$id')), findsNothing);
+      }
+      await t.tap(find.byKey(const Key('matter-move-pick-other')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['move c1 to other']);
+      expect(find.text('Przeniesiono: Święta'), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-move-top')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, 'move c1 to top');
+    });
+
+    testWidgets('a top-level matter cannot go to the top; a refused move '
+        'says why', (t) async {
+      final repo = await open(t, 'root');
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-move-top')), findsNothing);
+      // Its whole tree is below it: none of it is offered.
+      for (final id in ['root', 'c1', 'g1']) {
+        expect(find.byKey(Key('matter-move-pick-$id')), findsNothing);
+      }
+      repo.error = MatterRefusedException(
+        'title_taken',
+        'Sprawa o tym tytule już istnieje',
+      );
+      await t.tap(find.byKey(const Key('matter-move-pick-other')));
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          'Nie udało się przenieść sprawy: Sprawa o tym tytule już istnieje',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a closed matter offers no new mini matter', (t) async {

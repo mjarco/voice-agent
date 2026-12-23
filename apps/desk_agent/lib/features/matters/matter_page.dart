@@ -105,6 +105,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             ),
             if (d != null && !proposed)
               IconButton(
+                key: const Key('matter-move'),
+                tooltip: 'Przenieś do sprawy…',
+                icon: const Icon(Icons.drive_file_move_outlined),
+                onPressed: () => _move(d.matter),
+              ),
+            if (d != null && !proposed)
+              IconButton(
                 key: const Key('matter-delete'),
                 tooltip: 'Usuń sprawę',
                 icon: const Icon(Icons.delete_outline),
@@ -320,6 +327,24 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
       ],
     );
+  }
+
+  /// "Przenieś do sprawy…": under another matter, or to the top.
+  Future<void> _move(MatterSummary m) async {
+    final target = await pickMoveTarget(context, matter: m);
+    if (target == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _run(
+      'przenieść sprawy',
+      (r) => r.moveMatter(_id, parentId: target.parentId),
+    );
+    if (ok) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Przeniesiono: ${target.label}')),
+        );
+    }
   }
 
   Future<void> _newMini(String parentTitle) async {
