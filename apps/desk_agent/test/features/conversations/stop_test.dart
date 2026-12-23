@@ -9,6 +9,7 @@ import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
@@ -209,8 +210,11 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+        // The window's shortcuts carry Esc to the thread (A24 D1).
         child: MaterialApp(
-          home: ConversationDetailScreen(conversation: _conversation),
+          home: DeskKeys(
+            child: ConversationDetailScreen(conversation: _conversation),
+          ),
         ),
       ),
     );

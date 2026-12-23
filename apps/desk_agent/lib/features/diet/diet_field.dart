@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/ask_controller.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
@@ -91,12 +91,12 @@ class _DietFieldState extends ConsumerState<DietField> {
     });
     final sending = ask is QuickSending;
 
-    return CallbackShortcuts(
-      bindings: {
-        // Esc stops an answer in flight, as in a thread.
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (sending) _stop();
-        },
+    return ShortcutScope(
+      // Esc stops an answer in flight, as in a thread (A24 D1).
+      stopAnswer: () {
+        if (!sending) return false;
+        _stop();
+        return true;
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,0 +1,300 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
+import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
+import 'package:desk_agent/features/settings/settings_screen.dart';
+
+/// Whether the keyboard focus is in an editable text field. Its own keys win
+/// there: the Ctrl+letter family (⌃A line start, ⌃D delete, ⌃P line up…)
+/// and the list keys (A24 D1).
+bool focusInText() {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null) return false;
+  return context.widget is EditableText ||
+      context.findAncestorWidgetOfExactType<EditableText>() != null;
+}
+
+/// What the desk's shortcuts do (A24): one handler for the window's key
+/// bindings and the macOS menu bar, so a key and a menu item always do the
+/// same. [allowed] says whether a command applies now; a key that does not
+/// apply goes on to the rest of the window (a text field, a focused button).
+class DeskCommands {
+  DeskCommands(this._ref);
+
+  final WidgetRef _ref;
+
+  bool get _popover => _ref.read(windowModeProvider) == DeskWindowMode.popover;
+
+  /// A dialog or a menu is open over the whole window (on the root
+  /// navigator, which the window's bindings do not reach): the menu bar's
+  /// items wait until it closes.
+  bool get _dialogOpen =>
+      _ref.read(rootNavigatorKeyProvider).currentState?.canPop() ?? false;
+
+  ShortcutTargets get _targets => _ref.read(shortcutTargetsProvider);
+
+  bool allowed(DeskIntent intent) {
+    if (_dialogOpen) return false;
+    if (intent.yieldsToText && focusInText()) return false;
+    final command = intent.command;
+    if (_popover) {
+      return switch (command) {
+        DeskCommand.section ||
+        DeskCommand.settings ||
+        DeskCommand.shortcuts => true,
+        DeskCommand.copyAnswer => _popoverAnswer != null,
+        DeskCommand.escape =>
+          _ref.read(quickAskControllerProvider) is QuickSending,
+        _ => false,
+      };
+    }
+    return switch (command) {
+      DeskCommand.section ||
+      DeskCommand.settings ||
+      DeskCommand.shortcuts ||
+      DeskCommand.escape ||
+      DeskCommand.back => true,
+      DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
+      DeskCommand.focusField =>
+        _targets.resolve((s) => s.scope.onFocusField) != null,
+      DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
+      DeskCommand.copyAnswer => _lastAnswer != null,
+      DeskCommand.up || DeskCommand.down => _targets.list != null,
+      DeskCommand.open => _targets.list?.current?.row.onOpen != null,
+      DeskCommand.done => _targets.list?.current?.row.onDone != null,
+      DeskCommand.delete => _targets.list?.current?.row.onDelete != null,
+    };
+  }
+
+  /// Runs [intent] when it applies; true when it did.
+  bool run(DeskIntent intent) {
+    if (!allowed(intent)) return false;
+    if (_popover) {
+      _runInPopover(intent);
+      return true;
+    }
+    switch (intent.command) {
+      case DeskCommand.section:
+        selectSection(_ref, intent.section!);
+      case DeskCommand.settings:
+        openSettings(_ref);
+      case DeskCommand.shortcuts:
+        showShortcutList(_ref);
+      case DeskCommand.newItem:
+        _targets.resolve((s) => s.scope.onNew)?.call();
+      case DeskCommand.focusField:
+        _targets.resolve((s) => s.scope.onFocusField)?.call();
+      case DeskCommand.refresh:
+        _targets.resolve((s) => s.scope.onRefresh)?.call();
+      case DeskCommand.back:
+        currentSectionNavigator(_ref)?.maybePop();
+      case DeskCommand.escape:
+        _escape();
+      case DeskCommand.copyAnswer:
+        _copy(_lastAnswer);
+      case DeskCommand.up:
+        _targets.list?.move(-1);
+      case DeskCommand.down:
+        _targets.list?.move(1);
+      case DeskCommand.open:
+        _targets.list?.current?.row.onOpen?.call();
+      case DeskCommand.done:
+        _targets.list?.current?.row.onDone?.call();
+      case DeskCommand.delete:
+        _targets.list?.current?.row.onDelete?.call();
+    }
+    return true;
+  }
+
+  /// Esc: an answer being written stops first; then a page goes back; then
+  /// the cursor leaves its text field, so the list keys work again.
+  void _escape() {
+    if (_targets.resolve(
+          (s) => s.scope.stopAnswer?.call() == true ? true : null,
+        ) ??
+        false) {
+      return;
+    }
+    final navigator = currentSectionNavigator(_ref);
+    if (navigator != null && navigator.canPop()) {
+      navigator.maybePop();
+      return;
+    }
+    if (focusInText()) FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  String? get _lastAnswer {
+    final text = _targets.resolve((s) {
+      final t = s.scope.lastAnswer?.call();
+      return t == null || t.trim().isEmpty ? null : t;
+    });
+    return text;
+  }
+
+  String? get _popoverAnswer {
+    final state = _ref.read(quickAskControllerProvider);
+    return state is QuickAnswered && state.reply.trim().isNotEmpty
+        ? state.reply
+        : null;
+  }
+
+  void _copy(String? text) {
+    if (text == null) return;
+    Clipboard.setData(ClipboardData(text: text));
+    if (_popover) return;
+    _ref.read(scaffoldMessengerKeyProvider).currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Skopiowano odpowiedź agenta')),
+      );
+  }
+
+  /// In the popover: what opens a part of the full window opens the full
+  /// window first; ⌘⇧C copies the popover's answer, Esc stops it.
+  Future<void> _runInPopover(DeskIntent intent) async {
+    switch (intent.command) {
+      case DeskCommand.copyAnswer:
+        _copy(_popoverAnswer);
+        return;
+      case DeskCommand.escape:
+        _ref.read(quickAskControllerProvider.notifier).stop();
+        return;
+      default:
+    }
+    final presence = _ref.read(menuBarPresenceProvider);
+    if (presence.enabled) {
+      await presence.openFull();
+    } else {
+      _ref.read(windowModeProvider.notifier).state = DeskWindowMode.full;
+    }
+    // The shell is shown from the next frame; run the command there.
+    WidgetsBinding.instance.addPostFrameCallback((_) => run(intent));
+  }
+}
+
+/// Settings beside the rail, in the section's area (A18 D1). Once: a second
+/// ⌘, with Settings shown does nothing.
+void openSettings(WidgetRef ref) {
+  final navigator = currentSectionNavigator(ref);
+  if (navigator == null) return;
+  Route<Object?>? top;
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  if (top?.settings.name == SettingsScreen.routeName) return;
+  navigator.push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: SettingsScreen.routeName),
+      builder: (_) => const SettingsScreen(),
+    ),
+  );
+}
+
+/// ⌘/: the list of shortcuts, grouped as in the menu bar.
+void showShortcutList(WidgetRef ref) {
+  final context = ref.read(rootNavigatorKeyProvider).currentContext;
+  if (context == null) return;
+  showDialog<void>(context: context, builder: (_) => const ShortcutList());
+}
+
+/// The list of the desk's shortcuts (⌘/), from the same table as the keys
+/// and the menu bar.
+class ShortcutList extends StatelessWidget {
+  const ShortcutList({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Skróty klawiszowe'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final group in DeskShortcutGroup.values) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 4),
+                  child: Text(group.label, style: theme.textTheme.titleSmall),
+                ),
+                for (final s in deskShortcuts.where((s) => s.group == group))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 90,
+                          child: Text(
+                            s.keys,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: Text(s.label)),
+                      ],
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
+                'Ctrl + litera, strzałki, Enter, Spacja i ⌘⌫ działają w polu. '
+                'Esc wychodzi z pola.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Zamknij'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The window's key bindings (A24 D1): every shortcut of [deskShortcuts],
+/// run by [DeskCommands]. Wraps the whole window, the popover too.
+class DeskKeys extends ConsumerWidget {
+  const DeskKeys({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final commands = DeskCommands(ref);
+    return Shortcuts(
+      shortcuts: deskKeyBindings,
+      child: Actions(
+        actions: {DeskIntent: _DeskAction(commands)},
+        child: child,
+      ),
+    );
+  }
+}
+
+class _DeskAction extends Action<DeskIntent> {
+  _DeskAction(this._commands);
+
+  final DeskCommands _commands;
+
+  @override
+  bool isEnabled(DeskIntent intent) => _commands.allowed(intent);
+
+  @override
+  Object? invoke(DeskIntent intent) => _commands.run(intent);
+}

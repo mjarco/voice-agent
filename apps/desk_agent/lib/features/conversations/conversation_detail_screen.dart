@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -12,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -282,12 +282,13 @@ class _ConversationDetailScreenState
 
     final sending = send is ChatSending;
     final theme = Theme.of(context);
-    return CallbackShortcuts(
-      bindings: {
-        // Esc stops an answer in flight, as the stop button does.
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (sending) _stop();
-        },
+    return ShortcutScope(
+      // Esc stops an answer in flight, as the stop button does; with none,
+      // Esc goes back from the thread (A24 D1).
+      stopAnswer: () {
+        if (!sending) return false;
+        _stop();
+        return true;
       },
       child: Scaffold(
       appBar: AppBar(

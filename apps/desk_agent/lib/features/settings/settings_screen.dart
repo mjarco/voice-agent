@@ -10,6 +10,9 @@ import 'package:desk_agent/core/login_item/login_item.dart';
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
+  /// The route's name, so ⌘, does not open Settings twice (A24).
+  static const routeName = 'settings';
+
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
