@@ -114,7 +114,10 @@ class RootWindow extends ConsumerWidget {
   }
 }
 
-/// The full window's own navigator, with [HomeShell] at its root.
+/// The full window's own navigator, with [HomeShell] at its root. Pages open
+/// in the section's navigator inside the shell (A18 D1); this one stays as the
+/// guard of A15 D6, so nothing pushed from the shell ever reaches the root
+/// navigator under the popover.
 class _ShellNavigator extends StatelessWidget {
   const _ShellNavigator();
 
@@ -127,12 +130,24 @@ class _ShellNavigator extends StatelessWidget {
   }
 }
 
+/// The full window: the rail, and beside it the selected section with the
+/// pages it opens (A18 D1).
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
+
+  void _select(WidgetRef ref, DeskSection section) {
+    if (section == ref.read(selectedSectionProvider)) {
+      // The section already shown: back to its first screen.
+      currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
+      return;
+    }
+    ref.read(selectedSectionProvider.notifier).state = section;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSectionProvider);
+    void openSettings() => _openSettings(ref);
     return Scaffold(
       body: Row(
         children: [
@@ -147,9 +162,8 @@ class HomeShell extends ConsumerWidget {
                 child: IntrinsicHeight(
                   child: NavigationRail(
                     selectedIndex: selected.index,
-                    onDestinationSelected: (i) => ref
-                        .read(selectedSectionProvider.notifier)
-                        .state = DeskSection.values[i],
+                    onDestinationSelected: (i) =>
+                        _select(ref, DeskSection.values[i]),
                     labelType: NavigationRailLabelType.all,
                     leading: _RailLeading(),
                     trailing: Expanded(
@@ -160,7 +174,7 @@ class HomeShell extends ConsumerWidget {
                           child: IconButton(
                             tooltip: 'Ustawienia',
                             icon: const Icon(Icons.settings_outlined),
-                            onPressed: () => _openSettings(context),
+                            onPressed: openSettings,
                           ),
                         ),
                       ),
@@ -178,36 +192,48 @@ class HomeShell extends ConsumerWidget {
             ),
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: _sectionBody(context, selected)),
+          Expanded(
+            // Its own key per section: a switch drops the pages of the
+            // section left and builds the new one fresh.
+            child: Navigator(
+              key: ref.watch(sectionNavigatorKeysProvider)[selected],
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => _sectionBody(selected, openSettings),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _sectionBody(BuildContext context, DeskSection section) {
+  Widget _sectionBody(DeskSection section, VoidCallback openSettings) {
     switch (section) {
       case DeskSection.dzis:
-        return TodayScreen(onOpenSettings: () => _openSettings(context));
+        return TodayScreen(onOpenSettings: openSettings);
       case DeskSection.agenda:
-        return AgendaScreen(onOpenSettings: () => _openSettings(context));
+        return AgendaScreen(onOpenSettings: openSettings);
       case DeskSection.sprawy:
-        return MattersScreen(onOpenSettings: () => _openSettings(context));
+        return MattersScreen(onOpenSettings: openSettings);
       case DeskSection.zakupy:
-        return ShoppingScreen(onOpenSettings: () => _openSettings(context));
+        return ShoppingScreen(onOpenSettings: openSettings);
       case DeskSection.rozmowy:
-        return ConversationsScreen(onOpenSettings: () => _openSettings(context));
+        return ConversationsScreen(onOpenSettings: openSettings);
       case DeskSection.jedzenie:
-        return DietScreen(onOpenSettings: () => _openSettings(context));
+        return DietScreen(onOpenSettings: openSettings);
       case DeskSection.pinezki:
-        return PinsScreen(onOpenSettings: () => _openSettings(context));
+        return PinsScreen(onOpenSettings: openSettings);
       case DeskSection.miejsca:
-        return PlacesScreen(onOpenSettings: () => _openSettings(context));
+        return PlacesScreen(onOpenSettings: openSettings);
     }
   }
 }
 
-void _openSettings(BuildContext context) {
-  Navigator.of(context).push(
+/// Settings opens beside the rail too, in the section's area (A18 D1).
+void _openSettings(WidgetRef ref) {
+  currentSectionNavigator(ref)?.push(
     MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
   );
 }

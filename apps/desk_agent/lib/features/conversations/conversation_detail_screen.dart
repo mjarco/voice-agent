@@ -26,7 +26,7 @@ import 'package:desk_agent/features/conversations/pin_message_dialog.dart';
 /// new turn (A3 D13 read-only, D16 interactive). A shopping proposal the
 /// conversation made stands as a card under its reply, with accept and skip
 /// (A12 D3); a meal a reply logged stands as a card under it, with Popraw and
-/// Cofnij (A13 D6). Pushed over the shell, so it carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
+/// Cofnij (A13 D6). Pushed in the section's area beside the rail (A18 D1), so it carries its own AppBar. A15 D1: opened as a [ConversationDraft], it is a new
 /// conversation whose first message starts it in personal-agent.
 class ConversationDetailScreen extends ConsumerStatefulWidget {
   const ConversationDetailScreen({
