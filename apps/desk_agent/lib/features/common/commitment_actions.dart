@@ -16,15 +16,22 @@ class CommitmentMatterLink extends ConsumerWidget {
     required this.matterId,
     required this.matterTitle,
     this.onClosed,
+    this.path,
   });
 
   final String matterId;
   final String matterTitle;
   final VoidCallback? onClosed;
 
+  /// The titles from the top-level matter down to this one, when the caller
+  /// has them (Dziś's next step carries its path); else read from
+  /// [matterPathsProvider].
+  final List<String>? path;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final path = ref.watch(matterPathsProvider).valueOrNull?[matterId];
+    final path =
+        this.path ?? ref.watch(matterPathsProvider).valueOrNull?[matterId];
     final title = path != null && path.length > 1
         ? path.join(' › ')
         : matterTitle.trim().isEmpty

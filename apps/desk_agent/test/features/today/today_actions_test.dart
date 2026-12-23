@@ -319,4 +319,50 @@ void main() {
     expect(find.text('Dom › Rachunki domowe'), findsOneWidget);
     expect(find.text('Rachunki domowe'), findsNothing);
   });
+
+  testWidgets('the next step of a matter is a hint with its path (A27)',
+      (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-22',
+      'agenda': {'items': []},
+      'next_step': {
+        'routine_id': 'r9',
+        'title': 'Wybrać prezent',
+        'matter_id': 'c1',
+        'matter_title': 'Prezent dla mamy',
+        'path': ['Prezenty', 'Prezent dla mamy'],
+        'due_on': '2026-12-24',
+        'line': 'Następny krok w sprawie Prezenty › Prezent dla mamy: '
+            'Wybrać prezent',
+      },
+    });
+    await t.pumpWidget(await _host(_Today(view), _Story(), pending: const []));
+    await t.pumpAndSettle();
+    expect(find.text('Następny krok'), findsOneWidget);
+    expect(find.byKey(const Key('today-next-step')), findsOneWidget);
+    expect(find.text('Wybrać prezent'), findsOneWidget);
+    expect(find.text('na 24.12'), findsOneWidget);
+    expect(find.text('Prezenty › Prezent dla mamy'), findsOneWidget);
+
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    await t.tap(find.text('Prezenty › Prezent dla mamy'));
+    await t.pump();
+    expect(
+      (container.read(pageRequestProvider)! as MatterPageRequest).matterId,
+      'c1',
+    );
+    await t.tap(find.byKey(const Key('today-next-step-talk')));
+    await t.pump();
+    final talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Wybrać prezent”: ');
+    expect(talk.matterId, 'c1');
+  });
+
+  testWidgets('no next step from PA (or an older one): no hint', (t) async {
+    await t.pumpWidget(await _host(_Today(_view), _Story()));
+    await t.pumpAndSettle();
+    expect(find.text('Następny krok'), findsNothing);
+    expect(find.byKey(const Key('today-next-step')), findsNothing);
+  });
 }
