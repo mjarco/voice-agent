@@ -1,21 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
-import 'package:pa_core/core/network/sse_client.dart';
-import 'package:pa_core/features/chat/data/api_chat_repository.dart';
-import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
-import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/core/chat_repository_provider.dart';
 
-final _sseClientProvider = Provider<SseClient>((ref) {
-  return SseClient(apiClient: ref.watch(apiClientProvider));
-});
-
-final chatRepositoryProvider = Provider<ChatRepository>((ref) {
-  return ApiChatRepository(
-    apiClient: ref.watch(apiClientProvider),
-    sseClient: ref.watch(_sseClientProvider),
-  );
-});
+export 'package:desk_agent/core/chat_repository_provider.dart'
+    show chatRepositoryProvider;
 
 /// The owner's recent conversations with the agent, read from personal-agent
 /// (`GET /conversations`). Read-only in this slice (A3 D9); opening a

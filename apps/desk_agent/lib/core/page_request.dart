@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
 
 /// A page one section asks to open that another feature builds (A23): a
-/// matter's page from Agenda or Dziś, a conversation about a commitment. The
+/// matter's page from Agenda or Dziś, a conversation about a commitment, a
+/// conversation to go on with (A19). The
 /// shell (app level, which may import every feature) takes the request and
 /// pushes the page onto the shown section's navigator (A18 D1), so it opens
 /// beside the rail and Back returns to the row it came from. In core so the
@@ -38,6 +40,14 @@ class TalkPageRequest extends PageRequest {
   final String text;
   final String? matterId;
   final String? matterTitle;
+}
+
+/// A conversation PA already holds, to go on with it in its thread (A19:
+/// "Rozmawiaj dalej" under Jedzenie's answer).
+class ConversationPageRequest extends PageRequest {
+  const ConversationPageRequest(this.conversation, {super.onClosed});
+
+  final Conversation conversation;
 }
 
 final pageRequestProvider = StateProvider<PageRequest?>((ref) => null);

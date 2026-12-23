@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/diet_writes.dart';
+import 'package:desk_agent/features/common/ask_controller.dart';
 import 'package:desk_agent/features/diet/diet_days.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
@@ -59,5 +62,16 @@ void dietChangedBy(void Function(ProviderOrFamily) invalidate) {
     invalidate(p);
   }
 }
+
+/// Jedzenie's field (A19): each line a new diet conversation, answered under
+/// the field. autoDispose: it lives while Jedzenie is shown, pages opened
+/// beside the rail included, and a switch of section drops the answer.
+final dietAskControllerProvider =
+    StateNotifierProvider.autoDispose<QuickAskController, QuickAskState>((ref) {
+  return QuickAskController(
+    ref.watch(chatRepositoryProvider),
+    subject: UtteranceSubject.diet,
+  );
+});
 
 void dietChanged(WidgetRef ref) => dietChangedBy(ref.invalidate);

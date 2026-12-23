@@ -5,6 +5,7 @@ import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/meal_correction_dialog.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/diet/diet_field.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/features/diet/menu_screen.dart';
@@ -12,7 +13,8 @@ import 'package:desk_agent/features/diet/recipes_screen.dart';
 import 'package:desk_agent/features/diet/target_screen.dart';
 
 /// Jedzenie — the owner's diet today, read from personal-agent and written
-/// in place (A13 D1): Zjedzone on a planned meal, Z własnych (an own meal
+/// in place (A13 D1). At the top a field to the diet agent, its reply under
+/// it (A19). Zjedzone on a planned meal, Z własnych (an own meal
 /// eaten now), Inny posiłek (name and kcal, the web's form), and a click on
 /// an eaten meal opens its correction, with Usuń. Jadłospis, Przepisy and Cel
 /// are pages pushed from the header (D3–D5).
@@ -58,6 +60,11 @@ class DietScreen extends ConsumerWidget {
           ],
         ),
         const Divider(height: 1),
+        // Above the day, so it stays while the day is read or fails.
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: DietField(),
+        ),
         Expanded(
           child: day.when(
             loading: () => const Center(child: CircularProgressIndicator()),
