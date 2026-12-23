@@ -120,13 +120,17 @@ class _TodayBody extends ConsumerWidget {
               KeyRow(
                 index: view.agenda.items.length + i,
                 id: 'matter-${m.id}',
-                onOpen: () => requestPage(
-                  ref,
-                  MatterPageRequest(
-                    m.id,
-                    onClosed: () => ref.invalidate(todayProvider),
-                  ),
-                ),
+                onOpen: () {
+                  final container =
+                      ProviderScope.containerOf(context, listen: false);
+                  requestPage(
+                    ref,
+                    MatterPageRequest(
+                      m.id,
+                      onClosed: () => container.invalidate(todayProvider),
+                    ),
+                  );
+                },
                 child: ListTile(
                   dense: true,
                   title: Text(m.title),
@@ -167,6 +171,8 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final undo = widget.item.undo;
     final repo = ref.read(todayRepositoryProvider);
+    // Cofnij may be pressed after the row, or Dziś, is gone (A24 D7).
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await repo.run(action);
       messenger?.showSnackBar(SnackBar(
@@ -182,7 +188,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                     messenger.showSnackBar(
                         SnackBar(content: Text('Nie cofnięto: $e')));
                   }
-                  ref.invalidate(todayProvider);
+                  container.invalidate(todayProvider);
                 },
               ),
       ));
@@ -190,7 +196,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       messenger?.showSnackBar(SnackBar(content: Text('$failed: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
-      ref.invalidate(todayProvider);
+      container.invalidate(todayProvider);
     }
   }
 

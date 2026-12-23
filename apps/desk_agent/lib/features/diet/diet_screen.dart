@@ -310,7 +310,11 @@ class _DietBody extends ConsumerWidget {
                   index: i,
                   id: 'meal-${m.id}',
                   onOpen: () async {
-                    if (await showMealCorrection(context, m)) dietChanged(ref);
+                    final container =
+                        ProviderScope.containerOf(context, listen: false);
+                    if (await showMealCorrection(context, m)) {
+                      dietChangedBy(container.invalidate);
+                    }
                   },
                   onDelete: () => _removeMealByKey(context, ref, m),
                   child: _MealRow(meal: m),

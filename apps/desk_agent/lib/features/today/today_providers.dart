@@ -59,11 +59,13 @@ final todayAgendaRepositoryProvider = Provider<AgendaRepository>((ref) {
 /// Empty when it cannot be read: the rows then show no matter.
 final todayMattersProvider =
     FutureProvider.autoDispose<Map<String, AgendaRoutineItem>>((ref) async {
+  // Both watched before the first await: a watch after it is not
+  // reliably tracked (A24 D7, from the stack review).
+  final repo = ref.watch(todayAgendaRepositoryProvider);
   final view = await ref.watch(todayProvider.future);
   if (view.day.isEmpty) return const {};
   try {
-    final agenda =
-        await ref.watch(todayAgendaRepositoryProvider).fetchAgenda(view.day);
+    final agenda = await repo.fetchAgenda(view.day);
     return {
       for (final r in agenda.routineItems)
         if (r.matterId != null) r.routineId: r,

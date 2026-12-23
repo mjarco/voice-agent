@@ -160,6 +160,7 @@ Future<Widget> _host({
   required String? apiBaseUrl,
   required ShoppingRepository repo,
   FakeShoppingProposals? proposals,
+  Widget body = const ShoppingScreen(),
 }) async {
   SharedPreferences.setMockInitialValues(
     apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl},
@@ -176,8 +177,8 @@ Future<Widget> _host({
         proposals ?? FakeShoppingProposals(),
       ),
     ],
-    child: const MaterialApp(
-      home: DeskKeys(child: Scaffold(body: ShoppingScreen())),
+    child: MaterialApp(
+      home: DeskKeys(child: Scaffold(body: body)),
     ),
   );
 }
@@ -229,6 +230,32 @@ void main() {
       await press(t, LogicalKeyboardKey.arrowDown);
       await hold(t, LogicalKeyboardKey.backspace, meta: true);
       expect(repo.calls, ['bought:1:-', 'remove:2']);
+    });
+
+    testWidgets('Cofnij still works after the owner left Zakupy (D7)',
+        (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      final shown = ValueNotifier(true);
+      await t.pumpWidget(await _host(
+        apiBaseUrl: _url,
+        repo: repo,
+        body: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, _) =>
+              on ? const ShoppingScreen() : const Text('inna sekcja'),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:1:-']);
+      shown.value = false;
+      await t.pump();
+      expect(find.text('inna sekcja'), findsOneWidget);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['bought:1:-', 'restore:1']);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('Enter opens the row; ↑ first goes to the last row',

@@ -72,11 +72,12 @@ class ConversationsScreen extends ConsumerWidget {
     // ⌘R read again (A24 D3). The other subjects stay in "Nowa".
     return ShortcutScope(
       onNew: () async {
+        final container = ProviderScope.containerOf(context, listen: false);
         await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) =>
               const ConversationDetailScreen.draft(draft: ConversationDraft.day),
         ));
-        ref.invalidate(conversationsProvider);
+        container.invalidate(conversationsProvider);
       },
       onRefresh: () => ref.invalidate(conversationsProvider),
       child: Column(
