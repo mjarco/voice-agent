@@ -74,3 +74,7 @@ String kindLabel(RoutineKind k) => switch (k) {
   RoutineKind.oneOff => 'Jednorazowa',
   RoutineKind.someday => 'Kiedyś',
 };
+
+/// A routine held because its matter is closed (`matter_closed`, A27): the
+/// owner reopens the matter to bring it back.
+const matterClosedLabel = 'sprawa zamknięta';

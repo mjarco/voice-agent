@@ -1,26 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/matter_paths.dart';
 import 'package:desk_agent/core/page_request.dart';
 
 /// The matter a commitment belongs to, beside the commitment in Agenda and
 /// Dziś (A23): its title as a link that opens the matter's page beside the
-/// rail. [onClosed] reads the row's section again after Back.
+/// rail. [onClosed] reads the row's section again after Back. A mini
+/// matter shows its path, "Prezenty › Prezent dla mamy" (A27), read from
+/// [matterPathsProvider]; the title alone until it is read, or when it
+/// cannot be.
 class CommitmentMatterLink extends ConsumerWidget {
   const CommitmentMatterLink({
     super.key,
     required this.matterId,
     required this.matterTitle,
     this.onClosed,
+    this.path,
   });
 
   final String matterId;
   final String matterTitle;
   final VoidCallback? onClosed;
 
+  /// The titles from the top-level matter down to this one, when the caller
+  /// has them (Dziś's next step carries its path); else read from
+  /// [matterPathsProvider].
+  final List<String>? path;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final title = matterTitle.trim().isEmpty ? 'Sprawa' : matterTitle.trim();
+    final path =
+        this.path ?? ref.watch(matterPathsProvider).valueOrNull?[matterId];
+    final title = path != null && path.length > 1
+        ? path.join(' › ')
+        : matterTitle.trim().isEmpty
+        ? 'Sprawa'
+        : matterTitle.trim();
     return Tooltip(
       message: 'Otwórz sprawę',
       child: TextButton.icon(
@@ -44,6 +60,13 @@ class CommitmentMatterLink extends ConsumerWidget {
 /// commitment, and the owner completes it with what they want (put it off,
 /// split it, find something out) before sending.
 String talkLine(String name) => 'O zadaniu „${name.trim()}”: ';
+
+/// The first line of a talk that turns the task [name] into a mini matter
+/// (A27): the matter's agent splits a task when asked to (personal-agent's
+/// `split_task`, A26), opening a mini matter of the task's name with its
+/// steps. The owner names the steps after the colon, or leaves them to the
+/// agent.
+String splitLine(String name) => 'Rozbij zadanie „${name.trim()}” na kroki: ';
 
 /// "Porozmawiaj" on a commitment (A23; the exploration's 07 §2 point 1): a new
 /// conversation beside the rail, in the commitment's matter when it has one

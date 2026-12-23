@@ -12,7 +12,9 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:flutter/services.dart';
@@ -169,6 +171,88 @@ Future<void> _wide(WidgetTester t) async {
   addTearDown(t.view.reset);
 }
 
+/// A tree as A25's PA sends it: "Prezenty" with "Prezent dla mamy" (which
+/// holds "Pomysły") and a closed "Kartki", flat, in the server's order.
+FakeMattersRepository _treeRepo() {
+  Map<String, dynamic> progress(
+    int done,
+    int open, {
+    int overdue = 0,
+    Map<String, dynamic>? next,
+  }) => {
+    'done': done,
+    'open': open,
+    'overdue': overdue,
+    'held': 0,
+    'next': next,
+  };
+  final next = {
+    'routine_id': 'r9',
+    'name': 'Wybrać prezent',
+    'matter_id': 'c1',
+    'matter_title': 'Prezent dla mamy',
+    'due_on': '2026-12-20',
+    'overdue': true,
+  };
+  return FakeMattersRepository(
+    matters: [
+      _m(
+        'root',
+        'Prezenty',
+        'active',
+        more: {
+          'children': ['c1', 'c2'],
+          'progress': progress(1, 3, overdue: 1, next: next),
+        },
+      ),
+      _m(
+        'c1',
+        'Prezent dla mamy',
+        'active',
+        more: {
+          'parent_id': 'root',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+          ],
+          'depth': 1,
+          'children': ['g1'],
+          'progress': progress(0, 2, overdue: 1, next: next),
+        },
+      ),
+      _m(
+        'g1',
+        'Pomysły',
+        'active',
+        more: {
+          'parent_id': 'c1',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+            {'id': 'c1', 'title': 'Prezent dla mamy'},
+          ],
+          'depth': 2,
+        },
+      ),
+      _m('solo', 'Remont łazienki', 'active'),
+      _m(
+        'c2',
+        'Kartki',
+        'closed',
+        more: {
+          'parent_id': 'root',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+          ],
+          'depth': 1,
+          'children': ['g2'],
+          'closed_reason': 'last_task',
+          'progress': progress(1, 0),
+        },
+      ),
+      _m('g2', 'Znaczki', 'closed', more: {'parent_id': 'c2'}),
+    ],
+  );
+}
+
 void main() {
   testWidgets('⌘N opens a new matter (A24 D3)', (t) async {
     await _wide(t);
@@ -176,6 +260,75 @@ void main() {
     await t.pumpAndSettle();
     await press(t, LogicalKeyboardKey.keyN, meta: true);
     expect(find.text('Nowa sprawa'), findsOneWidget);
+  });
+
+  group('the tree (A27)', () {
+    testWidgets('mini matters stand inside their top-level matter, with the '
+        "tree's progress", (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(_treeRepo()));
+      await t.pumpAndSettle();
+      // Two top-level cards: the mini matters are not cards of their own.
+      expect(find.byKey(const Key('matter-row-root')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-solo')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-c1')), findsNothing);
+      final card = find.byKey(const Key('matter-row-root'));
+      for (final id in ['c1', 'g1', 'c2']) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byKey(Key('matter-tree-row-$id')),
+          ),
+          findsOneWidget,
+        );
+      }
+      // The root counts its whole tree; its next step names the mini matter.
+      expect(find.text('1 z 4 zrobione · 1 zaległe'), findsOneWidget);
+      expect(
+        find.text('Następne: Wybrać prezent · w: Prezent dla mamy · od 20.12'),
+        findsOneWidget,
+      );
+      // In its own matter the step needs no "w:".
+      expect(find.text('Następne: Wybrać prezent · od 20.12'), findsOneWidget);
+      // A matter with no commitments shows no progress.
+      expect(find.byKey(const Key('matter-progress-solo')), findsNothing);
+      // A closed mini matter starts folded: its own mini matter is hidden.
+      expect(find.byKey(const Key('matter-tree-row-g2')), findsNothing);
+      expect(find.text('1 mini sprawa'), findsOneWidget);
+      // "Pomysły" sits below "Prezent dla mamy".
+      expect(
+        t.getTopLeft(find.text('Pomysły')).dx,
+        greaterThan(t.getTopLeft(find.text('Prezent dla mamy')).dx),
+      );
+    });
+
+    testWidgets('a chevron folds and unfolds, a row opens its page', (t) async {
+      await _wide(t);
+      final repo = _treeRepo();
+      repo.details['g1'] = MatterDetail(matter: repo.matters[2]);
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-tree-fold-c2')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-tree-row-g2')), findsOneWidget);
+      await t.tap(find.byKey(const Key('matter-tree-fold-c1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-tree-row-g1')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-tree-fold-c1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-tree-row-g1')));
+      await t.pumpAndSettle();
+      expect(find.byType(MatterPage), findsOneWidget);
+    });
+
+    testWidgets('an older server (no parents) gives the flat list', (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(_repo()));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-row-m1')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-m2')), findsOneWidget);
+      expect(find.byType(MiniMatterRow), findsNothing);
+    });
   });
 
   group('the list', () {
@@ -278,6 +431,356 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(MatterPage), findsNothing);
+    });
+  });
+
+  group('the page in a tree (A27)', () {
+    /// "Prezenty" (root) holds "Prezent dla mamy" (c1), which holds one more.
+    FakeMattersRepository treePage() {
+      final root = _m(
+        'root',
+        'Prezenty',
+        'active',
+        more: {
+          'children': ['c1'],
+          'progress': {'done': 1, 'open': 2, 'overdue': 0, 'held': 0},
+        },
+      );
+      final c1 = _m(
+        'c1',
+        'Prezent dla mamy',
+        'active',
+        more: {
+          'parent_id': 'root',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+          ],
+          'depth': 1,
+          'children': ['g1'],
+          'progress': {
+            'done': 0,
+            'open': 2,
+            'overdue': 0,
+            'held': 0,
+            'next': {
+              'routine_id': 'r1',
+              'name': 'Wybrać prezent',
+              'matter_id': 'c1',
+              'matter_title': 'Prezent dla mamy',
+            },
+          },
+        },
+      );
+      final repo = FakeMattersRepository(
+        matters: [
+          root,
+          c1,
+          _m('g1', 'Pomysły', 'active', more: {'parent_id': 'c1'}),
+          _m('other', 'Święta', 'active'),
+          _m('done', 'Stare', 'closed'),
+        ],
+        details: {
+          'root': MatterDetail(
+            matter: root,
+            miniMatters: [c1],
+            timeline: const [
+              MatterEntry(
+                id: 'e1',
+                kind: MatterEntryKind.joined,
+                text: 'mini matter: Prezent dla mamy',
+              ),
+            ],
+          ),
+          'c1': MatterDetail(matter: c1),
+        },
+      );
+      repo.tasks['c1'] = [_routine('r1', 'Wybrać prezent')];
+      return repo;
+    }
+
+    Future<FakeMattersRepository> open(WidgetTester t, String id) async {
+      await _wide(t);
+      final repo = treePage();
+      await t.pumpWidget(await _host(repo, home: MatterPage(matterId: id)));
+      await t.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets("a matter lists its mini matters with the tree's progress", (
+      t,
+    ) async {
+      await open(t, 'root');
+      final block = find.byKey(const Key('matter-mini-block'));
+      expect(block, findsOneWidget);
+      expect(
+        find.descendant(of: block, matching: find.text('1 z 3 zrobione')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: block,
+          matching: find.byKey(const Key('matter-tree-row-c1')),
+        ),
+        findsOneWidget,
+      );
+      // Its own mini matter is one level further: counted, not listed.
+      expect(find.text('1 mini sprawa'), findsOneWidget);
+      // The joining reads in Polish in the history.
+      expect(
+        find.text('Dołączona mini sprawa: Prezent dla mamy'),
+        findsOneWidget,
+      );
+      // A top-level matter has no path.
+      // (Empty, it takes no room: offstage to the default finder.)
+      expect(find.byType(MatterPathBar, skipOffstage: false), findsOneWidget);
+      expect(find.byKey(const Key('matter-path-root')), findsNothing);
+    });
+
+    testWidgets('"Nowa mini sprawa" opens one inside this matter', (t) async {
+      final repo = await open(t, 'root');
+      await t.tap(find.byKey(const Key('matter-new-mini')));
+      await t.pumpAndSettle();
+      expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('matter-form-title')), 'Kartki');
+      await t.tap(find.byKey(const Key('matter-form-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['create Kartki|| in root']);
+      // Still on the matter's page, read again.
+      expect(find.byKey(const Key('matter-mini-block')), findsOneWidget);
+    });
+
+    testWidgets('⌘N opens a mini matter on the page; ↓ Enter opens a mini '
+        "matter, then the history's conversations follow (A24 keys)", (
+      t,
+    ) async {
+      final repo = treePage();
+      final root = repo.details['root']!;
+      repo.details['root'] = MatterDetail(
+        matter: root.matter,
+        miniMatters: root.miniMatters,
+        timeline: root.timeline,
+        links: [
+          MatterLink(
+            id: 'l1',
+            kind: MatterLinkKind.conversation,
+            targetId: 'conv1',
+            label: 'O prezentach',
+            createdAt: DateTime(2026, 12, 20),
+          ),
+        ],
+      );
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
+      await t.tap(find.text('Anuluj'));
+      await t.pumpAndSettle();
+      // The mini matter is the first row of the list, the conversation the
+      // second: ↓↓ Enter opens the conversation, not the mini matter.
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byType(MatterPage), findsOneWidget);
+      expect(find.byIcon(Icons.expand_less), findsOneWidget);
+      await press(t, LogicalKeyboardKey.arrowUp);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byKey(const Key('matter-path-root')), findsOneWidget);
+    });
+
+    testWidgets('a closed matter takes no ⌘N', (t) async {
+      final repo = treePage();
+      final c = _m(
+        'root',
+        'Prezenty',
+        'closed',
+        more: {
+          'children': ['c1'],
+          'progress': {'done': 1, 'open': 0, 'overdue': 0, 'held': 2},
+        },
+      );
+      repo.details['root'] = MatterDetail(
+        matter: c,
+        miniMatters: repo.details['root']!.miniMatters,
+      );
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.textContaining('Nowa mini sprawa'), findsNothing);
+    });
+
+    testWidgets('a mini matter row opens its page; its path leads back up', (
+      t,
+    ) async {
+      await open(t, 'root');
+      await t.tap(find.byKey(const Key('matter-tree-row-c1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-path-root')), findsOneWidget);
+      expect(find.text('Wybrać prezent'), findsWidgets);
+      await t.tap(find.byKey(const Key('matter-path-root')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-tree-row-c1')), findsOneWidget);
+    });
+
+    testWidgets('"Przenieś do sprawy…" moves a mini matter under another '
+        'matter or to the top', (t) async {
+      final repo = await open(t, 'c1');
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-move-dialog')), findsOneWidget);
+      // Not itself, not below it, not its parent, not a closed one.
+      expect(find.byKey(const Key('matter-move-pick-other')), findsOneWidget);
+      for (final id in ['c1', 'g1', 'root', 'done']) {
+        expect(find.byKey(Key('matter-move-pick-$id')), findsNothing);
+      }
+      await t.tap(find.byKey(const Key('matter-move-pick-other')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['move c1 to other']);
+      expect(find.text('Przeniesiono: Święta'), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-move-top')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, 'move c1 to top');
+    });
+
+    testWidgets('a top-level matter cannot go to the top; a refused move '
+        'says why', (t) async {
+      final repo = await open(t, 'root');
+      await t.tap(find.byKey(const Key('matter-move')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-move-top')), findsNothing);
+      // Its whole tree is below it: none of it is offered.
+      for (final id in ['root', 'c1', 'g1']) {
+        expect(find.byKey(Key('matter-move-pick-$id')), findsNothing);
+      }
+      repo.error = MatterRefusedException(
+        'title_taken',
+        'Sprawa o tym tytule już istnieje',
+      );
+      await t.tap(find.byKey(const Key('matter-move-pick-other')));
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          'Nie udało się przenieść sprawy: Sprawa o tym tytule już istnieje',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a task turns into a mini matter in a talk of its matter', (
+      t,
+    ) async {
+      final repo = await open(t, 'c1');
+      await t.tap(find.byKey(const Key('matter-task-split-r1')));
+      await t.pump();
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(MatterPage)),
+      );
+      final talk = container.read(pageRequestProvider)! as TalkPageRequest;
+      expect(talk.text, 'Rozbij zadanie „Wybrać prezent” na kroki: ');
+      expect(talk.matterId, 'c1');
+      expect(talk.matterTitle, 'Prezent dla mamy');
+      expect(talk.onClosed, isNotNull);
+      // Nothing is written until the owner sends it in the talk.
+      expect(repo.calls, isEmpty);
+      final before = repo.taskFetches;
+      talk.onClosed!();
+      await t.pumpAndSettle();
+      expect(repo.taskFetches, greaterThan(before));
+    });
+
+    testWidgets('a recurring routine is not split', (t) async {
+      await _wide(t);
+      final repo = treePage();
+      repo.tasks['c1'] = [
+        Routine(
+          id: 'rr',
+          name: 'Podlać kwiaty',
+          kind: RoutineKind.recurring,
+          rrule: 'FREQ=DAILY',
+          nextDue: '2026-12-22',
+          status: RoutineStatus.active,
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      ];
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'c1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-task-rr')), findsOneWidget);
+      expect(find.byKey(const Key('matter-task-split-rr')), findsNothing);
+    });
+
+    testWidgets('an older PA (no tree fields) offers no mini matters and no '
+        'move', (t) async {
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(_repo(), home: const MatterPage(matterId: 'm1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-title')), findsOneWidget);
+      expect(find.byKey(const Key('matter-mini-block')), findsNothing);
+      expect(find.byKey(const Key('matter-new-mini')), findsNothing);
+      expect(find.byKey(const Key('matter-move')), findsNothing);
+    });
+
+    testWidgets('a closed matter offers no new mini matter', (t) async {
+      await _wide(t);
+      final repo = treePage();
+      final closed = _m(
+        'root',
+        'Prezenty',
+        'closed',
+        more: {
+          'closed_reason': 'parent',
+          'progress': {'done': 1, 'open': 0, 'overdue': 0, 'held': 2},
+        },
+      );
+      repo.details['root'] = MatterDetail(matter: closed);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-new-mini')), findsNothing);
+      // Nor a hint to open one; the status says why it closed.
+      expect(find.byKey(const Key('matter-mini-empty')), findsNothing);
+      expect(
+        find.textContaining('Zamknięta razem ze sprawą wyżej'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('1 z 1 zrobione · 2 czeka, bo sprawa zamknięta'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a matter with mini matters is not deleted; PA says why in '
+        'Polish', (t) async {
+      final repo = await open(t, 'root');
+      repo.error = MatterRefusedException(
+        'has_mini_matters',
+        'matter: has mini matters',
+      );
+      await t.tap(find.byKey(const Key('matter-delete')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-confirm')));
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          'Nie udało się usunąć sprawy: sprawa ma mini sprawy; najpierw je '
+          'przenieś albo usuń',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(MatterPage), findsOneWidget);
     });
   });
 

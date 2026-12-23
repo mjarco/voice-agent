@@ -42,13 +42,24 @@ class ApiMattersRepository implements MattersRepository {
     required String title,
     String keywords = '',
     String nextStep = '',
+    String? parentId,
   }) async {
     final result = await _apiClient.postJson('/matters', data: {
       'title': title,
       if (keywords.isNotEmpty) 'keywords': keywords,
       if (nextStep.isNotEmpty) 'next_step': nextStep,
+      if (parentId != null && parentId.isNotEmpty) 'parent_id': parentId,
       'source': _source,
     });
+    return _detail(result);
+  }
+
+  @override
+  Future<MatterDetail> moveMatter(String id, {String? parentId}) async {
+    final result = await _apiClient.postJson(
+      '/matters/$id/move',
+      data: {'parent_id': parentId ?? '', 'source': _source},
+    );
     return _detail(result);
   }
 

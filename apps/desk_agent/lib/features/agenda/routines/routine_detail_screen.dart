@@ -149,6 +149,7 @@ class RoutineDetailScreen extends ConsumerWidget {
                   RoutineStatus.active => 'aktywna',
                   RoutineStatus.paused => 'wstrzymana',
                   RoutineStatus.archived => 'w archiwum',
+                  RoutineStatus.matterClosed => matterClosedLabel,
                 },
                 if (badge != null && r.status != RoutineStatus.archived) badge,
                 if (r.isRecurring)

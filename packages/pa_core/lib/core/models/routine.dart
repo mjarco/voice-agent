@@ -25,13 +25,26 @@ enum RoutineKind {
 enum RoutineStatus {
   active,
   paused,
-  archived;
+  archived,
+
+  /// Held because its matter is closed (`matter_closed`, ADR-CORE-141 of
+  /// personal-agent): not ticked, not resumed or paused by the owner; it
+  /// gets its previous status back when the matter reopens. Only the matter
+  /// sets and clears it; the owner may still archive or edit it.
+  matterClosed;
 
   /// An unknown status reads as paused: the routine stays listed, nothing is
   /// ticked off on it, and the server judges a resume.
-  static RoutineStatus fromString(Object? value) =>
-      RoutineStatus.values.firstWhere((e) => e.name == value,
-          orElse: () => RoutineStatus.paused);
+  static RoutineStatus fromString(Object? value) => switch (value) {
+        'active' => active,
+        'paused' => paused,
+        'archived' => archived,
+        'matter_closed' => matterClosed,
+        _ => paused,
+      };
+
+  /// The API's word for the status.
+  String toJson() => this == matterClosed ? 'matter_closed' : name;
 }
 
 /// The state of a tick: an agenda row is `pending` (not ticked off yet), a
@@ -218,7 +231,7 @@ class Routine {
       'due_on': dueOn,
       'due_window': dueWindow?.toJson(),
       'start_time': startTime,
-      'status': status.name,
+      'status': status.toJson(),
       'missed': missed.name,
       'active_since': activeSince,
       'steps': steps.map((s) => s.toMap()).toList(),

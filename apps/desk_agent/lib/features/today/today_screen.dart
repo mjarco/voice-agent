@@ -98,6 +98,7 @@ class _TodayBody extends ConsumerWidget {
             ],
           ],
         ),
+        if (view.nextStep case final step?) _NextStepCard(step: step),
         if (pending.isNotEmpty)
           SectionCard(
             icon: Icons.nightlight_outlined,
@@ -290,6 +291,61 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       ),
       ),
     );
+  }
+}
+
+/// The hint of a matter's next step (A27; the owner's "na Dziś może być
+/// podpowiedź następnego kroku"): PA's pick, the next task of the most
+/// recently active open matter's tree that the agenda above does not
+/// already list. Its matter with the path opens the matter's page;
+/// "Porozmawiaj" opens a talk in that matter. A hint only: it is ticked off
+/// in its matter.
+class _NextStepCard extends ConsumerWidget {
+  const _NextStepCard({required this.step});
+
+  final TodayNextStep step;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    void reread() => container.invalidate(todayProvider);
+    final due = step.dueOn;
+    return SectionCard(
+      icon: Icons.lightbulb_outline,
+      title: 'Następny krok',
+      children: [
+        ListTile(
+          key: const Key('today-next-step'),
+          dense: true,
+          leading: const Icon(Icons.subdirectory_arrow_right),
+          title: Text(step.title),
+          subtitle: CommitmentSubtitle.maybe(
+            note: due == null ? null : 'na ${_shortDay(due)}',
+            matter: CommitmentMatterLink(
+              key: const Key('today-next-step-matter'),
+              matterId: step.matterId,
+              matterTitle: step.matterTitle,
+              path: step.path,
+              onClosed: reread,
+            ),
+          ),
+          trailing: TalkAboutButton(
+            key: const Key('today-next-step-talk'),
+            name: step.title,
+            matterId: step.matterId,
+            matterTitle: step.matterTitle,
+            onClosed: reread,
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _shortDay(String day) {
+    final d = DateTime.tryParse(day);
+    if (d == null) return day;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}.${two(d.month)}';
   }
 }
 

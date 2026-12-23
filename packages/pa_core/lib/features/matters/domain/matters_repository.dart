@@ -45,11 +45,22 @@ abstract class MattersRepository {
 
   Future<MatterDetail> fetchMatter(String id);
 
+  /// A new matter; with [parentId], a mini matter inside that one
+  /// (personal-agent's ADR-CORE-141; a title is unique among one parent's
+  /// matters).
   Future<MatterDetail> createMatter({
     required String title,
     String keywords = '',
     String nextStep = '',
+    String? parentId,
   });
+
+  /// Moves the matter under [parentId], or to the top with null
+  /// (`POST /matters/{id}/move`, ADR-CORE-141). Refused with a
+  /// [MatterRefusedException]: a cycle (`invalid_request`), a title taken
+  /// among the new siblings (`title_taken`), an open matter under a closed
+  /// one (`matter_closed`), a proposed matter (`proposed`).
+  Future<MatterDetail> moveMatter(String id, {String? parentId});
 
   /// Changes only the fields given; an empty [nextStep] or [waitingFor]
   /// clears it.

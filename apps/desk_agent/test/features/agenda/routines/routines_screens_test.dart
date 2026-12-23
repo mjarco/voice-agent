@@ -60,6 +60,28 @@ void main() {
       expect(find.text('pn, śr · o 08:00'), findsOneWidget);
     });
 
+    testWidgets('a routine held by a closed matter has its own group, no '
+        'pause or resume', (tester) async {
+      final repo = FakeRoutinesRepository()
+        ..routines = [
+          sampleRoutine(id: 'a', name: 'Leki'),
+          sampleRoutine(
+            id: 'h',
+            name: 'Kupić prezent',
+            status: RoutineStatus.matterClosed,
+          ),
+        ];
+      await _pump(tester, repo, const RoutinesScreen());
+      expect(
+        find.text('Wstrzymane, bo sprawa zamknięta (1)'),
+        findsOneWidget,
+      );
+      expect(find.text('Wstrzymane (1)'), findsNothing);
+      expect(find.textContaining('sprawa zamknięta'), findsNWidgets(2));
+      expect(find.byKey(const Key('routine-resume-h')), findsNothing);
+      expect(find.byKey(const Key('routine-pause-h')), findsNothing);
+    });
+
     testWidgets('pause and resume on a row call PA and read the list again', (
       tester,
     ) async {
@@ -90,6 +112,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.calls, contains('edit r1'));
       expect(repo.lastPatch!.lastDay, (value: '2026-12-22'));
+    });
+
+    testWidgets('a held routine says its matter is closed and offers only '
+        'the archive', (tester) async {
+      final repo = FakeRoutinesRepository()
+        ..detail = sampleRoutine(
+          id: 'r1',
+          name: 'Kupić prezent',
+          status: RoutineStatus.matterClosed,
+        );
+      await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+      expect(find.textContaining('sprawa zamknięta'), findsOneWidget);
+      expect(find.byKey(const Key('routine-resume')), findsNothing);
+      expect(find.byKey(const Key('routine-pause')), findsNothing);
+      expect(find.byKey(const Key('routine-done')), findsNothing);
+      expect(find.byKey(const Key('routine-archive')), findsOneWidget);
     });
 
     testWidgets('archive asks first', (tester) async {

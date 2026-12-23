@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/matter_paths.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
@@ -151,7 +152,8 @@ const _pending = PendingUtterance(
 
 Future<Widget> _host(_Today today, _Story story,
     {List<PendingUtterance> pending = const [_pending],
-    _Agenda? agenda}) async {
+    _Agenda? agenda,
+    Map<String, List<String>> paths = const {}}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -163,6 +165,7 @@ Future<Widget> _host(_Today today, _Story story,
       openTriagesProvider.overrideWith((_) async => {'r1': _triage}),
       eveningPendingProvider.overrideWith((_) async => pending),
       todayAgendaRepositoryProvider.overrideWithValue(agenda ?? _Agenda()),
+      matterPathsProvider.overrideWith((_) async => paths),
     ],
     child: const MaterialApp(home: Scaffold(body: TodayScreen())),
   );
@@ -294,5 +297,72 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Zapłacić rachunek'), findsOneWidget);
     expect(find.byTooltip('Otwórz sprawę'), findsNothing);
+  });
+
+  testWidgets('a task in a mini matter shows its path (A27)', (t) async {
+    final agenda = _Agenda(rows: [
+      {
+        'routine_id': 'r1',
+        'routine_name': 'Zapłacić rachunek',
+        'kind': 'one_off',
+        'scheduled_for': '2026-12-22',
+        'overdue': false,
+        'matter': {'id': 'm1', 'title': 'Rachunki domowe'},
+      },
+    ]);
+    await t.pumpWidget(await _host(_Today(_view), _Story(),
+        agenda: agenda,
+        paths: {
+          'm1': ['Dom', 'Rachunki domowe'],
+        }));
+    await t.pumpAndSettle();
+    expect(find.text('Dom › Rachunki domowe'), findsOneWidget);
+    expect(find.text('Rachunki domowe'), findsNothing);
+  });
+
+  testWidgets('the next step of a matter is a hint with its path (A27)',
+      (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-22',
+      'agenda': {'items': []},
+      'next_step': {
+        'routine_id': 'r9',
+        'title': 'Wybrać prezent',
+        'matter_id': 'c1',
+        'matter_title': 'Prezent dla mamy',
+        'path': ['Prezenty', 'Prezent dla mamy'],
+        'due_on': '2026-12-24',
+        'line': 'Następny krok w sprawie Prezenty › Prezent dla mamy: '
+            'Wybrać prezent',
+      },
+    });
+    await t.pumpWidget(await _host(_Today(view), _Story(), pending: const []));
+    await t.pumpAndSettle();
+    expect(find.text('Następny krok'), findsOneWidget);
+    expect(find.byKey(const Key('today-next-step')), findsOneWidget);
+    expect(find.text('Wybrać prezent'), findsOneWidget);
+    expect(find.text('na 24.12'), findsOneWidget);
+    expect(find.text('Prezenty › Prezent dla mamy'), findsOneWidget);
+
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    await t.tap(find.text('Prezenty › Prezent dla mamy'));
+    await t.pump();
+    expect(
+      (container.read(pageRequestProvider)! as MatterPageRequest).matterId,
+      'c1',
+    );
+    await t.tap(find.byKey(const Key('today-next-step-talk')));
+    await t.pump();
+    final talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Wybrać prezent”: ');
+    expect(talk.matterId, 'c1');
+  });
+
+  testWidgets('no next step from PA (or an older one): no hint', (t) async {
+    await t.pumpWidget(await _host(_Today(_view), _Story()));
+    await t.pumpAndSettle();
+    expect(find.text('Następny krok'), findsNothing);
+    expect(find.byKey(const Key('today-next-step')), findsNothing);
   });
 }

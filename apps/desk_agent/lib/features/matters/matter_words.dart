@@ -15,7 +15,13 @@ String statusLine(MatterSummary m, DateTime now) {
     MatterStatus.active => recent ? 'W toku' : 'Aktywna',
     MatterStatus.waiting => 'Czeka',
     MatterStatus.paused => 'Wstrzymana',
-    MatterStatus.closed => 'Zamknięta',
+    // Why, when PA says (A27): a mini matter closes with the one above it,
+    // or when its last task is done.
+    MatterStatus.closed => switch (m.closedReason) {
+      'parent' => 'Zamknięta razem ze sprawą wyżej',
+      'last_task' => 'Zamknięta: ostatnie zadanie zrobione',
+      _ => 'Zamknięta',
+    },
     MatterStatus.proposed => 'Do przejrzenia',
     MatterStatus.unknown => 'Sprawa',
   };
@@ -47,7 +53,14 @@ String relativeDay(DateTime? at, String fallback, DateTime now) {
 String storyText(MatterEntry e) {
   String polish(String t) => t
       .replaceFirst(RegExp(r'^routine: '), 'zadanie: ')
-      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ');
+      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ')
+      .replaceFirst(RegExp(r'^mini matter: '), 'mini sprawa: ');
+  // "Dołączone zadanie", but "Dołączona pinezka", "Dołączona mini sprawa".
+  String joined(String verb, String t) {
+    final feminine = t.startsWith('pin: ') || t.startsWith('mini matter: ');
+    return '$verb${feminine ? 'a' : 'e'} ${polish(t)}';
+  }
+
   final status = MatterStatus.fromJson(e.text);
   return switch (e.kind) {
     MatterEntryKind.note => e.text,
@@ -59,8 +72,8 @@ String storyText(MatterEntry e) {
       e.text.isEmpty ? 'Już na nic nie czeka' : 'Czeka na: ${e.text}',
     MatterEntryKind.status =>
       'Status: ${status == MatterStatus.unknown ? e.text : status.label}',
-    MatterEntryKind.joined => 'Dołączone ${polish(e.text)}',
-    MatterEntryKind.left => 'Odłączone ${polish(e.text)}',
+    MatterEntryKind.joined => joined('Dołączon', e.text),
+    MatterEntryKind.left => joined('Odłączon', e.text),
     MatterEntryKind.tick =>
       e.text
           .replaceFirst(RegExp(r'^done: '), '✓ ')

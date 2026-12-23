@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/models/routine.dart';
 
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
 // The dialogs of the matters section (A11): the phone's
@@ -182,15 +183,19 @@ typedef NewMatter = ({String title, String keywords, String nextStep});
 
 /// Asks for a new matter: a title, optional keywords and a next step, the
 /// fields of the phone's and the web's form.
-Future<NewMatter?> askNewMatter(BuildContext context) {
+/// The form of a new matter; with [parentTitle], a mini matter inside that
+/// one (A27).
+Future<NewMatter?> askNewMatter(BuildContext context, {String? parentTitle}) {
   return showDialog<NewMatter>(
     context: context,
-    builder: (_) => const _NewMatterDialog(),
+    builder: (_) => _NewMatterDialog(parentTitle: parentTitle),
   );
 }
 
 class _NewMatterDialog extends StatefulWidget {
-  const _NewMatterDialog();
+  const _NewMatterDialog({this.parentTitle});
+
+  final String? parentTitle;
 
   @override
   State<_NewMatterDialog> createState() => _NewMatterDialogState();
@@ -227,7 +232,11 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       key: const Key('matter-new-dialog'),
-      title: const Text('Nowa sprawa'),
+      title: Text(
+        widget.parentTitle == null
+            ? 'Nowa sprawa'
+            : 'Nowa mini sprawa w: ${widget.parentTitle}',
+      ),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -573,4 +582,152 @@ class _Nothing extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       const Center(child: Text('Nic do dołączenia.'));
+}
+
+/// Where a matter is moved (A27): under the matter [parentId], or to the top
+/// when it is null.
+typedef MoveTarget = ({String? parentId, String label});
+
+/// "Przenieś do sprawy…" (A27; personal-agent's `POST /matters/{id}/move`):
+/// the matters [matter] can go under, each with its path, and "Na najwyższy
+/// poziom" when it is a mini matter now. Left out: the matter itself and
+/// every matter below it (a cycle), its present parent, proposed matters,
+/// and closed ones while it is open (PA puts no open matter under a closed
+/// one).
+Future<MoveTarget?> pickMoveTarget(
+  BuildContext context, {
+  required MatterSummary matter,
+}) {
+  return showDialog<MoveTarget>(
+    context: context,
+    builder: (_) => _MovePicker(matter: matter),
+  );
+}
+
+/// The matters [matter] may be moved under, from the list [all].
+List<MatterSummary> moveCandidates(
+  MatterSummary matter,
+  List<MatterSummary> all,
+) {
+  final below = <String>{matter.id};
+  void collect(MatterTreeNode n, bool inside) {
+    final here = inside || n.id == matter.id;
+    if (here) below.add(n.id);
+    for (final c in n.children) {
+      collect(c, here);
+    }
+  }
+
+  for (final root in buildMatterTree(all)) {
+    collect(root, false);
+  }
+  final open = matter.status != MatterStatus.closed;
+  return [
+    for (final m in all)
+      if (!below.contains(m.id) &&
+          m.id != matter.parentId &&
+          m.status != MatterStatus.proposed &&
+          !(open && m.status == MatterStatus.closed))
+        m,
+  ];
+}
+
+class _MovePicker extends ConsumerStatefulWidget {
+  const _MovePicker({required this.matter});
+
+  final MatterSummary matter;
+
+  @override
+  ConsumerState<_MovePicker> createState() => _MovePickerState();
+}
+
+class _MovePickerState extends ConsumerState<_MovePicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = ref.watch(mattersProvider);
+    final m = widget.matter;
+    return AlertDialog(
+      key: const Key('matter-move-dialog'),
+      title: Text('Przenieś „${m.title}” do sprawy'),
+      content: SizedBox(
+        width: 520,
+        height: 460,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('matter-move-search'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Szukaj po nazwie',
+              ),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            const SizedBox(height: 8),
+            if (m.parentId != null)
+              ListTile(
+                key: const Key('matter-move-top'),
+                dense: true,
+                leading: const Icon(Icons.vertical_align_top),
+                title: const Text('Na najwyższy poziom'),
+                subtitle: const Text('Przestanie być mini sprawą'),
+                onTap: () => Navigator.pop<MoveTarget>(context, (
+                  parentId: null,
+                  label: 'najwyższy poziom',
+                )),
+              ),
+            Expanded(
+              child: lists.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) =>
+                    Center(child: Text('Nie udało się wczytać: $e')),
+                data: (l) => _list(moveCandidates(m, l.matters)),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Anuluj'),
+        ),
+      ],
+    );
+  }
+
+  Widget _list(List<MatterSummary> all) {
+    final q = _query.toLowerCase();
+    final shown = [
+      for (final c in all)
+        if (q.isEmpty || pathLabel(c.titlePath).toLowerCase().contains(q)) c,
+    ];
+    if (shown.isEmpty) {
+      return const Center(child: Text('Nie ma sprawy, pod którą by pasowała.'));
+    }
+    return ListView(
+      children: [
+        for (final c in shown)
+          ListTile(
+            key: Key('matter-move-pick-${c.id}'),
+            dense: true,
+            leading: Icon(
+              c.isMini ? Icons.subdirectory_arrow_right : Icons.topic_outlined,
+            ),
+            title: Text(c.title),
+            subtitle: c.path.isEmpty
+                ? null
+                : Text(pathLabel(c.path.map((p) => p.title))),
+            trailing: MatterStatusBadge(status: c.status),
+            onTap: () => Navigator.pop<MoveTarget>(context, (
+              parentId: c.id,
+              label: pathLabel(c.titlePath),
+            )),
+          ),
+      ],
+    );
+  }
 }

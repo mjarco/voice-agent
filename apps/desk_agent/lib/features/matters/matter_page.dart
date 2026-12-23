@@ -6,9 +6,11 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
@@ -59,7 +61,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      showMatterError(context, what, e is MattersException ? e.message : '$e');
+      showMatterError(context, what, matterErrorText(e));
       _reload();
       return false;
     }
@@ -72,10 +74,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     // rethrow the error here, in build, instead of the body's error box.
     final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
-    // ⌘R reads the matter again; ↑ ↓ Enter walk the history's conversations
-    // (A24's keys, A22 D13).
+    // ⌘R reads the matter again; ↑ ↓ Enter walk the mini matters, then the
+    // history's conversations (A24's keys, A22 D13); ⌘N opens a mini matter
+    // where "Nowa mini sprawa" is offered (A27).
+    final canNewMini =
+        d != null &&
+        !proposed &&
+        d.matter.hasTree &&
+        d.matter.status != MatterStatus.closed;
     return ShortcutScope(
       onRefresh: _reload,
+      onNew: canNewMini ? () => _newMini(d.matter.title) : null,
       child: Scaffold(
         appBar: AppBar(
           title: Row(
@@ -102,6 +111,14 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.refresh),
               onPressed: _reload,
             ),
+            // An older PA has no tree (no move route): not offered (A27).
+            if (d != null && !proposed && d.matter.hasTree)
+              IconButton(
+                key: const Key('matter-move'),
+                tooltip: 'Przenieś do sprawy…',
+                icon: const Icon(Icons.drive_file_move_outlined),
+                onPressed: () => _move(d.matter),
+              ),
             if (d != null && !proposed)
               IconButton(
                 key: const Key('matter-delete'),
@@ -124,6 +141,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget _body(MatterDetail d) {
     final proposed = d.matter.status == MatterStatus.proposed;
     final left = <Widget>[
+      // A mini matter: the matters above it, each a link (A27).
+      MatterPathBar(path: d.matter.path, onOpen: _openMatter),
       if (proposed)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -134,7 +153,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
         ),
       _stateCard(d),
-      if (!proposed) ...[_agenda(d), _joined(d)],
+      if (!proposed) ...[_miniMatters(d), _agenda(d), _joined(d)],
     ];
     final right = <Widget>[_history(d)];
     return LayoutBuilder(
@@ -262,6 +281,106 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
   }
 
+  // ── The mini matters (A27) ───────────────────────────────────────────────
+
+  /// Opens another matter of the tree (a mini matter, or one above) over this
+  /// page; this one is read again on return.
+  Future<void> _openMatter(String id) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => MatterPage(matterId: id)));
+    if (mounted) _reload();
+  }
+
+  /// Its threads: the progress of the whole tree, the mini matters one level
+  /// down (theirs counted), and "Nowa mini sprawa" while the matter is open
+  /// (PA opens nothing under a closed one).
+  Widget _miniMatters(MatterDetail d) {
+    final m = d.matter;
+    final closed = m.status == MatterStatus.closed;
+    // An older PA has no tree: it would open a "mini" matter at the top.
+    if (!m.hasTree) return const SizedBox.shrink();
+    if (closed && d.miniMatters.isEmpty && m.progress.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return MatterPageCard(
+      key: const Key('matter-mini-block'),
+      title: 'Mini sprawy',
+      actions: [
+        if (!closed)
+          TextButton.icon(
+            key: const Key('matter-new-mini'),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nowa mini sprawa'),
+            onPressed: () => _newMini(m.title),
+          ),
+      ],
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: MatterProgressView(matter: m),
+        ),
+        // A closed matter takes no new mini matter: no hint to open one.
+        if (d.miniMatters.isEmpty && !closed)
+          const ListTile(
+            key: Key('matter-mini-empty'),
+            dense: true,
+            title: Text(
+              'Brak. Duży temat rozbij na wątki: „Nowa mini sprawa”.',
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: MiniMatterRows(
+              nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
+              onOpen: _openMatter,
+              firstKeyIndex: 0,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// How many rows of the key list the mini matters' block takes, before
+  /// Historia's conversations.
+  int _miniKeyRows(MatterDetail d) =>
+      d.matter.status != MatterStatus.proposed && d.matter.hasTree
+      ? d.miniMatters.length
+      : 0;
+
+  /// "Przenieś do sprawy…": under another matter, or to the top.
+  Future<void> _move(MatterSummary m) async {
+    final target = await pickMoveTarget(context, matter: m);
+    if (target == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _run(
+      'przenieść sprawy',
+      (r) => r.moveMatter(_id, parentId: target.parentId),
+    );
+    if (ok) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Przeniesiono: ${target.label}')),
+        );
+    }
+  }
+
+  Future<void> _newMini(String parentTitle) async {
+    final form = await askNewMatter(context, parentTitle: parentTitle);
+    if (form == null || !mounted) return;
+    await _run(
+      'otworzyć mini sprawy',
+      (r) => r.createMatter(
+        title: form.title,
+        keywords: form.keywords,
+        nextStep: form.nextStep,
+        parentId: _id,
+      ),
+    );
+  }
+
   // ── The agenda ───────────────────────────────────────────────────────────
 
   Widget _agenda(MatterDetail d) {
@@ -307,12 +426,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   title: Text('Brak zadań. Dodaj albo dołącz istniejące.'),
                 ),
               ]
-            : [for (final t in list) _taskRow(t, routineLinks[t.id])],
+            : [
+                for (final t in list)
+                  _taskRow(t, routineLinks[t.id], matterTitle: d.matter.title),
+              ],
       ),
     );
   }
 
-  Widget _taskRow(MatterTask t, MatterLink? link) {
+  Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       key: Key('matter-task-${t.id}'),
@@ -337,6 +459,14 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
             ),
+          // A27: a task becomes a mini matter in a talk of this matter.
+          if (!t.routine.isRecurring)
+            IconButton(
+              key: Key('matter-task-split-${t.id}'),
+              tooltip: 'Zamień w mini sprawę…',
+              icon: const Icon(Icons.call_split),
+              onPressed: () => _split(t, matterTitle),
+            ),
           if (link != null)
             IconButton(
               key: Key('matter-task-unlink-${t.id}'),
@@ -351,6 +481,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             onPressed: () => _archive(t),
           ),
         ],
+      ),
+    );
+  }
+
+  /// "Zamień w mini sprawę…" (A27): a new talk in this matter, beside the
+  /// rail, with "Rozbij zadanie „…” na kroki: " in its field. The matter's
+  /// agent splits the task when the owner sends it (A26's `split_task`): the
+  /// task turns into a mini matter of its name with its steps, as the owner
+  /// asked ("zamienia się w mini sprawę"). PA has no route for a split, and
+  /// the agent picks the first steps when the owner names none. The page is
+  /// read again after Back.
+  void _split(MatterTask t, String matterTitle) {
+    requestPage(
+      ref,
+      TalkPageRequest(
+        text: splitLine(t.routine.name),
+        matterId: _id,
+        matterTitle: matterTitle,
+        onClosed: () {
+          if (mounted) _reload();
+        },
       ),
     );
   }
@@ -487,10 +638,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Widget _history(MatterDetail d) {
     final story = _story(d);
-    // The conversations' places in the key list, top to bottom.
+    // The conversations' places in the key list, top to bottom, after the
+    // mini matters' rows (A27).
+    final first = _miniKeyRows(d);
     final index = <_StoryLine, int>{};
     for (final s in story) {
-      if (s.conversation != null) index[s] = index.length;
+      if (s.conversation != null) index[s] = first + index.length;
     }
     return _Block(
       title: 'Historia',
