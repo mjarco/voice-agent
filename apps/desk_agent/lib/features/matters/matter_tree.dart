@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+
 // Matters inside matters (A27; personal-agent's ADR-CORE-141): the tree built
 // from the flat list PA sends, the words of a tree's progress, and the
 // widgets the list and a matter's page share.
@@ -347,16 +349,36 @@ class _TreeRule extends StatelessWidget {
 
 /// The mini matters of a matter, one level, as tree rows under a rule.
 class MiniMatterRows extends StatelessWidget {
-  const MiniMatterRows({super.key, required this.nodes, required this.onOpen});
+  const MiniMatterRows({
+    super.key,
+    required this.nodes,
+    required this.onOpen,
+    this.firstKeyIndex,
+  });
 
   final List<MatterTreeNode> nodes;
   final void Function(String id) onOpen;
 
+  /// When set, each row is a row of its page's key list (A24's keys) from
+  /// this index on: ↑ ↓ reach it and Enter opens it.
+  final int? firstKeyIndex;
+
   @override
   Widget build(BuildContext context) {
     if (nodes.isEmpty) return const SizedBox.shrink();
+    final first = firstKeyIndex;
     return _TreeRule(
-      children: [for (final n in nodes) MiniMatterRow(node: n, onOpen: onOpen)],
+      children: [
+        for (final (i, n) in nodes.indexed)
+          if (first == null)
+            MiniMatterRow(node: n, onOpen: onOpen)
+          else
+            KeyRow(
+              index: first + i,
+              onOpen: () => onOpen(n.id),
+              child: MiniMatterRow(node: n, onOpen: onOpen),
+            ),
+      ],
     );
   }
 }

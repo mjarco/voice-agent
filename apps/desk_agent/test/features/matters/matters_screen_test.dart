@@ -549,6 +549,71 @@ void main() {
       expect(find.byKey(const Key('matter-mini-block')), findsOneWidget);
     });
 
+    testWidgets('⌘N opens a mini matter on the page; ↓ Enter opens a mini '
+        "matter, then the history's conversations follow (A24 keys)", (
+      t,
+    ) async {
+      final repo = treePage();
+      final root = repo.details['root']!;
+      repo.details['root'] = MatterDetail(
+        matter: root.matter,
+        miniMatters: root.miniMatters,
+        timeline: root.timeline,
+        links: [
+          MatterLink(
+            id: 'l1',
+            kind: MatterLinkKind.conversation,
+            targetId: 'conv1',
+            label: 'O prezentach',
+            createdAt: DateTime(2026, 12, 20),
+          ),
+        ],
+      );
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
+      await t.tap(find.text('Anuluj'));
+      await t.pumpAndSettle();
+      // The mini matter is the first row of the list, the conversation the
+      // second: ↓↓ Enter opens the conversation, not the mini matter.
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byType(MatterPage), findsOneWidget);
+      expect(find.byIcon(Icons.expand_less), findsOneWidget);
+      await press(t, LogicalKeyboardKey.arrowUp);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byKey(const Key('matter-path-root')), findsOneWidget);
+    });
+
+    testWidgets('a closed matter takes no ⌘N', (t) async {
+      final repo = treePage();
+      final c = _m(
+        'root',
+        'Prezenty',
+        'closed',
+        more: {
+          'children': ['c1'],
+          'progress': {'done': 1, 'open': 0, 'overdue': 0, 'held': 2},
+        },
+      );
+      repo.details['root'] = MatterDetail(
+        matter: c,
+        miniMatters: repo.details['root']!.miniMatters,
+      );
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.textContaining('Nowa mini sprawa'), findsNothing);
+    });
+
     testWidgets('a mini matter row opens its page; its path leads back up', (
       t,
     ) async {

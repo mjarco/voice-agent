@@ -74,10 +74,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     // rethrow the error here, in build, instead of the body's error box.
     final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
-    // ⌘R reads the matter again; ↑ ↓ Enter walk the history's conversations
-    // (A24's keys, A22 D13).
+    // ⌘R reads the matter again; ↑ ↓ Enter walk the mini matters, then the
+    // history's conversations (A24's keys, A22 D13); ⌘N opens a mini matter
+    // where "Nowa mini sprawa" is offered (A27).
+    final canNewMini =
+        d != null &&
+        !proposed &&
+        d.matter.hasTree &&
+        d.matter.status != MatterStatus.closed;
     return ShortcutScope(
       onRefresh: _reload,
+      onNew: canNewMini ? () => _newMini(d.matter.title) : null,
       child: Scaffold(
         appBar: AppBar(
           title: Row(
@@ -327,11 +334,19 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             child: MiniMatterRows(
               nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
               onOpen: _openMatter,
+              firstKeyIndex: 0,
             ),
           ),
       ],
     );
   }
+
+  /// How many rows of the key list the mini matters' block takes, before
+  /// Historia's conversations.
+  int _miniKeyRows(MatterDetail d) =>
+      d.matter.status != MatterStatus.proposed && d.matter.hasTree
+      ? d.miniMatters.length
+      : 0;
 
   /// "Przenieś do sprawy…": under another matter, or to the top.
   Future<void> _move(MatterSummary m) async {
@@ -622,10 +637,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Widget _history(MatterDetail d) {
     final story = _story(d);
-    // The conversations' places in the key list, top to bottom.
+    // The conversations' places in the key list, top to bottom, after the
+    // mini matters' rows (A27).
+    final first = _miniKeyRows(d);
     final index = <_StoryLine, int>{};
     for (final s in story) {
-      if (s.conversation != null) index[s] = index.length;
+      if (s.conversation != null) index[s] = first + index.length;
     }
     return _Block(
       title: 'Historia',
