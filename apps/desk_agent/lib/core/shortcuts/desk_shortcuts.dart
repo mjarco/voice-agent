@@ -51,6 +51,13 @@ enum DeskCommand {
   /// Copy the agent's last answer.
   copyAnswer,
 
+  /// ⌘↩: save the form or the dialog the cursor is in (A29).
+  submit,
+
+  /// ⌘Z outside a text field: the "Cofnij" of the last action's message
+  /// (A29). In a text field ⌘Z stays the field's own undo.
+  undo,
+
   /// The list of shortcuts.
   shortcuts,
 
@@ -83,7 +90,8 @@ class DeskIntent extends Intent {
       command == DeskCommand.done ||
       command == DeskCommand.delete ||
       command == DeskCommand.nextReaction ||
-      command == DeskCommand.previousReaction;
+      command == DeskCommand.previousReaction ||
+      command == DeskCommand.undo;
 
   @override
   bool operator ==(Object other) =>
@@ -113,12 +121,22 @@ enum DeskShortcutGroup {
 /// One shortcut: its keys, what it sends and how it is named.
 @immutable
 class DeskShortcut {
-  const DeskShortcut(this.activator, this.intent, this.label, this.group);
+  const DeskShortcut(
+    this.activator,
+    this.intent,
+    this.label,
+    this.group, {
+    this.inMenu = true,
+  });
 
   final SingleActivator activator;
   final DeskIntent intent;
   final String label;
   final DeskShortcutGroup group;
+
+  /// Whether the menu bar lists it in its group. ⌘Z is not: Edycja's
+  /// "Cofnij" already holds the key and does both (A29).
+  final bool inMenu;
 
   /// The keys as macOS writes them in a menu: ⌃⌥⇧⌘ then the key.
   String get keys => describeKeys(activator);
@@ -176,7 +194,13 @@ final List<DeskShortcut> deskShortcuts = [
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.keyL, meta: true),
     DeskIntent(DeskCommand.focusField),
-    'Do pola wpisywania',
+    'Do pola wpisywania (drugi raz: następne pole)',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.enter, meta: true),
+    DeskIntent(DeskCommand.submit),
+    'Zapisz formularz albo okno',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(
@@ -232,9 +256,16 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
+    DeskIntent(DeskCommand.undo),
+    'Cofnij ostatnią akcję',
+    DeskShortcutGroup.list,
+    inMenu: false,
+  ),
+  const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.tab),
     DeskIntent(DeskCommand.nextReaction),
-    'Następna reakcja wiersza',
+    'Pierwszy wiersz, potem następna reakcja wiersza',
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
@@ -286,10 +317,12 @@ final List<DeskShortcut> deskShortcuts = [
 const Map<SingleActivator, DeskIntent> _aliases = {
   SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
       DeskIntent(DeskCommand.textBigger),
-  SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true):
-      DeskIntent(DeskCommand.textBigger),
-  SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
-      DeskIntent(DeskCommand.textSmaller),
+  SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true): DeskIntent(
+    DeskCommand.textBigger,
+  ),
+  SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true): DeskIntent(
+    DeskCommand.textSmaller,
+  ),
 };
 
 /// The window's key bindings: every shortcut of [deskShortcuts], and the

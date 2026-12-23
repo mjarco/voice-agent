@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
+import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
@@ -96,7 +97,11 @@ class DeskAgentApp extends ConsumerWidget {
           data: media.copyWith(
             textScaler: TextScaler.linear(media.textScaler.scale(1) * scale),
           ),
-          child: child ?? const SizedBox.shrink(),
+          // Above the navigator, so dialogs have them too (A29): the
+          // focus ring, and ⌘L / ⌘↩ in a dialog.
+          child: DialogKeys(
+            child: FocusRing(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
       home: const RootWindow(),
@@ -227,32 +232,37 @@ class HomeShell extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: IntrinsicHeight(
-                    child: NavigationRail(
-                      selectedIndex: selected.index,
-                      onDestinationSelected: (i) =>
-                          selectSection(ref, DeskSection.values[i]),
-                      labelType: NavigationRailLabelType.all,
-                      leading: _RailLeading(),
-                      trailing: Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: IconButton(
-                              tooltip: 'Ustawienia',
-                              icon: const Icon(Icons.settings_outlined),
-                              onPressed: showSettings,
+                    // Out of Tab (A29): the rail has ⌘1–⌘8 and the Ctrl
+                    // letters, and Tab walking it was the "two calendar
+                    // items" of the owner's M11.
+                    child: ExcludeFocus(
+                      child: NavigationRail(
+                        selectedIndex: selected.index,
+                        onDestinationSelected: (i) =>
+                            selectSection(ref, DeskSection.values[i]),
+                        labelType: NavigationRailLabelType.all,
+                        leading: _RailLeading(),
+                        trailing: Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: IconButton(
+                                tooltip: 'Ustawienia',
+                                icon: const Icon(Icons.settings_outlined),
+                                onPressed: showSettings,
+                              ),
                             ),
                           ),
                         ),
+                        destinations: [
+                          for (final s in DeskSection.values)
+                            NavigationRailDestination(
+                              icon: Icon(s.icon),
+                              label: Text(s.label),
+                            ),
+                        ],
                       ),
-                      destinations: [
-                        for (final s in DeskSection.values)
-                          NavigationRailDestination(
-                            icon: Icon(s.icon),
-                            label: Text(s.label),
-                          ),
-                      ],
                     ),
                   ),
                 ),

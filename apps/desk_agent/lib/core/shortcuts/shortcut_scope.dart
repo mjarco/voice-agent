@@ -20,8 +20,19 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onRefresh,
     this.stopAnswer,
     this.lastAnswer,
+    this.newLabel,
+    this.tabEntersList = true,
     required this.child,
   });
+
+  /// What ⌘N makes here, for the "Tutaj" group of ⌘/ (A29): "Nowa
+  /// rutyna", "Dodaj posiłek"…
+  final String? newLabel;
+
+  /// Whether Tab with no row under the cursor puts the cursor on the first
+  /// row (A29). Off on a matter's page, where Tab goes to its chat box first
+  /// (A28 D7).
+  final bool tabEntersList;
 
   /// ⌘N: something new in the section.
   final VoidCallback? onNew;
@@ -97,7 +108,11 @@ class ShortcutTargets {
   }
 
   /// The list the arrows move in: the newest shown scope with rows.
-  KeyListController? get list => resolve((s) => s.list.hasRows ? s.list : null);
+  KeyListController? get list => listScope?.list;
+
+  /// The newest shown scope with rows.
+  ShortcutScopeState? get listScope =>
+      resolve((s) => s.list.hasRows ? s : null);
 }
 
 final shortcutTargetsProvider = Provider<ShortcutTargets>(

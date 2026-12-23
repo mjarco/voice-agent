@@ -45,7 +45,8 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
     onSelected: () => run(s.intent),
   );
   List<PlatformMenuItem> group(DeskShortcutGroup g) => [
-    for (final s in deskShortcuts.where((s) => s.group == g)) item(s),
+    for (final s in deskShortcuts.where((s) => s.group == g && s.inMenu))
+      item(s),
   ];
   DeskShortcut of(DeskCommand c) => shortcutFor(DeskIntent(c));
 
@@ -89,10 +90,13 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
       menus: [
         PlatformMenuItemGroup(
           members: [
+            // In a text field the field's undo; elsewhere the "Cofnij" of
+            // the last action's message (A29).
             _textItem(
               'Cofnij',
               const SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
               const UndoTextIntent(SelectionChangedCause.keyboard),
+              otherwise: () => run(const DeskIntent(DeskCommand.undo)),
             ),
             _textItem(
               'Ponów',
@@ -137,6 +141,7 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
       menus: [
         item(of(DeskCommand.newItem)),
         item(of(DeskCommand.focusField)),
+        item(of(DeskCommand.submit)),
         item(of(DeskCommand.refresh)),
       ],
     ),
@@ -190,14 +195,20 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
 
 /// An Edycja item: a click sends [intent] to the focused text field or
 /// selection. Its key is handled by the field itself, before the menu.
+/// [otherwise] runs instead when the focus is not in a text field.
 PlatformMenuItem _textItem(
   String label,
   SingleActivator shortcut,
-  Intent intent,
-) => PlatformMenuItem(
+  Intent intent, {
+  VoidCallback? otherwise,
+}) => PlatformMenuItem(
   label: label,
   shortcut: shortcut,
   onSelected: () {
+    if (otherwise != null && !focusInText()) {
+      otherwise();
+      return;
+    }
     final context = FocusManager.instance.primaryFocus?.context;
     if (context != null) Actions.maybeInvoke(context, intent);
   },
