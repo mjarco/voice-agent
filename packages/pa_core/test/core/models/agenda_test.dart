@@ -163,6 +163,36 @@ void main() {
       expect(item.dueWindow, TimeWindow.day);
       expect(item.dueWindow!.describeFrom('2026-11-08'), 'on 2026-11-08');
     });
+
+    test('reads the matter it is joined to and round-trips it', () {
+      final item = AgendaRoutineItem.fromMap({
+        'routine_id': 'rt-6',
+        'routine_name': 'Find a notary',
+        'kind': 'one_off',
+        'scheduled_for': '2026-11-08',
+        'due_window': 'week',
+        'matter': {'id': 'm-1', 'title': 'Notary'},
+      });
+      expect(item.matterId, 'm-1');
+      expect(item.matterTitle, 'Notary');
+
+      final back = AgendaRoutineItem.fromMap(item.toMap());
+      expect(back.matterId, 'm-1');
+      expect(back.matterTitle, 'Notary');
+    });
+
+    test('no matter, or a malformed one, reads as none', () {
+      for (final matter in [null, 'm-1', <String, dynamic>{}, {'id': ''}]) {
+        final item = AgendaRoutineItem.fromMap({
+          'routine_id': 'rt-7',
+          'routine_name': 'Walk',
+          'scheduled_for': '2026-11-08',
+          'matter': matter,
+        });
+        expect(item.matterId, isNull, reason: '$matter');
+        expect(item.toMap().containsKey('matter'), isFalse, reason: '$matter');
+      }
+    });
   });
 
   group('AgendaTickedItem', () {

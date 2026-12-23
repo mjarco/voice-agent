@@ -8,6 +8,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
+import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
@@ -235,6 +236,15 @@ class _RoutineTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    // Read the agenda again after a page opened from the row is closed (the
+    // container outlives the row, which may be rebuilt meanwhile).
+    final container = ProviderScope.containerOf(context, listen: false);
+    void reread() {
+      container.invalidate(agendaProvider);
+      container.invalidate(openTriagesProvider);
+    }
+
+    final matterId = item.matterId;
     return ListTile(
       dense: true,
       leading: Icon(
@@ -242,10 +252,18 @@ class _RoutineTile extends ConsumerWidget {
         color: item.overdue ? theme.colorScheme.error : null,
       ),
       title: Text(item.routineName),
-      subtitle: item.overdue
-          ? Text('zaległe',
-              style: TextStyle(color: theme.colorScheme.error))
-          : null,
+      subtitle: CommitmentSubtitle.maybe(
+        note: item.overdue ? 'zaległe' : null,
+        noteColor: theme.colorScheme.error,
+        matter: matterId == null
+            ? null
+            : CommitmentMatterLink(
+                key: Key('agenda-matter-${item.routineId}'),
+                matterId: matterId,
+                matterTitle: item.matterTitle ?? '',
+                onClosed: reread,
+              ),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -261,6 +279,13 @@ class _RoutineTile extends ConsumerWidget {
             tooltip: 'Pomiń',
             icon: const Icon(Icons.redo),
             onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
+          ),
+          TalkAboutButton(
+            key: Key('agenda-talk-${item.routineId}'),
+            name: item.routineName,
+            matterId: matterId,
+            matterTitle: item.matterTitle,
+            onClosed: reread,
           ),
         ],
       ),

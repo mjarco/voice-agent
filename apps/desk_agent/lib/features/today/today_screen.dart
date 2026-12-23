@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/today.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
+import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
@@ -175,6 +176,17 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     final theme = Theme.of(context);
     final done = item.done;
     final skip = item.skip;
+    // The task's matter, from the day's agenda (the day view has none).
+    final matters = ref.watch(todayMattersProvider).valueOrNull ?? const {};
+    final matter = item.isTask ? matters[item.routineId] : null;
+    final matterId = matter?.matterId;
+    // Read the day again after a page opened from the row is closed.
+    final container = ProviderScope.containerOf(context, listen: false);
+    void reread() {
+      container.invalidate(todayProvider);
+      container.invalidate(openTriagesProvider);
+    }
+
     return ListTile(
       dense: true,
       leading: Icon(
@@ -182,7 +194,17 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
         color: item.overdue ? theme.colorScheme.error : null,
       ),
       title: Text(item.title),
-      subtitle: item.note.isEmpty ? null : Text(item.note),
+      subtitle: CommitmentSubtitle.maybe(
+        note: item.note,
+        matter: matterId == null
+            ? null
+            : CommitmentMatterLink(
+                key: Key('today-matter-${item.key}'),
+                matterId: matterId,
+                matterTitle: matter?.matterTitle ?? '',
+                onClosed: reread,
+              ),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -211,6 +233,15 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                 onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
               ),
           ],
+          // A task only: a meeting is not a commitment to talk through.
+          if (item.isTask)
+            TalkAboutButton(
+              key: Key('today-talk-${item.key}'),
+              name: item.title,
+              matterId: matterId,
+              matterTitle: matter?.matterTitle,
+              onClosed: reread,
+            ),
         ],
       ),
     );

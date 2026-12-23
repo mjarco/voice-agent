@@ -83,6 +83,8 @@ class AgendaRoutineItem {
     this.startTime,
     required this.overdue,
     this.steps = const [],
+    this.matterId,
+    this.matterTitle,
   });
 
   final String routineId;
@@ -101,6 +103,11 @@ class AgendaRoutineItem {
 
   /// The routine's steps, sent as `templates`.
   final List<RoutineStep> steps;
+
+  /// The matter the routine is joined to (personal-agent's ADR-API-126), or
+  /// null with none or from an older server, as on [Routine].
+  final String? matterId;
+  final String? matterTitle;
 
   bool get isOneOff => kind == RoutineKind.oneOff;
 
@@ -125,6 +132,9 @@ class AgendaRoutineItem {
       _ => window != null ? RoutineKind.oneOff : RoutineKind.recurring,
     };
     final start = map['start_time'];
+    final matter = map['matter'];
+    final matterId = matter is Map<String, dynamic> ? matter['id'] : null;
+    final matterTitle = matter is Map<String, dynamic> ? matter['title'] : null;
     return AgendaRoutineItem(
       routineId: map['routine_id'] as String,
       routineName: map['routine_name'] as String,
@@ -134,6 +144,8 @@ class AgendaRoutineItem {
       startTime: start is String && start.isNotEmpty ? start : null,
       overdue: map['overdue'] == true,
       steps: RoutineStep.listFrom(map['templates']),
+      matterId: matterId is String && matterId.isNotEmpty ? matterId : null,
+      matterTitle: matterTitle is String ? matterTitle : null,
     );
   }
 
@@ -147,6 +159,8 @@ class AgendaRoutineItem {
       'start_time': startTime,
       'overdue': overdue,
       'templates': steps.map((t) => t.toMap()).toList(),
+      if (matterId != null)
+        'matter': {'id': matterId, 'title': matterTitle ?? ''},
     };
   }
 }

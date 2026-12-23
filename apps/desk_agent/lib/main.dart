@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/core/login_item/login_item.dart';
@@ -10,9 +11,13 @@ import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
+import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
@@ -144,10 +149,39 @@ class HomeShell extends ConsumerWidget {
     ref.read(selectedSectionProvider.notifier).state = section;
   }
 
+  /// Opens a page one section asked for and another feature builds (A23),
+  /// on the shown section's navigator: beside the rail, and Back returns to
+  /// the section's row.
+  void _openRequested(WidgetRef ref, PageRequest request) {
+    final page = switch (request) {
+      MatterPageRequest(:final matterId) => MatterPage(matterId: matterId),
+      TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
+        ConversationDetailScreen.draft(
+          draft: ConversationDraft(
+            subject: matterId == null
+                ? UtteranceSubject.day
+                : UtteranceSubject.matter(matterId),
+            matterTitle: matterTitle,
+            text: text,
+          ),
+        ),
+    };
+    currentSectionNavigator(ref)
+        ?.push(MaterialPageRoute<void>(builder: (_) => page))
+        .then((_) => request.onClosed?.call());
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSectionProvider);
     void openSettings() => _openSettings(ref);
+    ref.listen<PageRequest?>(pageRequestProvider, (_, request) {
+      if (request == null) return;
+      _openRequested(ref, request);
+      // Taken: drop it, so the callback it holds is not kept.
+      Future.microtask(
+          () => ref.read(pageRequestProvider.notifier).state = null);
+    });
     return Scaffold(
       body: Row(
         children: [

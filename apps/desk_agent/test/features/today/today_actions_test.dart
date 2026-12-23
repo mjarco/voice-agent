@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/day_story.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:pa_core/features/today/domain/day_story_repository.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
@@ -50,6 +54,40 @@ class _Story implements DayStoryRepository {
       throw UnimplementedError();
   @override
   Future<void> settle(String id, int? guess) async => settled.add((id, guess));
+}
+
+/// The day's agenda Dziś reads for the tasks' matters (A23).
+class _Agenda implements AgendaRepository {
+  _Agenda({this.rows = const [], this.fail = false});
+  final List<Map<String, dynamic>> rows;
+  final bool fail;
+  final days = <String>[];
+
+  @override
+  Future<AgendaResponse> fetchAgenda(String date) async {
+    days.add(date);
+    if (fail) throw AgendaException('no agenda');
+    return AgendaResponse.fromMap({
+      'date': date,
+      'granularity': 'day',
+      'from': date,
+      'to': date,
+      'routine_items': rows,
+    });
+  }
+
+  @override
+  Future<CachedAgenda?> getCachedAgenda(String date) async => null;
+  @override
+  Future<void> cacheAgenda(String date, AgendaResponse response) async {}
+  @override
+  Future<void> refreshCalendars() async {}
+  @override
+  Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
+      {String? scheduledFor}) async {}
+  @override
+  Future<void> unresolveOccurrence(String routineId,
+      {String? scheduledFor}) async {}
 }
 
 final _view = TodayView.fromMap({
@@ -112,7 +150,8 @@ const _pending = PendingUtterance(
 );
 
 Future<Widget> _host(_Today today, _Story story,
-    {List<PendingUtterance> pending = const [_pending]}) async {
+    {List<PendingUtterance> pending = const [_pending],
+    _Agenda? agenda}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -123,6 +162,7 @@ Future<Widget> _host(_Today today, _Story story,
       dayStoryRepositoryProvider.overrideWithValue(story),
       openTriagesProvider.overrideWith((_) async => {'r1': _triage}),
       eveningPendingProvider.overrideWith((_) async => pending),
+      todayAgendaRepositoryProvider.overrideWithValue(agenda ?? _Agenda()),
     ],
     child: const MaterialApp(home: Scaffold(body: TodayScreen())),
   );
@@ -193,5 +233,66 @@ void main() {
     await t.pumpWidget(await _host(_Today(_view), _Story(), pending: const []));
     await t.pumpAndSettle();
     expect(find.text('Na wieczór'), findsNothing);
+  });
+
+  testWidgets('a task in a matter shows its title, read from the day\'s '
+      'agenda; a click asks for its page (A23)', (t) async {
+    final agenda = _Agenda(rows: [
+      {
+        'routine_id': 'r1',
+        'routine_name': 'Zapłacić rachunek',
+        'kind': 'one_off',
+        'scheduled_for': '2026-12-22',
+        'overdue': false,
+        'matter': {'id': 'm1', 'title': 'Rachunki domowe'},
+      },
+      {
+        'routine_id': 'r2',
+        'routine_name': 'Leki',
+        'kind': 'recurring',
+        'scheduled_for': '2026-12-22',
+        'overdue': false,
+      },
+    ]);
+    await t.pumpWidget(await _host(_Today(_view), _Story(), agenda: agenda));
+    await t.pumpAndSettle();
+
+    // The agenda of the view's day; the link only on the task in a matter.
+    expect(agenda.days, ['2026-12-22']);
+    expect(find.byKey(const Key('today-matter-r1')), findsOneWidget);
+    expect(find.text('Rachunki domowe'), findsOneWidget);
+    expect(find.byKey(const Key('today-matter-r2')), findsNothing);
+
+    await t.tap(find.text('Rachunki domowe'));
+    await t.pump();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    final request = container.read(pageRequestProvider);
+    expect((request! as MatterPageRequest).matterId, 'm1');
+
+    // Porozmawiaj: in the task's matter, or general for the other.
+    await t.tap(find.byKey(const Key('today-talk-r1')));
+    await t.pump();
+    var talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Zapłacić rachunek”: ');
+    expect(talk.matterId, 'm1');
+    await t.tap(find.byKey(const Key('today-talk-r2')));
+    await t.pump();
+    talk = container.read(pageRequestProvider)! as TalkPageRequest;
+    expect(talk.text, 'O zadaniu „Leki”: ');
+    expect(talk.matterId, isNull);
+
+    // A done task reads the day again, and its matters with it.
+    await t.tap(find.byKey(const Key('today-done-r2')));
+    await t.pumpAndSettle();
+    expect(agenda.days, hasLength(2));
+  });
+
+  testWidgets('no agenda, no matters: the day still shows (A23)', (t) async {
+    await t.pumpWidget(await _host(_Today(_view), _Story(),
+        agenda: _Agenda(fail: true)));
+    await t.pumpAndSettle();
+    expect(find.text('Zapłacić rachunek'), findsOneWidget);
+    expect(find.byTooltip('Otwórz sprawę'), findsNothing);
   });
 }
