@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
+import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
 
 /// A pin's text as markdown, its task items (`- [ ] …`) as boxes to tick
@@ -94,6 +95,7 @@ class _PinTextState extends ConsumerState<PinText> {
           selectable: true,
           softLineBreak: true,
           styleSheet: style,
+          imageBuilder: inertMarkdownImage,
         ),
       );
     }
@@ -125,6 +127,7 @@ class _PinTextState extends ConsumerState<PinText> {
                   data: line.text.isEmpty ? ' ' : line.text,
                   selectable: true,
                   styleSheet: done ? doneStyle : style,
+                  imageBuilder: inertMarkdownImage,
                 ),
               ),
             ],
