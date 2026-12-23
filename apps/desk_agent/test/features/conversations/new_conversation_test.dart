@@ -234,6 +234,46 @@ void main() {
     expect(find.text('Dopisane.'), findsOneWidget);
   });
 
+  testWidgets('a box with a lead-in puts it before the first message only '
+      '(A31)', (t) async {
+    final repo = ScriptedChat()
+      ..events = {
+        'c-new': [_turn('e2', 'agent', 'Dopisane.')],
+      };
+    await t.pumpWidget(
+      host(
+        repo,
+        Scaffold(
+          body: SizedBox(
+            height: 400,
+            child: ConversationDetailScreen.panel(
+              panel: const ChatPanelSpec(
+                subject: UtteranceSubject.diet,
+                title: 'Zmiany z agentem',
+                leadIn: 'Przepis „Leczo”:',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('conversation-input')),
+      'dopisz sposób',
+    );
+    await t.tap(find.byTooltip('Wyślij'));
+    await t.pump();
+    expect(repo.sends.single.content, 'Przepis „Leczo”: dopisz sposób');
+    expect(repo.sends.single.subject, {'kind': 'diet'});
+    repo.stream!.add(const SseEvent(event: 'result', data: _result));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('conversation-input')), 'i tagi');
+    await t.tap(find.byTooltip('Wyślij'));
+    await t.pump();
+    expect(repo.sends.last.content, 'i tagi');
+  });
+
   Future<Widget> rozmowy(
     ChatRepository repo,
     List<MatterSummary> matters,

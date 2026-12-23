@@ -141,10 +141,16 @@ class _ConversationDetailScreenState
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
+    // The page's lead-in goes before the first message only (A31).
+    final leadIn = _first == null ? widget.panel?.leadIn : null;
     _first ??= text.trim();
     ref
         .read(conversationChatControllerProvider(_key).notifier)
-        .sendTo(sessionId: _sessionId, subject: _subject, text: text);
+        .sendTo(
+          sessionId: _sessionId,
+          subject: _subject,
+          text: leadIn == null ? text : '$leadIn $text',
+        );
     _focus.requestFocus();
     _scrollToBottom();
   }

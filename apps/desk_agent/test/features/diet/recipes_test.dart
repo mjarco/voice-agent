@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/recipe_form_screen.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
@@ -133,6 +135,35 @@ void main() {
   });
 
   group('the form', () {
+    testWidgets('a diet talk beside the recipes reads them again after each '
+        'answer; on a recipe it names the recipe first (A31)', (t) async {
+      final specs = <ChatPanelSpec>[];
+      Widget withBox(Widget home) => ChatPanelHost(
+            build: (spec, {key}) {
+              specs.add(spec);
+              return const SizedBox(key: Key('box'));
+            },
+            child: home,
+          );
+      await t.pumpWidget(_host(repo, withBox(const RecipesScreen())));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('box')), findsOneWidget);
+      final list = specs.last;
+      expect(list.subject, UtteranceSubject.diet);
+      expect(list.title, 'Nowy przepis z agentem');
+      expect(list.leadIn, isNull);
+      final reads = repo.ownReads;
+      list.onAnswered!();
+      await t.pumpAndSettle();
+      expect(repo.ownReads, reads + 1);
+
+      await t.pumpWidget(
+          _host(repo, withBox(const RecipeScreen(id: 'om2'))));
+      await t.pumpAndSettle();
+      expect(specs.last.title, 'Zmiany z agentem');
+      expect(specs.last.leadIn, 'Przepis „Owsianka”:');
+    });
+
     testWidgets('↓ Enter opens a recipe, ⌘N a new one (A29)', (t) async {
       await t.pumpWidget(_host(repo, const DeskKeys(child: RecipesScreen())));
       await t.pumpAndSettle();

@@ -262,57 +262,26 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final list = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _addField(loaded?.catalogue),
-                  Expanded(
-                    child: switch (state) {
-                      ShoppingLoading() => const Center(
-                        child: CircularProgressIndicator(),
-                      ),
-                      ShoppingError(message: final m) => SectionError(
-                        message: m,
-                        onRetry: () => _controller.retry(),
-                      ),
-                      ShoppingLoaded() => _loaded(state),
-                    },
-                  ),
-                ],
-              );
-              final chat = _chat();
-              if (chat == null) return list;
-              if (box.maxWidth >= 900) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: list),
-                    SizedBox(
-                      width: 380,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 16, 24, 16),
-                        child: chat,
-                      ),
+          child: ChatBeside(
+            chat: _chat(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _addField(loaded?.catalogue),
+                Expanded(
+                  child: switch (state) {
+                    ShoppingLoading() => const Center(
+                      child: CircularProgressIndicator(),
                     ),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: list),
-                  SizedBox(
-                    height: 300,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: chat,
+                    ShoppingError(message: final m) => SectionError(
+                      message: m,
+                      onRetry: () => _controller.retry(),
                     ),
-                  ),
-                ],
-              );
-            },
+                    ShoppingLoaded() => _loaded(state),
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ],

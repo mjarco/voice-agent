@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
@@ -23,6 +25,9 @@ class RecipesScreen extends ConsumerStatefulWidget {
 class _RecipesScreenState extends ConsumerState<RecipesScreen> {
   String _query = '';
   final _tags = <String>{};
+
+  /// The chat box keeps its talk while the list changes under it.
+  final _chatKey = GlobalKey();
   bool _noMethod = false;
 
   Future<void> _new() async {
@@ -58,7 +63,25 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
           ),
         ],
       ),
-      body: own.when(
+      // A31: "chcę móc stworzyć nowy przepis z agentem" — a diet talk beside
+      // the recipes, whose agent keeps recipes (keep_own_meal); the list is
+      // read again after each answer.
+      body: ChatBeside(
+        chat: ChatPanelHost.panel(
+          context,
+          ChatPanelSpec(
+            subject: UtteranceSubject.diet,
+            title: 'Nowy przepis z agentem',
+            hint: 'Opisz albo wklej przepis, np. „leczo: cukinia, papryka, '
+                'kiełbasa, cebula; na 4 porcje”. Agent zapisze go w '
+                'przepisach i oszacuje kcal porcji.',
+            onAnswered: () {
+              if (mounted) ref.invalidate(ownMealsProvider);
+            },
+          ),
+          key: _chatKey,
+        ),
+        child: own.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => SectionError(
           message: '$e',
@@ -130,6 +153,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
             ],
           );
         },
+      ),
       ),
       ),
     );
@@ -282,7 +306,22 @@ class RecipeScreen extends ConsumerWidget {
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
+      // A31: changes to this recipe through the agent; the first message
+      // names it, so the agent knows which one.
+      body: ChatBeside(
+        chat: ChatPanelHost.panel(
+          context,
+          ChatPanelSpec(
+            subject: UtteranceSubject.diet,
+            title: 'Zmiany z agentem',
+            hint: 'Napisz, co zmienić, np. „dopisz sposób przygotowania”, '
+                '„zamień kiełbasę na ciecierzycę i przelicz kcal”.',
+            leadIn: 'Przepis „${meal.name}”:',
+            onAnswered: () => ref.invalidate(ownMealsProvider),
+          ),
+          key: ValueKey('recipe-chat-$id'),
+        ),
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         children: [
           Text(
@@ -377,6 +416,7 @@ class RecipeScreen extends ConsumerWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }
