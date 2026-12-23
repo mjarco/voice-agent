@@ -87,6 +87,8 @@ class DeskCommands {
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
       DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
       DeskCommand.delete => _listWrite((r) => r.onDelete),
+      DeskCommand.nextReaction ||
+      DeskCommand.previousReaction => _reactions.isNotEmpty,
       DeskCommand.textBigger ||
       DeskCommand.textSmaller ||
       DeskCommand.textNormal => true,
@@ -101,6 +103,34 @@ class DeskCommands {
     final focus = FocusManager.instance.primaryFocus;
     if (focus == null || focus is FocusScopeNode) return false;
     return !identical(focus, _window);
+  }
+
+  /// The reactions of the row under the cursor (A28 D4).
+  List<FocusNode> get _reactions =>
+      _targets.list?.current?.reactions ?? const [];
+
+  /// Tab (+1) or ⇧Tab (−1): the focus to the next or previous reaction of the
+  /// row under the cursor, round and round.
+  void _cycleReaction(int delta) {
+    final nodes = _reactions;
+    if (nodes.isEmpty) return;
+    final at = nodes.indexWhere(
+      (n) => identical(n, FocusManager.instance.primaryFocus),
+    );
+    final next = at < 0
+        ? (delta > 0 ? 0 : nodes.length - 1)
+        : (at + delta) % nodes.length;
+    nodes[next].requestFocus();
+  }
+
+  /// The focus back to the window's own node, so the list keys work again.
+  void _focusWindow() {
+    final window = _window;
+    if (window != null && window.canRequestFocus) {
+      window.requestFocus();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
   }
 
   /// Space or ⌘⌫ applies when the row under the cursor has that act and no
@@ -150,9 +180,16 @@ class DeskCommands {
       case DeskCommand.copyAnswer:
         _copy(_lastAnswer);
       case DeskCommand.up:
+        // A reaction picked by Tab gives the focus back (A28 D4).
+        if (_focusOnControl()) _focusWindow();
         _targets.list?.move(-1);
       case DeskCommand.down:
+        if (_focusOnControl()) _focusWindow();
         _targets.list?.move(1);
+      case DeskCommand.nextReaction:
+        _cycleReaction(1);
+      case DeskCommand.previousReaction:
+        _cycleReaction(-1);
       case DeskCommand.open:
         _targets.list?.current?.row.onOpen?.call();
       case DeskCommand.done:
@@ -170,7 +207,8 @@ class DeskCommands {
   }
 
   /// Esc: an answer being written stops first; then the cursor leaves its
-  /// text field, so the list keys work again; then a page goes back. A page
+  /// text field or the button it is on, so the list keys work again; then a
+  /// page goes back. A page
   /// with text being typed (a thread's draft, Settings) is left only by a
   /// second Esc, so one press never throws the text away (A24 D9).
   void _escape() {
@@ -180,13 +218,10 @@ class DeskCommands {
         false) {
       return;
     }
-    if (focusInText()) {
-      final window = _window;
-      if (window != null && window.canRequestFocus) {
-        window.requestFocus();
-      } else {
-        FocusManager.instance.primaryFocus?.unfocus();
-      }
+    // The cursor leaves a text field, or a button Tab put it on (A28 D4),
+    // before the page is left.
+    if (focusInText() || _focusOnControl()) {
+      _focusWindow();
       return;
     }
     currentSectionNavigator(_ref)?.maybePop();
@@ -346,7 +381,9 @@ class DeskKeys extends ConsumerStatefulWidget {
 }
 
 class _DeskKeysState extends ConsumerState<DeskKeys> {
-  final _window = FocusNode(debugLabel: 'desk window');
+  /// Never a stop of Tab: an invisible place the focus seemed lost in
+  /// (A28 D4).
+  final _window = FocusNode(debugLabel: 'desk window', skipTraversal: true);
 
   @override
   void dispose() {

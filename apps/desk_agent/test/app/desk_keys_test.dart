@@ -132,6 +132,79 @@ void main() {
     expect(shown(), DeskSection.dzis);
   });
 
+  testWidgets('Tab goes round the reactions of the row under the cursor '
+      'only; ↓ and Esc give the focus back (A28 D4)', (tester) async {
+    await pumpApp(tester);
+    final pressed = <String>[];
+    Widget row(int i) => KeyRow(
+          index: i,
+          id: 'r$i',
+          child: Row(children: [
+            Text('wiersz $i'),
+            TextButton(
+              onPressed: () => pressed.add('a$i'),
+              child: Text('a$i'),
+            ),
+            TextButton(
+              onPressed: () => pressed.add('b$i'),
+              child: Text('b$i'),
+            ),
+          ]),
+        );
+    Navigator.of(tester.element(find.byType(TodayScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShortcutScope(
+          child: Scaffold(
+            body: Column(children: [
+              TextButton(onPressed: () {}, child: const Text('nagłówek')),
+              row(0),
+              row(1),
+            ]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String? focused() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      if (c == null) return null;
+      final t = find
+          .descendant(of: find.byWidget(c.widget), matching: find.byType(Text))
+          .evaluate();
+      return t.isEmpty ? null : (t.first.widget as Text).data;
+    }
+
+    // No cursor: Tab walks the page, never into a row.
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'nagłówek');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), isNot(anyOf('a0', 'b0', 'a1', 'b1')));
+    // The cursor on row 1: Tab goes a1, b1, a1; ⇧Tab back to b1.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a1');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'b1');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a1');
+    await press(tester, LogicalKeyboardKey.tab, shift: true);
+    expect(focused(), 'b1');
+    // Space presses the reaction, not the row's done.
+    await press(tester, LogicalKeyboardKey.space);
+    expect(pressed, ['b1']);
+
+    // ↑ moves the cursor and takes the focus off the button.
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(), isNot('b1'));
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a0');
+    // Esc gives the focus back and stays on the page.
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(focused(), isNot('a0'));
+    expect(find.text('nagłówek'), findsOneWidget);
+  });
+
   testWidgets('⌘, opens Settings beside the rail, once', (tester) async {
     await pumpApp(tester);
     await press(tester, LogicalKeyboardKey.comma, meta: true);
@@ -230,7 +303,7 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 16);
+    expect(deskShortcuts.length, 8 + 8 + 18);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);

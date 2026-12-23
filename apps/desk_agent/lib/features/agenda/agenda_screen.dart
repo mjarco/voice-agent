@@ -141,29 +141,27 @@ class _AgendaBody extends ConsumerWidget {
             icon: Icons.checklist_outlined,
             title: 'Do zrobienia',
             children: [
-              for (final (i, r) in res.routineItems.indexed) ...[
+              for (final (i, r) in res.routineItems.indexed)
                 // The list keys (A24 D4): Enter opens the routine, Space
-                // marks it done with Cofnij.
+                // marks it done with Cofnij; an open triage's buttons are the
+                // row's own reactions, reached by Tab on the row (A28 D4).
                 KeyRow(
                   index: i,
                   id: '${r.routineId}@${r.scheduledFor}',
-                  onOpen: () async {
-                    final container =
-                        ProviderScope.containerOf(context, listen: false);
-                    await Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) =>
-                            RoutineDetailScreen(routineId: r.routineId)));
-                    container.invalidate(agendaProvider);
-                  },
+                  onOpen: () => _openRoutine(context, ref, r.routineId),
                   onDone: () => _doneByKey(context, ref, r),
-                  child: _RoutineTile(item: r),
-                ),
-                if (triages[r.routineId] case final t?)
-                  TriageButtons(
-                    triage: t,
-                    onChanged: () => ref.invalidate(agendaProvider),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _RoutineTile(item: r),
+                      if (triages[r.routineId] case final t?)
+                        TriageButtons(
+                          triage: t,
+                          onChanged: () => ref.invalidate(agendaProvider),
+                        ),
+                    ],
                   ),
-              ],
+                ),
             ],
           ),
         if (res.tickedItems.isNotEmpty)
@@ -171,11 +169,29 @@ class _AgendaBody extends ConsumerWidget {
             icon: Icons.done_all_outlined,
             title: 'Odhaczone',
             children: [
-              for (final t in res.tickedItems) _TickedTile(item: t),
+              // Rows of the list too (A28 D4): ↑ ↓ reach them, Enter opens
+              // the routine, and Cofnij is only Tab's on the row under the
+              // cursor, never a Tab away from anywhere (R2: ticks taken back
+              // by a stray Tab and Space). Space does nothing here.
+              for (final (i, t) in res.tickedItems.indexed)
+                KeyRow(
+                  index: res.routineItems.length + i,
+                  id: 'ticked-${t.routineId}@${t.scheduledFor}',
+                  onOpen: () => _openRoutine(context, ref, t.routineId),
+                  child: _TickedTile(item: t),
+                ),
             ],
           ),
       ],
     );
+  }
+
+  Future<void> _openRoutine(
+      BuildContext context, WidgetRef ref, String routineId) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => RoutineDetailScreen(routineId: routineId)));
+    container.invalidate(agendaProvider);
   }
 }
 

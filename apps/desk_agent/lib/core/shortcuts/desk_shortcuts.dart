@@ -43,6 +43,11 @@ enum DeskCommand {
   /// Delete or remove the row under the cursor, with undo.
   delete,
 
+  /// Tab and ⇧Tab: the focus to the next or previous reaction (button, link)
+  /// of the row under the cursor (A28 D4).
+  nextReaction,
+  previousReaction,
+
   /// Copy the agent's last answer.
   copyAnswer,
 
@@ -76,7 +81,9 @@ class DeskIntent extends Intent {
       command == DeskCommand.down ||
       command == DeskCommand.open ||
       command == DeskCommand.done ||
-      command == DeskCommand.delete;
+      command == DeskCommand.delete ||
+      command == DeskCommand.nextReaction ||
+      command == DeskCommand.previousReaction;
 
   @override
   bool operator ==(Object other) =>
@@ -225,6 +232,18 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.tab),
+    DeskIntent(DeskCommand.nextReaction),
+    'Następna reakcja wiersza',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.tab, shift: true),
+    DeskIntent(DeskCommand.previousReaction),
+    'Poprzednia reakcja wiersza',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true),
     DeskIntent(DeskCommand.copyAnswer),
     'Kopiuj ostatnią odpowiedź',
@@ -297,6 +316,7 @@ String describeKeys(SingleActivator a) {
 
 String _keyName(LogicalKeyboardKey k) {
   if (k == LogicalKeyboardKey.escape) return 'Esc';
+  if (k == LogicalKeyboardKey.tab) return 'Tab';
   if (k == LogicalKeyboardKey.arrowUp) return '↑';
   if (k == LogicalKeyboardKey.arrowDown) return '↓';
   if (k == LogicalKeyboardKey.enter) return '↩';

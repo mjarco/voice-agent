@@ -198,6 +198,11 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
 /// Space [onDone], ⌘⌫ [onDelete]. A null action leaves that key to the rest
 /// of the window. [onDone] and [onDelete] finish when their write does, so
 /// the list takes no second one meanwhile (D6).
+///
+/// The row's own buttons and links (its reactions) are out of the window's
+/// Tab order unless the cursor is on the row (A28 D4): Tab no longer walks
+/// every row's buttons, and on the row under the cursor Tab and ⇧Tab go
+/// round its [KeyRowState.reactions].
 class KeyRow extends StatefulWidget {
   const KeyRow({
     super.key,
@@ -228,7 +233,38 @@ class KeyRowState extends State<KeyRow> {
   KeyListController? _list;
   bool _wasCurrent = false;
 
+  /// Above the row's content: never focused itself, it holds the row's
+  /// reactions and keeps them out of Tab unless the row is under the cursor.
+  final FocusNode _node = FocusNode(
+    debugLabel: 'key row',
+    skipTraversal: true,
+    canRequestFocus: false,
+  );
+
   KeyRow get row => widget;
+
+  /// The row's buttons and links that can take the focus, in reading order
+  /// (top to bottom, then left to right).
+  List<FocusNode> get reactions {
+    final nodes = [
+      for (final n in _node.descendants)
+        if (n is! FocusScopeNode &&
+            n.canRequestFocus &&
+            !n.skipTraversal &&
+            n.context != null)
+          n,
+    ];
+    nodes.sort((a, b) {
+      final ra = a.rect, rb = b.rect;
+      final dy = (ra.top - rb.top).round();
+      if (dy.abs() > 4) return dy;
+      return ra.left.compareTo(rb.left);
+    });
+    return nodes;
+  }
+
+  /// Whether the focus is on one of the row's reactions.
+  bool get hasFocus => _node.hasFocus;
 
   @override
   void didChangeDependencies() {
@@ -253,6 +289,7 @@ class KeyRowState extends State<KeyRow> {
   @override
   void dispose() {
     _list?._unregister(widget.index, this);
+    _node.dispose();
     super.dispose();
   }
 
@@ -274,16 +311,22 @@ class KeyRowState extends State<KeyRow> {
     }
     _wasCurrent = current;
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: current,
-      child: Container(
-        foregroundDecoration: current
-            ? BoxDecoration(
-                border: Border.all(color: scheme.primary, width: 2),
-                borderRadius: BorderRadius.circular(10),
-              )
-            : null,
-        child: widget.child,
+    return Focus(
+      focusNode: _node,
+      skipTraversal: true,
+      canRequestFocus: false,
+      descendantsAreTraversable: current,
+      child: Semantics(
+        selected: current,
+        child: Container(
+          foregroundDecoration: current
+              ? BoxDecoration(
+                  border: Border.all(color: scheme.primary, width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                )
+              : null,
+          child: widget.child,
+        ),
       ),
     );
   }
