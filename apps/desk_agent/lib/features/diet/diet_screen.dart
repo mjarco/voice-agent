@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/meal_correction_dialog.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -31,7 +32,12 @@ class DietScreen extends ConsumerWidget {
     }
 
     final day = ref.watch(dietDayProvider);
-    return Column(
+    // ⌘N "Inny posiłek" (a meal by name and kcal), ⌘R read again; ⌘L is the
+    // field's own (A24 D3).
+    return ShortcutScope(
+      onNew: () => _logOther(context, ref),
+      onRefresh: () => dietChanged(ref),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -76,6 +82,7 @@ class DietScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -133,44 +140,45 @@ Future<bool> runDietWrite(
   return true;
 }
 
+/// A meal logged now, with Cofnij that removes it.
+Future<bool> _logged(
+    BuildContext context, WidgetRef ref, Future<DietMeal?> Function() log) {
+  DietMeal? made;
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      made = await log();
+      final m = made;
+      return m == null ? '' : 'Zapisane: ${m.name} · ${m.estimate.label} kcal';
+    },
+    undoFor: (_) {
+      final m = made;
+      if (m == null) return null;
+      final repo = ref.read(dietRepositoryProvider);
+      return () => repo.removeMeal(m.id);
+    },
+  );
+}
+
+Future<void> _eatOwn(BuildContext context, WidgetRef ref) async {
+  final picked = await pickOwnMeal(context);
+  if (picked == null || !context.mounted) return;
+  await _logged(context, ref,
+      () => ref.read(dietRepositoryProvider).eatOwnMeal(picked.id));
+}
+
+/// "Inny posiłek": a meal by name and kcal (the button, and ⌘N).
+Future<void> _logOther(BuildContext context, WidgetRef ref) async {
+  final meal = await showLogMeal(context);
+  if (meal == null || !context.mounted) return;
+  await _logged(context, ref, () async => meal);
+}
+
 class _DietBody extends ConsumerWidget {
   const _DietBody({required this.day});
 
   final DietDay day;
-
-  /// A meal logged now, with Cofnij that removes it.
-  Future<bool> _logged(
-      BuildContext context, WidgetRef ref, Future<DietMeal?> Function() log) {
-    DietMeal? made;
-    return runDietWrite(
-      context,
-      ref,
-      () async {
-        made = await log();
-        final m = made;
-        return m == null ? '' : 'Zapisane: ${m.name} · ${m.estimate.label} kcal';
-      },
-      undoFor: (_) {
-        final m = made;
-        if (m == null) return null;
-        final repo = ref.read(dietRepositoryProvider);
-        return () => repo.removeMeal(m.id);
-      },
-    );
-  }
-
-  Future<void> _eatOwn(BuildContext context, WidgetRef ref) async {
-    final picked = await pickOwnMeal(context);
-    if (picked == null || !context.mounted) return;
-    await _logged(context, ref,
-        () => ref.read(dietRepositoryProvider).eatOwnMeal(picked.id));
-  }
-
-  Future<void> _logOther(BuildContext context, WidgetRef ref) async {
-    final meal = await showLogMeal(context);
-    if (meal == null || !context.mounted) return;
-    await _logged(context, ref, () async => meal);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

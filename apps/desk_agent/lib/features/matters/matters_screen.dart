@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -26,7 +27,11 @@ class MattersScreen extends ConsumerWidget {
     }
 
     final matters = ref.watch(mattersProvider);
-    return Column(
+    // ⌘N a new matter, ⌘R read again (A24 D3).
+    return ShortcutScope(
+      onNew: () => _newMatter(context, ref),
+      onRefresh: () => ref.invalidate(mattersProvider),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -56,6 +61,7 @@ class MattersScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

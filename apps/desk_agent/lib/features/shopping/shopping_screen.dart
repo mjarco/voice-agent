@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
@@ -149,7 +150,13 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   Widget build(BuildContext context) {
     final state = ref.watch(shoppingControllerProvider);
     final loaded = state is ShoppingLoaded ? state : null;
-    return Column(
+    // ⌘N and ⌘L both put the cursor in the add field: a new item is typed
+    // there. ⌘R reads again (A24 D3).
+    return ShortcutScope(
+      onNew: _focus.requestFocus,
+      onFocusField: _focus.requestFocus,
+      onRefresh: () => _controller.retry(),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -172,6 +179,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
           },
         ),
       ],
+      ),
     );
   }
 

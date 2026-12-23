@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/places/place_editor.dart';
@@ -118,7 +119,12 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
 
     final places = ref.watch(placesProvider);
     final editing = ref.watch(placeEditorProvider.select((s) => s.draft));
-    return Column(
+    // ⌘N a new place at the map's centre, ⌘R read again (A24 D3); ⌘L is
+    // the search box's own.
+    return ShortcutScope(
+      onNew: places.hasValue ? _newAtCentre : null,
+      onRefresh: () => ref.invalidate(placesProvider),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -191,6 +197,7 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }

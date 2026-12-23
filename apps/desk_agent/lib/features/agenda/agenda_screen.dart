@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
@@ -28,7 +29,18 @@ class AgendaScreen extends ConsumerWidget {
     }
 
     final agenda = ref.watch(agendaProvider);
-    return Column(
+    // ⌘N a new routine, ⌘R read again (A24 D3).
+    return ShortcutScope(
+      onNew: () async {
+        if (await openRoutineForm(context, ref) != null) {
+          ref.invalidate(agendaProvider);
+        }
+      },
+      onRefresh: () {
+        ref.invalidate(agendaProvider);
+        ref.invalidate(openTriagesProvider);
+      },
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -74,6 +86,7 @@ class AgendaScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

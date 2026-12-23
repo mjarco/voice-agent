@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/places/place_search.dart';
 
 /// The search box over the map: an address or a store's name searched on
@@ -24,10 +25,12 @@ class PlaceSearchBar extends ConsumerStatefulWidget {
 
 class _PlaceSearchBarState extends ConsumerState<PlaceSearchBar> {
   final _q = TextEditingController();
+  final _focus = FocusNode();
 
   @override
   void dispose() {
     _q.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -52,7 +55,10 @@ class _PlaceSearchBarState extends ConsumerState<PlaceSearchBar> {
   Widget build(BuildContext context) {
     final state = ref.watch(placeSearchControllerProvider);
     final theme = Theme.of(context);
-    return Material(
+    // ⌘L puts the cursor here (A24 D3).
+    return ShortcutScope(
+      onFocusField: _focus.requestFocus,
+      child: Material(
       elevation: 3,
       borderRadius: BorderRadius.circular(8),
       color: theme.colorScheme.surface,
@@ -63,6 +69,7 @@ class _PlaceSearchBarState extends ConsumerState<PlaceSearchBar> {
           TextField(
             key: const Key('places-search'),
             controller: _q,
+            focusNode: _focus,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Szukaj adresu lub sklepu (Enter), albo wklej link',
@@ -122,6 +129,7 @@ class _PlaceSearchBarState extends ConsumerState<PlaceSearchBar> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

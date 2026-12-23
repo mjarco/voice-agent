@@ -98,6 +98,12 @@ class _DietFieldState extends ConsumerState<DietField> {
         _stop();
         return true;
       },
+      // ⌘L the cursor here, ⌘⇧C the answer under the field (A24 D3).
+      onFocusField: _focus.requestFocus,
+      lastAnswer: () => switch (ref.read(dietAskControllerProvider)) {
+        QuickAnswered(:final reply) => messageForCopy(reply, markdown: true),
+        _ => null,
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

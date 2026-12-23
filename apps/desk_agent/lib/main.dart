@@ -111,25 +111,20 @@ class RootWindow extends ConsumerWidget {
     // back (A15 D6). The shell lives on, hidden, while the popover shows; the
     // popover is built fresh each time (A4 D4).
     // The desk's keyboard shortcuts cover the whole window, the popover too
-    // (A24 D1), and the macOS menu bar lists them (D2). The Focus keeps a focused node under them when nothing else
-    // has the focus, so a key always reaches them.
+    // (A24 D1), and the macOS menu bar lists them (D2).
     return DeskKeys(
       child: DeskMenuBar(
-        child: Focus(
-          autofocus: true,
-          debugLabel: 'desk window',
-          child: Stack(
-            children: [
-              Offstage(
-                offstage: !full,
-                child: TickerMode(
-                  enabled: full,
-                  child: const _ShellNavigator(),
-                ),
+        child: Stack(
+          children: [
+            Offstage(
+              offstage: !full,
+              child: TickerMode(
+                enabled: full,
+                child: const _ShellNavigator(),
               ),
-              if (!full) const MenuBarPopover(),
-            ],
-          ),
+            ),
+            if (!full) const MenuBarPopover(),
+          ],
         ),
       ),
     );

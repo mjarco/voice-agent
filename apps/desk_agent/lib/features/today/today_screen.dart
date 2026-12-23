@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
@@ -27,16 +28,22 @@ class TodayScreen extends ConsumerWidget {
     }
 
     final today = ref.watch(todayProvider);
-    return Column(
+    void refresh() {
+      ref.invalidate(todayProvider);
+      ref.invalidate(openTriagesProvider);
+      ref.invalidate(eveningPendingProvider);
+    }
+
+    // ⌘R read again (A24 D3). Dziś has nothing of its own to add: ⌘N and
+    // ⌘L do nothing here.
+    return ShortcutScope(
+      onRefresh: refresh,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Dziś',
-          onRefresh: () {
-            ref.invalidate(todayProvider);
-            ref.invalidate(openTriagesProvider);
-            ref.invalidate(eveningPendingProvider);
-          },
+          onRefresh: refresh,
           busy: today.isLoading,
         ),
         const Divider(height: 1),
@@ -51,6 +58,7 @@ class TodayScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

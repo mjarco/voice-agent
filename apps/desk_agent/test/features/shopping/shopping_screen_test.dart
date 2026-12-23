@@ -14,6 +14,9 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/shopping_proposals_provider.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -173,13 +176,34 @@ Future<Widget> _host({
         proposals ?? FakeShoppingProposals(),
       ),
     ],
-    child: const MaterialApp(home: Scaffold(body: ShoppingScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: ShoppingScreen())),
+    ),
   );
 }
 
 const _url = 'http://host:8898/api/v1';
 
 void main() {
+  testWidgets('⌘L and ⌘N put the cursor in the add field, ⌘R reads again '
+      '(A24 D3)', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    TextField field() =>
+        t.widget<TextField>(find.byKey(const Key('shopping-text')));
+    expect(field().focusNode!.hasFocus, isFalse);
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    expect(field().focusNode!.hasFocus, isTrue);
+    await press(t, LogicalKeyboardKey.escape);
+    expect(field().focusNode!.hasFocus, isFalse);
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(field().focusNode!.hasFocus, isTrue);
+    final before = repo.reads.length;
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(repo.reads.length, greaterThan(before));
+  });
+
   testWidgets('unconfigured shows the connect prompt, not the list', (t) async {
     await t.pumpWidget(
       await _host(

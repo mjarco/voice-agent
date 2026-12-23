@@ -19,6 +19,9 @@ import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 
 import 'fake_diet_repository.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class _Tokens implements TokenStore {
   String? value;
@@ -124,7 +127,9 @@ Future<Widget> _host({required _Diet diet, required _Chat chat}) async {
       dietRepositoryProvider.overrideWithValue(diet),
       chatRepositoryProvider.overrideWithValue(chat),
     ],
-    child: const MaterialApp(home: Scaffold(body: DietScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: DietScreen())),
+    ),
   );
 }
 
@@ -166,6 +171,30 @@ void main() {
     await t.tap(find.byKey(const Key('diet-answer-close')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('diet-answer')), findsNothing);
+  });
+
+  testWidgets('⌘L puts the cursor in the field, ⌘⇧C copies the answer, ⌘N '
+      'opens Inny posiłek (A24 D3)', (t) async {
+    t.view.physicalSize = const Size(1180, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final copied = mockClipboardWrites(t);
+    final chat = _Chat([SseEvent(event: 'result', data: _mealResult)]);
+    await t.pumpWidget(await _host(diet: _Diet(), chat: chat));
+    await t.pumpAndSettle();
+
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    expect(_field(t).focusNode!.hasFocus, isTrue);
+    await t.enterText(find.byKey(const Key('diet-field')), 'zjadłem jabłko');
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await t.pumpAndSettle();
+
+    await press(t, LogicalKeyboardKey.keyC, meta: true, shift: true);
+    expect(copied, ['Zapisałem **jabłko**.']);
+
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(find.text('Inny posiłek'), findsWidgets);
+    expect(find.byType(AlertDialog), findsOneWidget);
   });
 
   testWidgets('an error shows under the field and puts the line back',

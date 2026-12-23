@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/pin.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/pins/pin_form.dart';
@@ -25,17 +26,24 @@ class PinsScreen extends ConsumerWidget {
 
     final pins = ref.watch(pinsProvider);
     final pane = ref.watch(pinPaneProvider);
-    return Column(
+    void refresh() {
+      ref.invalidate(pinsProvider);
+      if (pane case PinPaneView(recordId: final id)) {
+        ref.invalidate(pinDetailProvider(id));
+      }
+    }
+
+    // ⌘N the form of a new pin, ⌘R read again (A24 D3).
+    return ShortcutScope(
+      onNew: () =>
+          ref.read(pinPaneProvider.notifier).state = const PinPaneForm(),
+      onRefresh: refresh,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Pinezki',
-          onRefresh: () {
-            ref.invalidate(pinsProvider);
-            if (pane case PinPaneView(recordId: final id)) {
-              ref.invalidate(pinDetailProvider(id));
-            }
-          },
+          onRefresh: refresh,
           busy: pins.isLoading,
           actions: [
             FilledButton.tonalIcon(
@@ -70,6 +78,7 @@ class PinsScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

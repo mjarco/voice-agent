@@ -25,9 +25,13 @@ bool focusInText() {
 /// same. [allowed] says whether a command applies now; a key that does not
 /// apply goes on to the rest of the window (a text field, a focused button).
 class DeskCommands {
-  DeskCommands(this._ref);
+  DeskCommands(this._ref, {FocusNode? window}) : _window = window;
 
   final WidgetRef _ref;
+
+  /// The window's own focus node, under the bindings: Esc leaves a text
+  /// field for it, so the next key still reaches the bindings.
+  final FocusNode? _window;
 
   bool get _popover => _ref.read(windowModeProvider) == DeskWindowMode.popover;
 
@@ -126,7 +130,13 @@ class DeskCommands {
       navigator.maybePop();
       return;
     }
-    if (focusInText()) FocusManager.instance.primaryFocus?.unfocus();
+    if (!focusInText()) return;
+    final window = _window;
+    if (window != null && window.canRequestFocus) {
+      window.requestFocus();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
   }
 
   String? get _lastAnswer {
@@ -269,19 +279,38 @@ class ShortcutList extends StatelessWidget {
 
 /// The window's key bindings (A24 D1): every shortcut of [deskShortcuts],
 /// run by [DeskCommands]. Wraps the whole window, the popover too.
-class DeskKeys extends ConsumerWidget {
+class DeskKeys extends ConsumerStatefulWidget {
   const DeskKeys({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final commands = DeskCommands(ref);
+  ConsumerState<DeskKeys> createState() => _DeskKeysState();
+}
+
+class _DeskKeysState extends ConsumerState<DeskKeys> {
+  final _window = FocusNode(debugLabel: 'desk window');
+
+  @override
+  void dispose() {
+    _window.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final commands = DeskCommands(ref, window: _window);
     return Shortcuts(
       shortcuts: deskKeyBindings,
       child: Actions(
         actions: {DeskIntent: _DeskAction(commands)},
-        child: child,
+        // A focused node under the bindings when nothing else has the
+        // focus, so a key always reaches them.
+        child: Focus(
+          focusNode: _window,
+          autofocus: true,
+          child: widget.child,
+        ),
       ),
     );
   }
