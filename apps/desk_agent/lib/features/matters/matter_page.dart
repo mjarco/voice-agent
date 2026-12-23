@@ -56,7 +56,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   @override
   Widget build(BuildContext context) {
     final detail = ref.watch(matterDetailProvider(_id));
-    final d = detail.value;
+    // Null while loading or when the matter cannot be read: `value` would
+    // rethrow the error here, in build, instead of the body's error box.
+    final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
     return Scaffold(
       appBar: AppBar(
