@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -25,6 +29,12 @@ class MatterPage extends ConsumerStatefulWidget {
 class _MatterPageState extends ConsumerState<MatterPage> {
   String get _id => widget.matterId;
 
+  /// The conversations of the history shown open, by link id (A22).
+  final Set<String> _open = {};
+
+  /// Links whose thread is being looked up for "Przejdź do wątku".
+  final Set<String> _finding = {};
+
   DateTime _now() => ref.read(mattersClockProvider)();
 
   void _reload() {
@@ -32,6 +42,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ref.invalidate(matterTasksProvider(_id));
     ref.invalidate(mattersProvider);
     ref.invalidate(linkCandidatesProvider);
+    // An open row asks again: the conversation may have gone on.
+    ref.invalidate(conversationSummaryProvider);
   }
 
   /// Runs a write, reads the matter again, and on failure says what failed
@@ -56,48 +68,55 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   @override
   Widget build(BuildContext context) {
     final detail = ref.watch(matterDetailProvider(_id));
-    final d = detail.value;
+    // Null while loading or when the matter cannot be read: `value` would
+    // rethrow the error here, in build, instead of the body's error box.
+    final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                d?.matter.title ?? 'Sprawa',
-                key: const Key('matter-title'),
-                overflow: TextOverflow.ellipsis,
+    // ⌘R reads the matter again; ↑ ↓ Enter walk the history's conversations
+    // (A24's keys, A22 D13).
+    return ShortcutScope(
+      onRefresh: _reload,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  d?.matter.title ?? 'Sprawa',
+                  key: const Key('matter-title'),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              if (d != null && !proposed)
+                IconButton(
+                  key: const Key('matter-edit-title'),
+                  tooltip: 'Zmień tytuł',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _editTitle(d.matter.title),
+                ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Odśwież',
+              icon: const Icon(Icons.refresh),
+              onPressed: _reload,
             ),
             if (d != null && !proposed)
               IconButton(
-                key: const Key('matter-edit-title'),
-                tooltip: 'Zmień tytuł',
-                icon: const Icon(Icons.edit_outlined, size: 20),
-                onPressed: () => _editTitle(d.matter.title),
+                key: const Key('matter-delete'),
+                tooltip: 'Usuń sprawę',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _delete,
               ),
+            const SizedBox(width: 8),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Odśwież',
-            icon: const Icon(Icons.refresh),
-            onPressed: _reload,
-          ),
-          if (d != null && !proposed)
-            IconButton(
-              key: const Key('matter-delete'),
-              tooltip: 'Usuń sprawę',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => SectionError(message: '$e', onRetry: _reload),
-        data: _body,
+        body: detail.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => SectionError(message: '$e', onRetry: _reload),
+          data: _body,
+        ),
       ),
     );
   }
@@ -468,6 +487,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Widget _history(MatterDetail d) {
     final story = _story(d);
+    // The conversations' places in the key list, top to bottom.
+    final index = <_StoryLine, int>{};
+    for (final s in story) {
+      if (s.conversation != null) index[s] = index.length;
+    }
     return _Block(
       title: 'Historia',
       actions: [
@@ -484,7 +508,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
-        for (final s in story) _storyRow(s),
+        for (final (i, s) in story.indexed)
+          _storyRow(s, position: i, conversationIndex: index[s]),
       ],
     );
   }
@@ -494,16 +519,28 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       for (final e in d.timeline)
         if (!isConversationBookkeeping(e))
           _StoryLine(at: e.createdAt, day: e.day, text: storyText(e), entry: e),
-      for (final l in d.links)
-        if (l.kind == MatterLinkKind.conversation && !l.missing)
-          _StoryLine(
-            at: l.lastAt ?? l.createdAt,
-            day: l.day ?? '',
-            text:
-                'Rozmowa: ${l.label.isEmpty ? '…' : l.label}'
-                '${l.turns > 0 ? ' (${l.turns})' : ''}',
-            conversation: l,
-          ),
+      // Its own conversations, then those of the matters below it
+      // (personal-agent's ADR-CORE-141), which name their matter.
+      for (final (mini, list) in [
+        (false, d.links),
+        (true, d.miniConversations),
+      ])
+        for (final l in list)
+          if (l.kind == MatterLinkKind.conversation && !l.missing)
+            _StoryLine(
+              at: l.lastAt ?? l.createdAt,
+              day: l.day ?? '',
+              text:
+                  '${!mini
+                      ? 'Rozmowa'
+                      : l.matterTitle == null
+                      ? 'Rozmowa w mini sprawie'
+                      : 'Rozmowa w „${l.matterTitle}”'}'
+                  ': ${l.label.isEmpty ? '…' : l.label}'
+                  '${l.turns > 0 ? ' (${l.turns})' : ''}',
+              conversation: l,
+              mini: mini,
+            ),
     ];
     lines.sort((a, b) {
       final ta = a.at, tb = b.at;
@@ -513,33 +550,22 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return lines;
   }
 
-  Widget _storyRow(_StoryLine s) {
-    final theme = Theme.of(context);
-    final e = s.entry;
+  /// [position] keys a line with no id of its own (a tick): two ticks of a
+  /// routine read the same, so their text cannot key them (D15).
+  Widget _storyRow(
+    _StoryLine s, {
+    required int position,
+    int? conversationIndex,
+  }) {
     final c = s.conversation;
+    if (c != null) return _conversationRow(s, c, conversationIndex ?? 0);
+    final e = s.entry;
     return ListTile(
-      key: Key(
-        c != null
-            ? 'matter-story-conversation-${c.targetId}'
-            : 'matter-story-${e?.id ?? s.text.hashCode}',
-      ),
+      key: Key('matter-story-${e?.id ?? 'line-$position'}'),
       dense: true,
-      leading: SizedBox(
-        width: 72,
-        child: Text(
-          relativeDay(s.at, s.day, _now()),
-          style: theme.textTheme.bodySmall,
-        ),
-      ),
+      leading: _day(s),
       title: Text(s.text),
-      trailing: c != null
-          ? IconButton(
-              key: Key('matter-link-remove-${c.id}'),
-              icon: const Icon(Icons.link_off),
-              tooltip: 'Odłącz rozmowę',
-              onPressed: () => _unlink(c),
-            )
-          : e != null && e.removable && e.kind == MatterEntryKind.note
+      trailing: e != null && e.removable && e.kind == MatterEntryKind.note
           ? IconButton(
               key: Key('matter-entry-delete-${e.id}'),
               icon: const Icon(Icons.close),
@@ -548,6 +574,118 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             )
           : null,
     );
+  }
+
+  Widget _day(_StoryLine s) => SizedBox(
+    width: 72,
+    child: Text(
+      relativeDay(s.at, s.day, _now()),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
+
+  /// A conversation of the history (A22): a click opens it into the summary
+  /// of its joined span, and a second one closes it.
+  Widget _conversationRow(_StoryLine s, MatterLink c, int index) {
+    final open = _open.contains(c.id);
+    void toggle() =>
+        setState(() => open ? _open.remove(c.id) : _open.add(c.id));
+    return Column(
+      key: Key(
+        // By the link: one conversation may be joined in several parts.
+        s.mini
+            ? 'matter-story-mini-conversation-${c.id}'
+            : 'matter-story-conversation-${c.id}',
+      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KeyRow(
+          index: index,
+          id: 'conversation-${c.id}',
+          onOpen: toggle,
+          child: ListTile(
+            key: Key('matter-story-row-${c.id}'),
+            dense: true,
+            leading: _day(s),
+            title: Text(s.text),
+            onTap: toggle,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: Key('matter-story-expand-${c.id}'),
+                  icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                  tooltip: open ? 'Zwiń' : 'Pokaż podsumowanie',
+                  onPressed: toggle,
+                ),
+                // A conversation of a matter below is unlinked on that
+                // matter's page.
+                if (!s.mini)
+                  IconButton(
+                    key: Key('matter-link-remove-${c.id}'),
+                    icon: const Icon(Icons.link_off),
+                    tooltip: 'Odłącz rozmowę',
+                    onPressed: () => _unlink(c),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          ConversationSummaryView(
+            link: c,
+            actions: [
+              TextButton.icon(
+                key: Key('matter-story-open-${c.id}'),
+                icon: _finding.contains(c.id)
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.forum_outlined, size: 18),
+                label: const Text('Przejdź do wątku'),
+                onPressed: _finding.contains(c.id)
+                    ? null
+                    : () => _openThread(c),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// Opens the whole thread of [c] beside the rail, over this page (A23's
+  /// page request, A19's ConversationPageRequest); Back returns here and the
+  /// matter is read again, since the talk may have gone on. A link carries
+  /// no session, which a thread needs to go on, so the conversation is found
+  /// in PA's list first.
+  Future<void> _openThread(MatterLink c) async {
+    setState(() => _finding.add(c.id));
+    try {
+      final all = await ref.read(chatRepositoryProvider).listConversations();
+      if (!mounted) return;
+      final conversation = all
+          .where((x) => x.conversationId == c.targetId)
+          .firstOrNull;
+      if (conversation == null) {
+        showMatterError(context, 'otworzyć wątku', 'tej rozmowy już nie ma');
+        return;
+      }
+      requestPage(
+        ref,
+        ConversationPageRequest(
+          conversation,
+          onClosed: () {
+            if (mounted) _reload();
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) showMatterError(context, 'otworzyć wątku', '$e');
+    } finally {
+      if (mounted) setState(() => _finding.remove(c.id));
+    }
   }
 
   Future<void> _addEntry() async {
@@ -607,12 +745,17 @@ class _StoryLine {
     required this.text,
     this.entry,
     this.conversation,
+    this.mini = false,
   });
   final DateTime? at;
   final String day;
   final String text;
   final MatterEntry? entry;
   final MatterLink? conversation;
+
+  /// A conversation of a matter below (`mini_matter_conversations`): named
+  /// by its matter, unlinked on that matter's page.
+  final bool mini;
 }
 
 /// A titled card of the page with its buttons on the title row.

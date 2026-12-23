@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation_summary.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/chat/data/api_conversation_summaries.dart';
+import 'package:pa_core/features/chat/domain/conversation_summaries.dart';
 import 'package:pa_core/features/matters/data/api_matters_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:pa_core/features/pins/data/api_pins_repository.dart';
@@ -71,6 +74,40 @@ final linkCandidatesProvider =
           (a, b) => a.pinName.toLowerCase().compareTo(b.pinName.toLowerCase()),
         );
       return (routines: routines, pins: pins);
+    });
+
+/// The summaries personal-agent writes of a joined conversation (its
+/// ADR-CORE-140).
+final conversationSummariesProvider = Provider<ConversationSummaries>((ref) {
+  return ApiConversationSummaries(ref.watch(apiClientProvider));
+});
+
+/// A joined conversation, or the part of it a matter joined: a link's span.
+typedef SummarySpan = ({
+  String conversationId,
+  String? fromEventId,
+  String? toEventId,
+});
+
+SummarySpan spanOf(MatterLink l) => (
+  conversationId: l.targetId,
+  fromEventId: l.fromEventId,
+  toEventId: l.toEventId,
+);
+
+/// The summary of a span, written by PA when it keeps none or a stale one
+/// (3 to 6 s the first time). Asked only while a row of the history is open
+/// and its link carries no current summary (A22 D11). Dropped when the row
+/// closes; PA keeps what it wrote, so the next ask is instant.
+final conversationSummaryProvider = FutureProvider.autoDispose
+    .family<ConversationSummary, SummarySpan>((ref, span) {
+      return ref
+          .watch(conversationSummariesProvider)
+          .summary(
+            span.conversationId,
+            fromEventId: span.fromEventId,
+            toEventId: span.toEventId,
+          );
     });
 
 /// Today's source for a matter's agenda and history days; tests pin it.

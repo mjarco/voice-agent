@@ -393,6 +393,30 @@ void main() {
       expect(jsonDecode(failure.body!), body);
     });
 
+    test('ApiTransientFailure keeps the status and the error body', () async {
+      final body = {
+        'data': null,
+        'error': {'code': 'summary_unavailable', 'message': 'off'},
+      };
+      _MockAdapter.shouldThrow = DioException(
+        requestOptions: RequestOptions(path: '/conversations/c1/summary'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/conversations/c1/summary'),
+          statusCode: 503,
+          data: body,
+        ),
+        type: DioExceptionType.badResponse,
+      );
+
+      final result = await configuredClient.get('/conversations/c1/summary');
+
+      expect(result, isA<ApiTransientFailure>());
+      final failure = result as ApiTransientFailure;
+      expect(failure.statusCode, 503);
+      expect(jsonDecode(failure.body!), body);
+      expect(failure.reason, startsWith('Server error: 503'));
+    });
+
     test('delete sends DELETE', () async {
       _MockAdapter.nextStatusCode = 200;
 

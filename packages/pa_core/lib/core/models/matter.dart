@@ -214,6 +214,9 @@ class MatterLink {
     this.missing = false,
     this.createdAt,
     this.lastAt,
+    this.summary,
+    this.matterId,
+    this.matterTitle,
   });
 
   final String id;
@@ -233,6 +236,17 @@ class MatterLink {
   /// for a routine or a pin, or from an older server.
   final DateTime? lastAt;
 
+  /// The summary personal-agent keeps for a joined conversation's span
+  /// (its ADR-CORE-140); null when none was written yet, for a routine or a
+  /// pin, or from an older server. Reading a matter never writes one.
+  final LinkSummary? summary;
+
+  /// For a link of a matter below this one (`mini_matter_conversations`,
+  /// personal-agent's ADR-CORE-141): that matter. Null for the matter's own
+  /// links.
+  final String? matterId;
+  final String? matterTitle;
+
   factory MatterLink.fromMap(Map<String, dynamic> map) => MatterLink(
         id: map['id'] as String,
         kind: MatterLinkKind.fromJson(map['kind']),
@@ -245,7 +259,44 @@ class MatterLink {
         missing: map['missing'] == true,
         createdAt: _time(map['created_at']),
         lastAt: _time(map['last_at']),
+        summary: LinkSummary.fromJson(map['summary']),
+        matterId: _optString(map['matter_id']),
+        matterTitle: _optString(map['matter_title']),
       );
+}
+
+/// A kept summary of a joined conversation (or of its joined part), as a
+/// matter's link carries it.
+class LinkSummary {
+  const LinkSummary({
+    required this.text,
+    this.madeAt,
+    this.turns = 0,
+    this.current = false,
+  });
+
+  final String text;
+  final DateTime? madeAt;
+
+  /// How many turns it was written from.
+  final int turns;
+
+  /// False when the conversation went on since it was written: shown, but a
+  /// fresh one should be asked for.
+  final bool current;
+
+  /// Null for anything but a map with a non-empty text.
+  static LinkSummary? fromJson(dynamic value) {
+    if (value is! Map<String, dynamic>) return null;
+    final text = _string(value['text']).trim();
+    if (text.isEmpty) return null;
+    return LinkSummary(
+      text: text,
+      madeAt: _time(value['made_at']),
+      turns: value['turns'] is int ? value['turns'] as int : 0,
+      current: value['current'] == true,
+    );
+  }
 }
 
 class MatterDetail {
@@ -253,11 +304,17 @@ class MatterDetail {
     required this.matter,
     this.timeline = const [],
     this.links = const [],
+    this.miniConversations = const [],
   });
 
   final MatterSummary matter;
   final List<MatterEntry> timeline;
   final List<MatterLink> links;
+
+  /// The conversations joined to the matters below this one, at any depth,
+  /// each with its matter (personal-agent's ADR-CORE-141); empty from an
+  /// older server.
+  final List<MatterLink> miniConversations;
 
   String get id => matter.id;
 
@@ -265,6 +322,9 @@ class MatterDetail {
         matter: MatterSummary.fromMap(map),
         timeline: _maps(map['timeline']).map(MatterEntry.fromMap).toList(),
         links: _maps(map['links']).map(MatterLink.fromMap).toList(),
+        miniConversations: _maps(map['mini_matter_conversations'])
+            .map(MatterLink.fromMap)
+            .toList(),
       );
 }
 

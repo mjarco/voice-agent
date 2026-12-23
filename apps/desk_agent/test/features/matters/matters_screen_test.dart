@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
@@ -492,6 +493,23 @@ void main() {
       expect(repo.calls, ['delete m1']);
       expect(find.byType(MatterPage), findsNothing);
       expect(find.text('Remont łazienki'), findsNothing);
+    });
+
+    testWidgets('a matter that cannot be read shows the error, and a retry '
+        'reads it again', (t) async {
+      final repo = await open(t, 'gone');
+      expect(t.takeException(), isNull);
+      expect(find.byType(SectionError), findsOneWidget);
+      expect(find.text('Nie ma takiej sprawy'), findsOneWidget);
+      // Only the title and refresh: nothing that needs the matter.
+      expect(find.text('Sprawa'), findsOneWidget);
+      expect(find.byKey(const Key('matter-edit-title')), findsNothing);
+      expect(find.byKey(const Key('matter-delete')), findsNothing);
+      final before = repo.fetches;
+      await t.tap(find.text('Spróbuj ponownie'));
+      await t.pumpAndSettle();
+      expect(repo.fetches, before + 1);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('a proposal is answered on its page; nothing else is offered', (
