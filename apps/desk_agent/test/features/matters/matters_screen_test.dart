@@ -527,7 +527,7 @@ void main() {
       expect(find.text('1 mini sprawa'), findsOneWidget);
       // The joining reads in Polish in the history.
       expect(
-        find.text('Dołączone mini sprawa: Prezent dla mamy'),
+        find.text('Dołączona mini sprawa: Prezent dla mamy'),
         findsOneWidget,
       );
       // A top-level matter has no path.

@@ -49,6 +49,12 @@ String storyText(MatterEntry e) {
       .replaceFirst(RegExp(r'^routine: '), 'zadanie: ')
       .replaceFirst(RegExp(r'^pin: '), 'pinezka: ')
       .replaceFirst(RegExp(r'^mini matter: '), 'mini sprawa: ');
+  // "Dołączone zadanie", but "Dołączona pinezka", "Dołączona mini sprawa".
+  String joined(String verb, String t) {
+    final feminine = t.startsWith('pin: ') || t.startsWith('mini matter: ');
+    return '$verb${feminine ? 'a' : 'e'} ${polish(t)}';
+  }
+
   final status = MatterStatus.fromJson(e.text);
   return switch (e.kind) {
     MatterEntryKind.note => e.text,
@@ -60,8 +66,8 @@ String storyText(MatterEntry e) {
       e.text.isEmpty ? 'Już na nic nie czeka' : 'Czeka na: ${e.text}',
     MatterEntryKind.status =>
       'Status: ${status == MatterStatus.unknown ? e.text : status.label}',
-    MatterEntryKind.joined => 'Dołączone ${polish(e.text)}',
-    MatterEntryKind.left => 'Odłączone ${polish(e.text)}',
+    MatterEntryKind.joined => joined('Dołączon', e.text),
+    MatterEntryKind.left => joined('Odłączon', e.text),
     MatterEntryKind.tick =>
       e.text
           .replaceFirst(RegExp(r'^done: '), '✓ ')
