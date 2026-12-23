@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
+import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:pa_core/features/today/data/api_day_story_repository.dart';
 import 'package:pa_core/features/today/data/api_today_repository.dart';
 import 'package:pa_core/features/today/domain/day_story_repository.dart';
@@ -39,5 +42,33 @@ final eveningPendingProvider =
     return story.pending;
   } on Object {
     return const [];
+  }
+});
+
+/// The agenda's reader, for Dziś's matters ([todayMattersProvider]). Its own
+/// provider, since features do not import each other (Agenda has one too).
+final todayAgendaRepositoryProvider = Provider<AgendaRepository>((ref) {
+  return ApiAgendaRepository(ref.watch(apiClientProvider));
+});
+
+/// The matter of each task on Dziś, by routine (A23). The day view does not
+/// carry it, but its tasks are the routine rows of the day's agenda
+/// (personal-agent's `/today` reads `GET /agenda` for the day), and those
+/// carry their matter (ADR-API-126 there). So Dziś reads the day's agenda
+/// too, whenever it reads the day, and keeps the rows that have a matter.
+/// Empty when it cannot be read: the rows then show no matter.
+final todayMattersProvider =
+    FutureProvider.autoDispose<Map<String, AgendaRoutineItem>>((ref) async {
+  final view = await ref.watch(todayProvider.future);
+  if (view.day.isEmpty) return const {};
+  try {
+    final agenda =
+        await ref.watch(todayAgendaRepositoryProvider).fetchAgenda(view.day);
+    return {
+      for (final r in agenda.routineItems)
+        if (r.matterId != null) r.routineId: r,
+    };
+  } on Object {
+    return const {};
   }
 });
