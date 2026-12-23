@@ -1,0 +1,32 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// A page one section asks to open that another feature builds (A23): a
+/// matter's page from Agenda or Dziś, a conversation about a commitment. The
+/// shell (app level, which may import every feature) takes the request and
+/// pushes the page onto the shown section's navigator (A18 D1), so it opens
+/// beside the rail and Back returns to the row it came from. In core so the
+/// sections need not import each other.
+@immutable
+sealed class PageRequest {
+  const PageRequest({this.onClosed});
+
+  /// Called when the page is closed with Back, to read the section again. Not
+  /// called when the owner switches sections instead: the section's navigator
+  /// is dropped then, and the section comes back fresh anyway.
+  final VoidCallback? onClosed;
+}
+
+/// The page of the matter [matterId].
+class MatterPageRequest extends PageRequest {
+  const MatterPageRequest(this.matterId, {super.onClosed});
+
+  final String matterId;
+}
+
+final pageRequestProvider = StateProvider<PageRequest?>((ref) => null);
+
+/// Asks the shell to open [request] beside the rail.
+void requestPage(WidgetRef ref, PageRequest request) {
+  ref.read(pageRequestProvider.notifier).state = request;
+}
