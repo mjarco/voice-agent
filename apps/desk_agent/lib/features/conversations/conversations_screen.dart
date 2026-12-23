@@ -294,7 +294,20 @@ class _ConversationsBody extends StatelessWidget {
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [for (final c in items) _ConversationCard(conversation: c)],
+      // The list keys (A24 D4): Enter opens the thread. No ⌘⌫: PA keeps
+      // every conversation.
+      children: [
+        for (final (i, c) in items.indexed)
+          KeyRow(
+            index: i,
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ConversationDetailScreen(conversation: c),
+              ),
+            ),
+            child: _ConversationCard(conversation: c),
+          ),
+      ],
     );
   }
 }

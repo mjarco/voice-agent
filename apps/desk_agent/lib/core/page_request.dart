@@ -50,6 +50,13 @@ class ConversationPageRequest extends PageRequest {
   final Conversation conversation;
 }
 
+/// The page of the routine [routineId] (A24 D4: Enter on a task of Dziś).
+class RoutinePageRequest extends PageRequest {
+  const RoutinePageRequest(this.routineId, {super.onClosed});
+
+  final String routineId;
+}
+
 final pageRequestProvider = StateProvider<PageRequest?>((ref) => null);
 
 /// Asks the shell to open [request] beside the rail.

@@ -93,7 +93,7 @@ class _Loaded extends ConsumerWidget {
                 key: const Key('pin-unpin'),
                 tooltip: 'Odepnij',
                 icon: const Icon(Icons.delete_outline),
-                onPressed: () => _unpin(context, ref),
+                onPressed: () => unpinPin(context, ref, pin.recordId, pin.pinName),
               ),
             ],
           ),
@@ -108,43 +108,47 @@ class _Loaded extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Future<void> _unpin(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Odpiąć pinezkę?'),
-        content: Text('„${pin.pinName}” zniknie z pinezek.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Anuluj'),
-          ),
-          FilledButton(
-            key: const Key('pin-unpin-confirm'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Odepnij'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    try {
-      await ref.read(pinsRepositoryProvider).unpin(pin.recordId);
-    } on PinNotFoundException {
-      // Already gone: the list is read again below, as after a success.
-    } catch (e) {
-      final reason = e is PinsException ? e.message : '$e';
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Nie odpięto: $reason')));
-      return;
-    }
-    ref.read(pinPaneProvider.notifier).state = const PinPaneEmpty();
-    ref.invalidate(pinsProvider);
+/// Asks, then unpins the pin [recordId] named [name] (the pane's bin, and
+/// ⌘⌫ on its row, A24 D4). PA has no re-pin, so it asks first instead of
+/// offering Cofnij.
+Future<void> unpinPin(BuildContext context, WidgetRef ref, String recordId,
+    String name) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Odpiąć pinezkę?'),
+      content: Text('„$name” zniknie z pinezek.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          key: const Key('pin-unpin-confirm'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Odepnij'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await ref.read(pinsRepositoryProvider).unpin(recordId);
+  } on PinNotFoundException {
+    // Already gone: the list is read again below, as after a success.
+  } catch (e) {
+    final reason = e is PinsException ? e.message : '$e';
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Odpięto „${pin.pinName}”')));
+      ..showSnackBar(SnackBar(content: Text('Nie odpięto: $reason')));
+    return;
   }
+  ref.read(pinPaneProvider.notifier).state = const PinPaneEmpty();
+  ref.invalidate(pinsProvider);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text('Odpięto „$name”')));
 }

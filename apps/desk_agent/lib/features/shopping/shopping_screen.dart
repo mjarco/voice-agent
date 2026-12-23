@@ -101,6 +101,62 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     if (!ok) _say(_controller.lastActionError ?? 'Nie udało się.');
   }
 
+  void _sayUndo(String message, VoidCallback undo) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        action: SnackBarAction(label: 'Cofnij', onPressed: undo),
+      ));
+  }
+
+  /// Space on the row under the cursor: bought (or back on the list, in
+  /// Kupione), with Cofnij that turns it back (A24 D4).
+  Future<void> _toggleByKey(ShoppingItem item, {required bool toBuy}) async {
+    final controller = _controller;
+    setState(() => _busyIds.add(item.id));
+    final ok = toBuy
+        ? await controller.markBought(item.id)
+        : await controller.restore(item.id);
+    if (!mounted) return;
+    setState(() => _busyIds.remove(item.id));
+    if (!ok) {
+      _say(controller.lastActionError ?? 'Nie udało się.');
+      return;
+    }
+    _sayUndo(
+      toBuy ? 'Kupione: ${item.text}' : 'Z powrotem na liście: ${item.text}',
+      () => _act(
+        item.id,
+        () => toBuy
+            ? controller.restore(item.id)
+            : controller.markBought(item.id),
+      ),
+    );
+  }
+
+  /// ⌘⌫ on the row under the cursor: removed at once, with Cofnij that adds
+  /// the same text and kinds of shop again (a new item: PA has no
+  /// "un-remove") (A24 D4).
+  Future<void> _removeByKey(ShoppingItem item) async {
+    final controller = _controller;
+    setState(() => _busyIds.add(item.id));
+    final ok = await controller.remove(item.id);
+    if (!mounted) return;
+    setState(() => _busyIds.remove(item.id));
+    if (!ok) {
+      _say(controller.lastActionError ?? 'Nie udało się.');
+      return;
+    }
+    _sayUndo('Usunięte: ${item.text}', () async {
+      final outcome =
+          await controller.add(item.text, storeTypes: item.storeTypes);
+      if (outcome == ShoppingAddOutcome.failed && mounted) {
+        _say('Nie przywrócono. ${controller.lastActionError ?? ''}'.trim());
+      }
+    });
+  }
+
   Future<void> _openItem(ShoppingItem item, ShoppingCatalogue catalogue) async {
     final controller = _controller;
     final result = await showDialog<_ItemEdit>(
@@ -362,16 +418,26 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                 '${state.items.length} '
                 '${state.items.length == 1 ? 'rzecz' : 'rzeczy'}',
             children: [
-              for (final item in state.items)
-                _ItemRow(
-                  item: item,
-                  catalogue: state.catalogue,
-                  busy: _busyIds.contains(item.id),
+              for (final (i, item) in state.items.indexed)
+                KeyRow(
+                  index: i,
                   onOpen: () => _openItem(item, state.catalogue),
-                  onBought: () =>
-                      _act(item.id, () => _controller.markBought(item.id)),
-                  onRestore: () =>
-                      _act(item.id, () => _controller.restore(item.id)),
+                  onDone: _busyIds.contains(item.id)
+                      ? null
+                      : () => _toggleByKey(item, toBuy: toBuy),
+                  onDelete: _busyIds.contains(item.id)
+                      ? null
+                      : () => _removeByKey(item),
+                  child: _ItemRow(
+                    item: item,
+                    catalogue: state.catalogue,
+                    busy: _busyIds.contains(item.id),
+                    onOpen: () => _openItem(item, state.catalogue),
+                    onBought: () =>
+                        _act(item.id, () => _controller.markBought(item.id)),
+                    onRestore: () =>
+                        _act(item.id, () => _controller.restore(item.id)),
+                  ),
                 ),
             ],
           ),

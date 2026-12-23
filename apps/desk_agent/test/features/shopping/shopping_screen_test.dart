@@ -185,6 +185,58 @@ Future<Widget> _host({
 const _url = 'http://host:8898/api/v1';
 
 void main() {
+  group('the list keys (A24 D4)', () {
+    testWidgets('↓ Space marks bought, Cofnij puts it back', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:2:-']);
+      expect(find.text('Kupione: Mleko'), findsOneWidget);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['bought:2:-', 'restore:2']);
+    });
+
+    testWidgets('⌘⌫ removes at once, Cofnij adds it again', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['remove:1']);
+      expect(find.text('Usuń z listy?'), findsNothing);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:1', 'add:Pasta do zębów:drogeria']);
+    });
+
+    testWidgets('Enter opens the row; ↑ first goes to the last row',
+        (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowUp);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.text('Popraw'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Mydło'), findsOneWidget);
+    });
+
+    testWidgets('in the add field Space and ↓ are the field\'s', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await t.tap(find.byKey(const Key('shopping-text')));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.space);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      expect(repo.calls, isEmpty);
+    });
+  });
+
   testWidgets('⌘L and ⌘N put the cursor in the add field, ⌘R reads again '
       '(A24 D3)', (t) async {
     final repo = FakeShoppingRepository(items: _items());

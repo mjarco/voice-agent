@@ -116,8 +116,15 @@ class _PinsList extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        for (final p in items)
-          ListTile(
+        // The list keys (A24 D4): Enter shows the pin, ⌘⌫ unpins it (after
+        // asking: no re-pin, so no Cofnij).
+        for (final (i, p) in items.indexed)
+          KeyRow(
+            index: i,
+            onOpen: () => ref.read(pinPaneProvider.notifier).state =
+                PinPaneView(p.recordId),
+            onDelete: () => unpinPin(context, ref, p.recordId, p.pinName),
+            child: ListTile(
             key: Key('pin-row-${p.recordId}'),
             selected: p.recordId == picked,
             leading: const Icon(Icons.push_pin_outlined),
@@ -133,6 +140,7 @@ class _PinsList extends ConsumerWidget {
             onTap: () => ref.read(pinPaneProvider.notifier).state = PinPaneView(
               p.recordId,
             ),
+          ),
           ),
       ],
     );

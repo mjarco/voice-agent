@@ -128,8 +128,13 @@ class _MattersBody extends ConsumerWidget {
       children: [
         if (proposed.isNotEmpty) ...[
           const _GroupTitle('Do przejrzenia'),
-          for (final m in proposed)
-            _MatterCard(
+          // The list keys (A24 D4): Enter opens the matter. No ⌘⌫: a matter
+          // is closed or dropped on its page, after a question.
+          for (final (i, m) in proposed.indexed)
+            KeyRow(
+              index: i,
+              onOpen: () => openMatter(context, ref, m.id),
+              child: _MatterCard(
               matter: m,
               actions: ProposedActions(
                 idSuffix: m.id,
@@ -143,9 +148,15 @@ class _MattersBody extends ConsumerWidget {
                 },
               ),
             ),
+            ),
           if (items.isNotEmpty) const _GroupTitle('Sprawy'),
         ],
-        for (final m in items) _MatterCard(matter: m),
+        for (final (i, m) in items.indexed)
+          KeyRow(
+            index: proposed.length + i,
+            onOpen: () => openMatter(context, ref, m.id),
+            child: _MatterCard(matter: m),
+          ),
       ],
     );
   }
