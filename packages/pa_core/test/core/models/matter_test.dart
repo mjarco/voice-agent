@@ -158,10 +158,41 @@ void main() {
       expect(d.links[3].summary, isNull);
     });
 
+    test('reads the conversations of the matters below (ADR-CORE-141)', () {
+      final d = MatterDetail.fromMap({
+        'id': 'm1',
+        'title': 'Prezenty',
+        'links': [
+          {'id': 'l1', 'kind': 'conversation', 'target_id': 'c1'},
+        ],
+        'mini_matter_conversations': [
+          {
+            'id': 'l9',
+            'kind': 'conversation',
+            'target_id': 'c9',
+            'label': 'O prezencie dla mamy',
+            'turns': 4,
+            'missing': false,
+            'matter_id': 'm2',
+            'matter_title': 'Prezent dla mamy',
+            'summary': {'text': 'Wybrano szal.', 'current': true},
+          },
+        ],
+      });
+
+      expect(d.links.single.matterId, isNull);
+      final mini = d.miniConversations.single;
+      expect(mini.targetId, 'c9');
+      expect(mini.matterId, 'm2');
+      expect(mini.matterTitle, 'Prezent dla mamy');
+      expect(mini.summary!.text, 'Wybrano szal.');
+    });
+
     test('a detail without timeline or links has empty ones', () {
       final d = MatterDetail.fromMap({'id': 'm1', 'title': 'T'});
       expect(d.timeline, isEmpty);
       expect(d.links, isEmpty);
+      expect(d.miniConversations, isEmpty);
     });
   });
 }

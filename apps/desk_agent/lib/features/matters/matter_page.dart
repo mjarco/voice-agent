@@ -496,13 +496,16 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       for (final e in d.timeline)
         if (!isConversationBookkeeping(e))
           _StoryLine(at: e.createdAt, day: e.day, text: storyText(e), entry: e),
-      for (final l in d.links)
+      // Its own conversations, then those of the matters below it
+      // (personal-agent's ADR-CORE-141), which name their matter.
+      for (final l in [...d.links, ...d.miniConversations])
         if (l.kind == MatterLinkKind.conversation && !l.missing)
           _StoryLine(
             at: l.lastAt ?? l.createdAt,
             day: l.day ?? '',
             text:
-                'Rozmowa: ${l.label.isEmpty ? '…' : l.label}'
+                '${l.matterTitle == null ? 'Rozmowa' : 'Rozmowa w „${l.matterTitle}”'}'
+                ': ${l.label.isEmpty ? '…' : l.label}'
                 '${l.turns > 0 ? ' (${l.turns})' : ''}',
             conversation: l,
           ),
@@ -521,9 +524,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final c = s.conversation;
     return ListTile(
       key: Key(
-        c != null
+        c == null
+            ? 'matter-story-${e?.id ?? s.text.hashCode}'
+            : c.matterId == null
             ? 'matter-story-conversation-${c.targetId}'
-            : 'matter-story-${e?.id ?? s.text.hashCode}',
+            : 'matter-story-mini-conversation-${c.id}',
       ),
       dense: true,
       leading: SizedBox(
@@ -534,14 +539,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         ),
       ),
       title: Text(s.text),
-      trailing: c != null
+      // A conversation of a matter below is unlinked on that matter's page.
+      trailing: c != null && c.matterId == null
           ? IconButton(
               key: Key('matter-link-remove-${c.id}'),
               icon: const Icon(Icons.link_off),
               tooltip: 'Odłącz rozmowę',
               onPressed: () => _unlink(c),
             )
-          : e != null && e.removable && e.kind == MatterEntryKind.note
+          : c == null && e != null && e.removable && e.kind == MatterEntryKind.note
           ? IconButton(
               key: Key('matter-entry-delete-${e.id}'),
               icon: const Icon(Icons.close),

@@ -215,6 +215,8 @@ class MatterLink {
     this.createdAt,
     this.lastAt,
     this.summary,
+    this.matterId,
+    this.matterTitle,
   });
 
   final String id;
@@ -239,6 +241,12 @@ class MatterLink {
   /// pin, or from an older server. Reading a matter never writes one.
   final LinkSummary? summary;
 
+  /// For a link of a matter below this one (`mini_matter_conversations`,
+  /// personal-agent's ADR-CORE-141): that matter. Null for the matter's own
+  /// links.
+  final String? matterId;
+  final String? matterTitle;
+
   factory MatterLink.fromMap(Map<String, dynamic> map) => MatterLink(
         id: map['id'] as String,
         kind: MatterLinkKind.fromJson(map['kind']),
@@ -252,6 +260,8 @@ class MatterLink {
         createdAt: _time(map['created_at']),
         lastAt: _time(map['last_at']),
         summary: LinkSummary.fromJson(map['summary']),
+        matterId: _optString(map['matter_id']),
+        matterTitle: _optString(map['matter_title']),
       );
 }
 
@@ -294,11 +304,17 @@ class MatterDetail {
     required this.matter,
     this.timeline = const [],
     this.links = const [],
+    this.miniConversations = const [],
   });
 
   final MatterSummary matter;
   final List<MatterEntry> timeline;
   final List<MatterLink> links;
+
+  /// The conversations joined to the matters below this one, at any depth,
+  /// each with its matter (personal-agent's ADR-CORE-141); empty from an
+  /// older server.
+  final List<MatterLink> miniConversations;
 
   String get id => matter.id;
 
@@ -306,6 +322,9 @@ class MatterDetail {
         matter: MatterSummary.fromMap(map),
         timeline: _maps(map['timeline']).map(MatterEntry.fromMap).toList(),
         links: _maps(map['links']).map(MatterLink.fromMap).toList(),
+        miniConversations: _maps(map['mini_matter_conversations'])
+            .map(MatterLink.fromMap)
+            .toList(),
       );
 }
 
