@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
@@ -27,16 +29,22 @@ class TodayScreen extends ConsumerWidget {
     }
 
     final today = ref.watch(todayProvider);
-    return Column(
+    void refresh() {
+      ref.invalidate(todayProvider);
+      ref.invalidate(openTriagesProvider);
+      ref.invalidate(eveningPendingProvider);
+    }
+
+    // ⌘R read again (A24 D3). Dziś has nothing of its own to add: ⌘N and
+    // ⌘L do nothing here.
+    return ShortcutScope(
+      onRefresh: refresh,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Dziś',
-          onRefresh: () {
-            ref.invalidate(todayProvider);
-            ref.invalidate(openTriagesProvider);
-            ref.invalidate(eveningPendingProvider);
-          },
+          onRefresh: refresh,
           busy: today.isLoading,
         ),
         const Divider(height: 1),
@@ -51,6 +59,7 @@ class TodayScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -79,8 +88,8 @@ class _TodayBody extends ConsumerWidget {
           title: 'Agenda',
           line: view.agenda.line,
           children: [
-            for (final item in view.agenda.items) ...[
-              _AgendaTile(item: item),
+            for (final (i, item) in view.agenda.items.indexed) ...[
+              _AgendaTile(index: i, item: item),
               if (triages[item.routineId] case final t?)
                 TriageButtons(
                   triage: t,
@@ -105,11 +114,28 @@ class _TodayBody extends ConsumerWidget {
           icon: Icons.topic_outlined,
           title: 'Sprawy',
           children: [
-            for (final m in view.matters.items)
-              ListTile(
-                dense: true,
-                title: Text(m.title),
-                subtitle: m.line.isEmpty ? null : Text(m.line),
+            // Enter on a matter opens its page (A24 D4); the rows go on
+            // after the agenda's.
+            for (final (i, m) in view.matters.items.indexed)
+              KeyRow(
+                index: view.agenda.items.length + i,
+                id: 'matter-${m.id}',
+                onOpen: () {
+                  final container =
+                      ProviderScope.containerOf(context, listen: false);
+                  requestPage(
+                    ref,
+                    MatterPageRequest(
+                      m.id,
+                      onClosed: () => container.invalidate(todayProvider),
+                    ),
+                  );
+                },
+                child: ListTile(
+                  dense: true,
+                  title: Text(m.title),
+                  subtitle: m.line.isEmpty ? null : Text(m.line),
+                ),
               ),
           ],
         ),
@@ -124,8 +150,10 @@ class _TodayBody extends ConsumerWidget {
 }
 
 class _AgendaTile extends ConsumerStatefulWidget {
-  const _AgendaTile({required this.item});
+  const _AgendaTile({required this.index, required this.item});
 
+  /// The row's place for the list keys (A24 D4).
+  final int index;
   final TodayItem item;
 
   @override
@@ -143,6 +171,8 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final undo = widget.item.undo;
     final repo = ref.read(todayRepositoryProvider);
+    // Cofnij may be pressed after the row, or Dziś, is gone (A24 D7).
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await repo.run(action);
       messenger?.showSnackBar(SnackBar(
@@ -158,7 +188,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                     messenger.showSnackBar(
                         SnackBar(content: Text('Nie cofnięto: $e')));
                   }
-                  ref.invalidate(todayProvider);
+                  container.invalidate(todayProvider);
                 },
               ),
       ));
@@ -166,7 +196,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       messenger?.showSnackBar(SnackBar(content: Text('$failed: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
-      ref.invalidate(todayProvider);
+      container.invalidate(todayProvider);
     }
   }
 
@@ -187,7 +217,21 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       container.invalidate(openTriagesProvider);
     }
 
-    return ListTile(
+    // The list keys (A24 D4): Enter opens a task's routine, Space is the
+    // check (with its Cofnij).
+    return KeyRow(
+      index: widget.index,
+      id: 'item-${item.key}',
+      onOpen: item.isTask && item.routineId.isNotEmpty
+          ? () => requestPage(
+                ref,
+                RoutinePageRequest(item.routineId, onClosed: reread),
+              )
+          : null,
+      onDone: done == null || _busy
+          ? null
+          : () => _run(done, 'Zrobione', 'Nie odhaczono'),
+      child: ListTile(
       dense: true,
       leading: Icon(
         item.isTask ? Icons.check_circle_outline : Icons.schedule,
@@ -243,6 +287,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
               onClosed: reread,
             ),
         ],
+      ),
       ),
     );
   }

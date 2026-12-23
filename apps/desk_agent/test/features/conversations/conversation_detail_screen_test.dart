@@ -8,6 +8,9 @@ import 'package:pa_core/testing/fake_shopping_proposals.dart';
 import 'package:desk_agent/core/shopping_proposals_provider.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class FakeChatRepository implements ChatRepository {
   FakeChatRepository({this.events, this.error});
@@ -62,12 +65,32 @@ Widget _host(ChatRepository repo, {FakeShoppingProposals? proposals}) {
           .overrideWithValue(proposals ?? FakeShoppingProposals()),
     ],
     child: MaterialApp(
-      home: ConversationDetailScreen(conversation: _conversation),
+      home: DeskKeys(
+        child: ConversationDetailScreen(conversation: _conversation),
+      ),
     ),
   );
 }
 
 void main() {
+  testWidgets('⌘⇧C copies the agent\'s last answer; ⌘L puts the cursor back '
+      'in the field (A24 D3)', (t) async {
+    final copied = mockClipboardWrites(t);
+    await t.pumpWidget(_host(FakeChatRepository(events: _events)));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.keyC, meta: true, shift: true);
+    expect(copied, ['Dodałem mleko i chleb do listy zakupów.']);
+    expect(find.text('Skopiowano odpowiedź agenta'), findsNothing,
+        reason: 'no app messenger key in this host');
+
+    final field =
+        t.widget<TextField>(find.byKey(const Key('conversation-input')));
+    field.focusNode!.unfocus();
+    await t.pump();
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    expect(field.focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('renders the title and both turns', (t) async {
     await t.pumpWidget(_host(FakeChatRepository(events: _events)));
     await t.pumpAndSettle();

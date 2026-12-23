@@ -1,0 +1,269 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'package:desk_agent/core/navigation.dart';
+
+/// What a keyboard shortcut of the desk does (A24). One list, [deskShortcuts],
+/// feeds the window's key bindings, the macOS menu bar and the list of
+/// shortcuts (⌘/), so the three never disagree.
+enum DeskCommand {
+  /// Show a section ([DeskIntent.section]).
+  section,
+
+  /// Settings beside the rail.
+  settings,
+
+  /// Something new in the section: a conversation, a matter, a task…
+  newItem,
+
+  /// The cursor to the section's conversation field or add field.
+  focusField,
+
+  /// Read the section again.
+  refresh,
+
+  /// Back from a page (⌘[).
+  back,
+
+  /// Esc: stop an answer being written, else back from a page, else leave
+  /// the text field.
+  escape,
+
+  /// The list cursor one row up or down.
+  up,
+  down,
+
+  /// Open the row under the cursor.
+  open,
+
+  /// Done for the row under the cursor, with undo.
+  done,
+
+  /// Delete or remove the row under the cursor, with undo.
+  delete,
+
+  /// Copy the agent's last answer.
+  copyAnswer,
+
+  /// The list of shortcuts.
+  shortcuts,
+}
+
+/// The intent every desk shortcut sends: [command], and for a section switch
+/// the [section]. [byControl] marks the Ctrl+letter family, which gives way to
+/// a text field's own Ctrl editing keys (A24 D1).
+@immutable
+class DeskIntent extends Intent {
+  const DeskIntent(this.command, {this.section, this.byControl = false});
+
+  final DeskCommand command;
+  final DeskSection? section;
+  final bool byControl;
+
+  /// Keys a text field uses itself: the Ctrl+letter family and the list
+  /// keys. Off while the focus is in an editable text field (A24 D1).
+  bool get yieldsToText =>
+      byControl ||
+      command == DeskCommand.up ||
+      command == DeskCommand.down ||
+      command == DeskCommand.open ||
+      command == DeskCommand.done ||
+      command == DeskCommand.delete;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DeskIntent &&
+      other.command == command &&
+      other.section == section &&
+      other.byControl == byControl;
+
+  @override
+  int get hashCode => Object.hash(command, section, byControl);
+}
+
+/// Where a shortcut stands in the menu bar and in the list of shortcuts.
+enum DeskShortcutGroup {
+  sections('Sekcje'),
+  sectionsByControl('Sekcje: Ctrl + pierwsza litera'),
+  section('W sekcji'),
+  list('Lista'),
+  answer('Odpowiedź agenta'),
+  window('Okno');
+
+  const DeskShortcutGroup(this.label);
+  final String label;
+}
+
+/// One shortcut: its keys, what it sends and how it is named.
+@immutable
+class DeskShortcut {
+  const DeskShortcut(this.activator, this.intent, this.label, this.group);
+
+  final SingleActivator activator;
+  final DeskIntent intent;
+  final String label;
+  final DeskShortcutGroup group;
+
+  /// The keys as macOS writes them in a menu: ⌃⌥⇧⌘ then the key.
+  String get keys => describeKeys(activator);
+}
+
+/// The first letters of the sections, for the Ctrl+letter family (M2: "dodaj
+/// jeszcze rodzinę skrótów ctrl+znak"): Dziś, Agenda, Sprawy, Zakupy,
+/// Rozmowy, Jedzenie, Pinezki, Miejsca.
+const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
+  DeskSection.dzis: LogicalKeyboardKey.keyD,
+  DeskSection.agenda: LogicalKeyboardKey.keyA,
+  DeskSection.sprawy: LogicalKeyboardKey.keyS,
+  DeskSection.zakupy: LogicalKeyboardKey.keyZ,
+  DeskSection.rozmowy: LogicalKeyboardKey.keyR,
+  DeskSection.jedzenie: LogicalKeyboardKey.keyJ,
+  DeskSection.pinezki: LogicalKeyboardKey.keyP,
+  DeskSection.miejsca: LogicalKeyboardKey.keyM,
+};
+
+const List<LogicalKeyboardKey> _digits = [
+  LogicalKeyboardKey.digit1,
+  LogicalKeyboardKey.digit2,
+  LogicalKeyboardKey.digit3,
+  LogicalKeyboardKey.digit4,
+  LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
+  LogicalKeyboardKey.digit7,
+  LogicalKeyboardKey.digit8,
+];
+
+/// Every shortcut of the desk, in the order of the menu bar and the list
+/// (the table of the exploration's 06 §3, accepted in M2). No shortcut is
+/// global: they work while desk-agent's window is the key window.
+final List<DeskShortcut> deskShortcuts = [
+  for (final s in DeskSection.values)
+    DeskShortcut(
+      SingleActivator(_digits[s.index], meta: true),
+      DeskIntent(DeskCommand.section, section: s),
+      s.label,
+      DeskShortcutGroup.sections,
+    ),
+  for (final s in DeskSection.values)
+    DeskShortcut(
+      SingleActivator(sectionLetters[s]!, control: true),
+      DeskIntent(DeskCommand.section, section: s, byControl: true),
+      s.label,
+      DeskShortcutGroup.sectionsByControl,
+    ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyN, meta: true),
+    DeskIntent(DeskCommand.newItem),
+    'Nowe w sekcji',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyL, meta: true),
+    DeskIntent(DeskCommand.focusField),
+    'Do pola wpisywania',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyR, meta: true),
+    DeskIntent(DeskCommand.refresh),
+    'Odśwież',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true),
+    DeskIntent(DeskCommand.back),
+    'Wstecz',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.escape),
+    DeskIntent(DeskCommand.escape),
+    'Zatrzymaj odpowiedź albo wstecz',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.arrowUp),
+    DeskIntent(DeskCommand.up),
+    'Wiersz wyżej',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.arrowDown),
+    DeskIntent(DeskCommand.down),
+    'Wiersz niżej',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false),
+    DeskIntent(DeskCommand.open),
+    'Otwórz wiersz',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.space, includeRepeats: false),
+    DeskIntent(DeskCommand.done),
+    'Zrobione (z cofnięciem)',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(
+      LogicalKeyboardKey.backspace,
+      meta: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.delete),
+    'Usuń wiersz (z cofnięciem)',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true),
+    DeskIntent(DeskCommand.copyAnswer),
+    'Kopiuj ostatnią odpowiedź',
+    DeskShortcutGroup.answer,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.comma, meta: true),
+    DeskIntent(DeskCommand.settings),
+    'Ustawienia…',
+    DeskShortcutGroup.window,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.slash, meta: true),
+    DeskIntent(DeskCommand.shortcuts),
+    'Skróty klawiszowe',
+    DeskShortcutGroup.window,
+  ),
+];
+
+/// The window's key bindings: every shortcut of [deskShortcuts].
+Map<ShortcutActivator, Intent> get deskKeyBindings => {
+  for (final s in deskShortcuts) s.activator: s.intent,
+};
+
+/// The shortcut that sends [intent], for a menu item or a tooltip.
+DeskShortcut shortcutFor(DeskIntent intent) =>
+    deskShortcuts.firstWhere((s) => s.intent == intent);
+
+/// macOS's way of writing a key combination: ⌃⌥⇧⌘, then the key.
+String describeKeys(SingleActivator a) {
+  final b = StringBuffer();
+  if (a.control) b.write('⌃');
+  if (a.alt) b.write('⌥');
+  if (a.shift) b.write('⇧');
+  if (a.meta) b.write('⌘');
+  b.write(_keyName(a.trigger));
+  return b.toString();
+}
+
+String _keyName(LogicalKeyboardKey k) {
+  if (k == LogicalKeyboardKey.escape) return 'Esc';
+  if (k == LogicalKeyboardKey.arrowUp) return '↑';
+  if (k == LogicalKeyboardKey.arrowDown) return '↓';
+  if (k == LogicalKeyboardKey.enter) return '↩';
+  if (k == LogicalKeyboardKey.space) return 'Spacja';
+  if (k == LogicalKeyboardKey.backspace) return '⌫';
+  if (k == LogicalKeyboardKey.bracketLeft) return '[';
+  if (k == LogicalKeyboardKey.comma) return ',';
+  if (k == LogicalKeyboardKey.slash) return '/';
+  return k.keyLabel.toUpperCase();
+}

@@ -14,6 +14,9 @@ import 'package:desk_agent/features/pins/pins_providers.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
 
 import 'pin_fakes.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -43,12 +46,29 @@ Future<Widget> _host({
       pinsRepositoryProvider.overrideWithValue(repo),
       deskPinWriterProvider.overrideWithValue(writer ?? FakePinWriter(repo)),
     ],
-    child: const MaterialApp(home: Scaffold(body: PinsScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: PinsScreen())),
+    ),
   );
 }
 
 void main() {
   const url = 'http://host:8898/api/v1';
+
+  testWidgets('↓ Enter shows the pin, ⌘⌫ asks before unpinning (A24 D4)',
+      (t) async {
+    final repo = FakePinsRepository(samplePins());
+    await t.pumpWidget(await _host(apiBaseUrl: url, repo: repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(find.byKey(const Key('pin-unpin')), findsOneWidget);
+    await press(t, LogicalKeyboardKey.backspace, meta: true);
+    expect(find.text('Odpiąć pinezkę?'), findsOneWidget);
+    await t.tap(find.text('Anuluj'));
+    await t.pumpAndSettle();
+    expect(find.text('Odpiąć pinezkę?'), findsNothing);
+  });
 
   testWidgets('unconfigured shows the connect prompt, not the pins', (t) async {
     await t.pumpWidget(

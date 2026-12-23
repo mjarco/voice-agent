@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
+import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/shopping/shopping_controller.dart';
+import 'package:desk_agent/features/shopping/shopping_providers.dart';
 
 /// Zakupy — the owner's shopping list in personal-agent, written from the
 /// desk (A12 D1): an add field with store types on top; "Do kupienia" and
@@ -100,6 +103,94 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     if (!ok) _say(_controller.lastActionError ?? 'Nie udało się.');
   }
 
+  /// The message of a key's write, with Cofnij. The message lives on the
+  /// window's messenger and may outlive this page (the owner switches
+  /// sections), so Cofnij runs on what is taken here: PA's repository and the
+  /// messenger, never this page's state; it reads the list again only while
+  /// the page is still shown (A24 D7).
+  void _sayUndo(
+    String message,
+    Future<void> Function(ShoppingRepository repo) undo,
+  ) {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(shoppingRepositoryProvider);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: 'Cofnij',
+          onPressed: () async {
+            try {
+              await undo(repo);
+            } on Object catch (e) {
+              messenger.showSnackBar(
+                  SnackBar(content: Text('Nie cofnięto: $e')));
+            }
+            if (mounted) await _controller.load();
+          },
+        ),
+      ));
+  }
+
+  /// Space on the row under the cursor: bought (or back on the list, in
+  /// Kupione), with Cofnij that turns it back (A24 D4).
+  Future<void> _toggleByKey(ShoppingItem item, {required bool toBuy}) async {
+    final controller = _controller;
+    setState(() => _busyIds.add(item.id));
+    final ok = toBuy
+        ? await controller.markBought(item.id)
+        : await controller.restore(item.id);
+    if (!mounted) return;
+    setState(() => _busyIds.remove(item.id));
+    if (!ok) {
+      _say(controller.lastActionError ?? 'Nie udało się.');
+      return;
+    }
+    _sayUndo(
+      toBuy ? 'Kupione: ${item.text}' : 'Z powrotem na liście: ${item.text}',
+      (repo) async {
+        if (toBuy) {
+          await repo.restore(item.id);
+        } else {
+          await repo.markBought(item.id);
+        }
+      },
+    );
+  }
+
+  /// ⌘⌫ on the row under the cursor (A24 D4, D8). In Do kupienia: removed
+  /// at once, with Cofnij that adds the same text again (a new item: PA has
+  /// no "un-remove"); the kinds of shop go with it only when the owner gave
+  /// them, else PA tags it again as it tags any new item. In Kupione it asks
+  /// first and offers no Cofnij: adding again would put a bought item back
+  /// on the list to buy.
+  Future<void> _removeByKey(ShoppingItem item, {required bool toBuy}) async {
+    final controller = _controller;
+    if (!toBuy && !await _confirmRemove(item)) return;
+    if (!mounted) return;
+    setState(() => _busyIds.add(item.id));
+    final ok = await controller.remove(item.id);
+    if (!mounted) return;
+    setState(() => _busyIds.remove(item.id));
+    if (!ok) {
+      _say(controller.lastActionError ?? 'Nie udało się.');
+      return;
+    }
+    if (!toBuy) {
+      _say('Usunięte: ${item.text}');
+      return;
+    }
+    final ownTypes = item.typesSource == 'owner';
+    _sayUndo(
+      'Usunięte: ${item.text}',
+      (repo) => repo.addItem(
+        item.text,
+        storeTypes: ownTypes ? item.storeTypes : const [],
+      ),
+    );
+  }
+
   Future<void> _openItem(ShoppingItem item, ShoppingCatalogue catalogue) async {
     final controller = _controller;
     final result = await showDialog<_ItemEdit>(
@@ -149,7 +240,13 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   Widget build(BuildContext context) {
     final state = ref.watch(shoppingControllerProvider);
     final loaded = state is ShoppingLoaded ? state : null;
-    return Column(
+    // ⌘N and ⌘L both put the cursor in the add field: a new item is typed
+    // there. ⌘R reads again (A24 D3).
+    return ShortcutScope(
+      onNew: _focus.requestFocus,
+      onFocusField: _focus.requestFocus,
+      onRefresh: () => _controller.retry(),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -172,6 +269,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
           },
         ),
       ],
+      ),
     );
   }
 
@@ -354,16 +452,27 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                 '${state.items.length} '
                 '${state.items.length == 1 ? 'rzecz' : 'rzeczy'}',
             children: [
-              for (final item in state.items)
-                _ItemRow(
-                  item: item,
-                  catalogue: state.catalogue,
-                  busy: _busyIds.contains(item.id),
+              for (final (i, item) in state.items.indexed)
+                KeyRow(
+                  index: i,
+                  id: item.id,
                   onOpen: () => _openItem(item, state.catalogue),
-                  onBought: () =>
-                      _act(item.id, () => _controller.markBought(item.id)),
-                  onRestore: () =>
-                      _act(item.id, () => _controller.restore(item.id)),
+                  onDone: _busyIds.contains(item.id)
+                      ? null
+                      : () => _toggleByKey(item, toBuy: toBuy),
+                  onDelete: _busyIds.contains(item.id)
+                      ? null
+                      : () => _removeByKey(item, toBuy: toBuy),
+                  child: _ItemRow(
+                    item: item,
+                    catalogue: state.catalogue,
+                    busy: _busyIds.contains(item.id),
+                    onOpen: () => _openItem(item, state.catalogue),
+                    onBought: () =>
+                        _act(item.id, () => _controller.markBought(item.id)),
+                    onRestore: () =>
+                        _act(item.id, () => _controller.restore(item.id)),
+                  ),
                 ),
             ],
           ),

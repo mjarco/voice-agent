@@ -1,0 +1,290 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// What a section, a page or a part of one does for the desk's shortcuts
+/// (A24): ⌘N, ⌘L, ⌘R, Esc's stop and ⌘⇧C, and the rows of its list (↑ ↓,
+/// Enter, Space, ⌘⌫, through [KeyRow]). The window's handler asks the
+/// scopes, not the focus: the owner may have clicked anywhere, the rail
+/// too, and the section still answers.
+///
+/// Scopes nest and stack: a command goes to the scope registered last whose
+/// page is on top of its navigator and that has a handler for it. So a page
+/// pushed over a section answers instead of the section under it, and a
+/// field's own scope (Jedzenie's field, the search on Miejsca) adds to its
+/// section's.
+class ShortcutScope extends ConsumerStatefulWidget {
+  const ShortcutScope({
+    super.key,
+    this.onNew,
+    this.onFocusField,
+    this.onRefresh,
+    this.stopAnswer,
+    this.lastAnswer,
+    required this.child,
+  });
+
+  /// ⌘N: something new in the section.
+  final VoidCallback? onNew;
+
+  /// ⌘L: the cursor to the conversation field or the add field.
+  final VoidCallback? onFocusField;
+
+  /// ⌘R: read again.
+  final VoidCallback? onRefresh;
+
+  /// Esc, first: stops an answer being written; true when there was one.
+  final bool Function()? stopAnswer;
+
+  /// ⌘⇧C: the agent's last answer to copy, or null when there is none.
+  final String? Function()? lastAnswer;
+
+  final Widget child;
+
+  @override
+  ConsumerState<ShortcutScope> createState() => ShortcutScopeState();
+}
+
+class ShortcutScopeState extends ConsumerState<ShortcutScope> {
+  final KeyListController list = KeyListController();
+  late final ShortcutTargets _targets;
+  ModalRoute<Object?>? _route;
+
+  /// Whether this scope's page is the one shown: the top of its navigator.
+  bool get isShown => mounted && (_route?.isCurrent ?? true);
+
+  ShortcutScope get scope => widget;
+
+  @override
+  void initState() {
+    super.initState();
+    _targets = ref.read(shortcutTargetsProvider);
+    _targets._add(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    _targets._remove(this);
+    list.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyListScope(controller: list, child: widget.child);
+}
+
+/// The scopes alive in the window, oldest first. One per [ProviderScope].
+class ShortcutTargets {
+  final List<ShortcutScopeState> _scopes = [];
+
+  void _add(ShortcutScopeState s) => _scopes.add(s);
+  void _remove(ShortcutScopeState s) => _scopes.remove(s);
+
+  /// The first non-null [pick] over the shown scopes, newest first.
+  T? resolve<T>(T? Function(ShortcutScopeState s) pick) {
+    for (final s in _scopes.reversed) {
+      if (!s.isShown) continue;
+      final v = pick(s);
+      if (v != null) return v;
+    }
+    return null;
+  }
+
+  /// The list the arrows move in: the newest shown scope with rows.
+  KeyListController? get list => resolve((s) => s.list.hasRows ? s.list : null);
+}
+
+final shortcutTargetsProvider = Provider<ShortcutTargets>(
+  (ref) => ShortcutTargets(),
+);
+
+/// The list cursor of one scope (A24): which row ↑ ↓ point at, and what
+/// Enter, Space and ⌘⌫ do to it. Rows register while they are built, under
+/// their index in the list and the id of what they show.
+///
+/// The cursor follows the row's id, not its place (A24 D6): when Space or
+/// ⌘⌫ takes the row out of the list, the cursor points at nothing, so a
+/// second press cannot act on the row that moved up into its place. The
+/// next ↑ ↓ go on from where it was. While a Space or ⌘⌫ write is on its
+/// way, [busy] refuses the next one.
+class KeyListController extends ChangeNotifier {
+  final Map<int, KeyRowState> _rows = {};
+  String? _cursorId;
+  int? _cursorIndex;
+  bool _movedDown = true;
+  bool _busy = false;
+
+  /// The id of the row under the cursor.
+  String? get cursorId => _cursorId;
+  bool get movedDown => _movedDown;
+  bool get hasRows => _rows.isNotEmpty;
+
+  /// A Space or ⌘⌫ write is on its way.
+  bool get busy => _busy;
+
+  /// The row under the cursor, when it is built.
+  KeyRowState? get current {
+    final id = _cursorId;
+    if (id == null) return null;
+    for (final r in _rows.values) {
+      if (r.row.id == id) return r;
+    }
+    return null;
+  }
+
+  void _register(int index, KeyRowState row) => _rows[index] = row;
+
+  void _unregister(int index, KeyRowState row) {
+    if (identical(_rows[index], row)) _rows.remove(index);
+  }
+
+  /// One row up ([delta] < 0) or down. The first press shows the cursor on
+  /// the first row (down) or the last built one (up). When the row under
+  /// the cursor has left the list, ↓ goes to the row now in its place and ↑
+  /// to the one above it.
+  void move(int delta) {
+    if (_rows.isEmpty) return;
+    final keys = _rows.keys.toList()..sort();
+    final shown = current;
+    final at = shown?.row.index ?? _cursorIndex;
+    int next;
+    if (at == null) {
+      next = delta > 0 ? keys.first : keys.last;
+    } else if (delta > 0) {
+      next = shown == null
+          ? keys.firstWhere((k) => k >= at, orElse: () => keys.last)
+          : keys.firstWhere((k) => k > at, orElse: () => keys.last);
+    } else {
+      next = keys.lastWhere((k) => k < at, orElse: () => keys.first);
+    }
+    _movedDown = delta > 0;
+    _cursorIndex = next;
+    _cursorId = _rows[next]!.row.id;
+    notifyListeners();
+  }
+
+  /// Runs a Space or ⌘⌫ write of the row under the cursor, one at a time.
+  Future<void> act(Future<void> Function()? write) async {
+    if (write == null || _busy) return;
+    _busy = true;
+    try {
+      await write();
+    } finally {
+      _busy = false;
+    }
+  }
+}
+
+/// Gives the rows under it their scope's [KeyListController].
+class KeyListScope extends InheritedNotifier<KeyListController> {
+  const KeyListScope({
+    super.key,
+    required KeyListController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static KeyListController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KeyListScope>()?.notifier;
+}
+
+/// One row of a section's list, for the keys (A24): ↑ ↓ put the cursor on
+/// it (a ring around it, and it scrolls into view), Enter calls [onOpen],
+/// Space [onDone], ⌘⌫ [onDelete]. A null action leaves that key to the rest
+/// of the window. [onDone] and [onDelete] finish when their write does, so
+/// the list takes no second one meanwhile (D6).
+class KeyRow extends StatefulWidget {
+  const KeyRow({
+    super.key,
+    required this.index,
+    required this.id,
+    this.onOpen,
+    this.onDone,
+    this.onDelete,
+    required this.child,
+  });
+
+  /// The row's place in its section's list, from 0.
+  final int index;
+
+  /// What the row shows (an item's, a meal's, a routine's id), unique in
+  /// its list: the cursor follows it.
+  final String id;
+  final VoidCallback? onOpen;
+  final Future<void> Function()? onDone;
+  final Future<void> Function()? onDelete;
+  final Widget child;
+
+  @override
+  State<KeyRow> createState() => KeyRowState();
+}
+
+class KeyRowState extends State<KeyRow> {
+  KeyListController? _list;
+  bool _wasCurrent = false;
+
+  KeyRow get row => widget;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final list = KeyListScope.maybeOf(context);
+    if (!identical(list, _list)) {
+      _list?._unregister(widget.index, this);
+      _list = list;
+    }
+    _list?._register(widget.index, this);
+  }
+
+  @override
+  void didUpdateWidget(KeyRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _list?._unregister(oldWidget.index, this);
+      _list?._register(widget.index, this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _list?._unregister(widget.index, this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _list?.cursorId == widget.id;
+    if (current && !_wasCurrent) {
+      final down = _list?.movedDown ?? true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(
+          context,
+          duration: const Duration(milliseconds: 120),
+          alignmentPolicy: down
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        );
+      });
+    }
+    _wasCurrent = current;
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: current,
+      child: Container(
+        foregroundDecoration: current
+            ? BoxDecoration(
+                border: Border.all(color: scheme.primary, width: 2),
+                borderRadius: BorderRadius.circular(10),
+              )
+            : null,
+        child: widget.child,
+      ),
+    );
+  }
+}

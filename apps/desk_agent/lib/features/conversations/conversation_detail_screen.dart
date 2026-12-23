@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -12,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -282,12 +282,32 @@ class _ConversationDetailScreenState
 
     final sending = send is ChatSending;
     final theme = Theme.of(context);
-    return CallbackShortcuts(
-      bindings: {
-        // Esc stops an answer in flight, as the stop button does.
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (sending) _stop();
-        },
+    void refresh() {
+      if (id == null) return;
+      ref.invalidate(conversationEventsProvider(id));
+      ref.read(conversationProposalsControllerProvider(id).notifier).load();
+    }
+
+    return ShortcutScope(
+      // Esc stops an answer in flight, as the stop button does; with none,
+      // Esc goes back from the thread (A24 D1).
+      stopAnswer: () {
+        if (!sending) return false;
+        _stop();
+        return true;
+      },
+      // ⌘L the cursor to the field, ⌘R read again, ⌘⇧C the agent's last
+      // answer as its copy button gives it (A24 D3).
+      onFocusField: _focus.requestFocus,
+      onRefresh: id == null ? null : refresh,
+      lastAnswer: () {
+        final turns = events.valueOrNull ?? const <ConversationEvent>[];
+        for (final t in turns.reversed) {
+          if (t.role == EventRole.agent) {
+            return messageForCopy(t.content, markdown: true);
+          }
+        }
+        return null;
       },
       child: Scaffold(
       appBar: AppBar(
@@ -316,15 +336,7 @@ class _ConversationDetailScreenState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh),
-            onPressed: events.isLoading || id == null
-                ? null
-                : () {
-                    ref.invalidate(conversationEventsProvider(id));
-                    ref
-                        .read(conversationProposalsControllerProvider(id)
-                            .notifier)
-                        .load();
-                  },
+            onPressed: events.isLoading || id == null ? null : refresh,
           ),
         ],
       ),

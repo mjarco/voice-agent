@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/app/desk_menu_bar.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
@@ -13,6 +15,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
@@ -22,7 +25,6 @@ import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
-import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
@@ -57,13 +59,15 @@ Future<void> main() async {
 /// reuses the shared domain in `package:pa_core`. See
 /// docs/explorations/2026-11/27-pa-macos-app/ (stage A3). The sections are
 /// placeholders here (A3 D1, the shell); later slices wire each to pa_core.
-class DeskAgentApp extends StatelessWidget {
+class DeskAgentApp extends ConsumerWidget {
   const DeskAgentApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'desk-agent',
+      navigatorKey: ref.watch(rootNavigatorKeyProvider),
+      scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       debugShowCheckedModeBanner: false,
       // The desk speaks Polish: the date and time pickers, Cancel / OK and
       // the tooltips too (A10 D3).
@@ -107,14 +111,23 @@ class RootWindow extends ConsumerWidget {
     // drawn under it, and the page is still there when the full window comes
     // back (A15 D6). The shell lives on, hidden, while the popover shows; the
     // popover is built fresh each time (A4 D4).
-    return Stack(
-      children: [
-        Offstage(
-          offstage: !full,
-          child: TickerMode(enabled: full, child: const _ShellNavigator()),
+    // The desk's keyboard shortcuts cover the whole window, the popover too
+    // (A24 D1), and the macOS menu bar lists them (D2).
+    return DeskKeys(
+      child: DeskMenuBar(
+        child: Stack(
+          children: [
+            Offstage(
+              offstage: !full,
+              child: TickerMode(
+                enabled: full,
+                child: const _ShellNavigator(),
+              ),
+            ),
+            if (!full) const MenuBarPopover(),
+          ],
         ),
-        if (!full) const MenuBarPopover(),
-      ],
+      ),
     );
   }
 }
@@ -140,15 +153,6 @@ class _ShellNavigator extends StatelessWidget {
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
-  void _select(WidgetRef ref, DeskSection section) {
-    if (section == ref.read(selectedSectionProvider)) {
-      // The section already shown: back to its first screen.
-      currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
-      return;
-    }
-    ref.read(selectedSectionProvider.notifier).state = section;
-  }
-
   /// Opens a page one section asked for and another feature builds (A23),
   /// on the shown section's navigator: beside the rail, and Back returns to
   /// the section's row.
@@ -167,6 +171,8 @@ class HomeShell extends ConsumerWidget {
         ),
       ConversationPageRequest(:final conversation) =>
         ConversationDetailScreen(conversation: conversation),
+      RoutinePageRequest(:final routineId) =>
+        RoutineDetailScreen(routineId: routineId),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
@@ -176,13 +182,17 @@ class HomeShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSectionProvider);
-    void openSettings() => _openSettings(ref);
+    // Settings opens beside the rail too, in the section's area (A18 D1).
+    void showSettings() => openSettings(ref);
+    // Taken from the container, not the widget's ref: the microtask may
+    // run after the shell is gone (A24 D7).
+    final container = ProviderScope.containerOf(context, listen: false);
     ref.listen<PageRequest?>(pageRequestProvider, (_, request) {
       if (request == null) return;
       _openRequested(ref, request);
       // Taken: drop it, so the callback it holds is not kept.
       Future.microtask(
-          () => ref.read(pageRequestProvider.notifier).state = null);
+          () => container.read(pageRequestProvider.notifier).state = null);
     });
     return Scaffold(
       body: Row(
@@ -199,7 +209,7 @@ class HomeShell extends ConsumerWidget {
                   child: NavigationRail(
                     selectedIndex: selected.index,
                     onDestinationSelected: (i) =>
-                        _select(ref, DeskSection.values[i]),
+                        selectSection(ref, DeskSection.values[i]),
                     labelType: NavigationRailLabelType.all,
                     leading: _RailLeading(),
                     trailing: Expanded(
@@ -210,7 +220,7 @@ class HomeShell extends ConsumerWidget {
                           child: IconButton(
                             tooltip: 'Ustawienia',
                             icon: const Icon(Icons.settings_outlined),
-                            onPressed: openSettings,
+                            onPressed: showSettings,
                           ),
                         ),
                       ),
@@ -244,7 +254,7 @@ class HomeShell extends ConsumerWidget {
                   transitionDuration: Duration.zero,
                   reverseTransitionDuration: Duration.zero,
                   pageBuilder: (_, _, _) =>
-                      _sectionBody(selected, openSettings),
+                      _sectionBody(selected, showSettings),
                 ),
               ),
             ),
@@ -274,13 +284,6 @@ class HomeShell extends ConsumerWidget {
         return PlacesScreen(onOpenSettings: openSettings);
     }
   }
-}
-
-/// Settings opens beside the rail too, in the section's area (A18 D1).
-void _openSettings(WidgetRef ref) {
-  currentSectionNavigator(ref)?.push(
-    MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-  );
 }
 
 class _RailLeading extends StatelessWidget {

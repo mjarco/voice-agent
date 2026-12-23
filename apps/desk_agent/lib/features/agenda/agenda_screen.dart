@@ -4,9 +4,11 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -28,7 +30,19 @@ class AgendaScreen extends ConsumerWidget {
     }
 
     final agenda = ref.watch(agendaProvider);
-    return Column(
+    // ⌘N a new routine, ⌘R read again (A24 D3).
+    return ShortcutScope(
+      onNew: () async {
+        final container = ProviderScope.containerOf(context, listen: false);
+        if (await openRoutineForm(context, ref) != null) {
+          container.invalidate(agendaProvider);
+        }
+      },
+      onRefresh: () {
+        ref.invalidate(agendaProvider);
+        ref.invalidate(openTriagesProvider);
+      },
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -74,6 +88,7 @@ class AgendaScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -126,8 +141,23 @@ class _AgendaBody extends ConsumerWidget {
             icon: Icons.checklist_outlined,
             title: 'Do zrobienia',
             children: [
-              for (final r in res.routineItems) ...[
-                _RoutineTile(item: r),
+              for (final (i, r) in res.routineItems.indexed) ...[
+                // The list keys (A24 D4): Enter opens the routine, Space
+                // marks it done with Cofnij.
+                KeyRow(
+                  index: i,
+                  id: '${r.routineId}@${r.scheduledFor}',
+                  onOpen: () async {
+                    final container =
+                        ProviderScope.containerOf(context, listen: false);
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) =>
+                            RoutineDetailScreen(routineId: r.routineId)));
+                    container.invalidate(agendaProvider);
+                  },
+                  onDone: () => _doneByKey(context, ref, r),
+                  child: _RoutineTile(item: r),
+                ),
                 if (triages[r.routineId] case final t?)
                   TriageButtons(
                     triage: t,
@@ -180,6 +210,48 @@ Future<void> _write(
     ref.invalidate(agendaProvider);
     ref.invalidate(openTriagesProvider);
   }
+}
+
+/// Space on a routine to do: done, as its check does, with Cofnij that takes
+/// the tick back (A24 D4). A refusal is the check's own message.
+Future<void> _doneByKey(
+    BuildContext context, WidgetRef ref, AgendaRoutineItem item) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final repo = ref.read(agendaRepositoryProvider);
+  final container = ProviderScope.containerOf(context, listen: false);
+  void reread() {
+    container.invalidate(agendaProvider);
+    container.invalidate(openTriagesProvider);
+  }
+
+  try {
+    await repo.resolveOccurrence(item.routineId, OccurrenceStatus.done,
+        scheduledFor: item.isOneOff ? null : item.scheduledFor);
+  } on Object catch (e) {
+    messenger?.showSnackBar(
+        SnackBar(content: Text(refusalMessage(e, OccurrenceStatus.done))));
+    reread();
+    return;
+  }
+  reread();
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text('Zrobione: ${item.routineName}'),
+      action: SnackBarAction(
+        label: 'Cofnij',
+        onPressed: () async {
+          try {
+            await repo.unresolveOccurrence(item.routineId,
+                scheduledFor: item.scheduledFor);
+          } on Object {
+            messenger.showSnackBar(
+                const SnackBar(content: Text('Nie cofnięto')));
+          }
+          reread();
+        },
+      ),
+    ));
 }
 
 /// "Kalendarze": asks PA to read the calendars now (`POST /calendar/refresh`).

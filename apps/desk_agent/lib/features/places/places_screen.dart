@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/places/place_editor.dart';
@@ -118,7 +119,12 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
 
     final places = ref.watch(placesProvider);
     final editing = ref.watch(placeEditorProvider.select((s) => s.draft));
-    return Column(
+    // ⌘N a new place at the map's centre, ⌘R read again (A24 D3); ⌘L is
+    // the search box's own.
+    return ShortcutScope(
+      onNew: places.hasValue ? _newAtCentre : null,
+      onRefresh: () => ref.invalidate(placesProvider),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -191,6 +197,7 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -246,8 +253,15 @@ class _PlacesList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        for (final p in data.places)
-          _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
+        // The list keys (A24 D4): Enter opens the place's form. No ⌘⌫: a
+        // place is removed in its form, after a question.
+        for (final (i, p) in data.places.indexed)
+          KeyRow(
+            index: i,
+            id: p.id,
+            onOpen: () => onOpen(p),
+            child: _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
+          ),
       ],
     );
   }

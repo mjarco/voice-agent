@@ -1,7 +1,7 @@
 name: desk_agent
 description: "personal-agent desktop client (desk-agent) — macOS and Linux"
 publish_to: 'none'
-version: 0.17.0+17
+version: 0.18.0+18
 
 environment:
   sdk: ^3.11.1

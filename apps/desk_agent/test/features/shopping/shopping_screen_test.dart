@@ -14,6 +14,9 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/shopping_proposals_provider.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -157,6 +160,7 @@ Future<Widget> _host({
   required String? apiBaseUrl,
   required ShoppingRepository repo,
   FakeShoppingProposals? proposals,
+  Widget body = const ShoppingScreen(),
 }) async {
   SharedPreferences.setMockInitialValues(
     apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl},
@@ -173,13 +177,171 @@ Future<Widget> _host({
         proposals ?? FakeShoppingProposals(),
       ),
     ],
-    child: const MaterialApp(home: Scaffold(body: ShoppingScreen())),
+    child: MaterialApp(
+      home: DeskKeys(child: Scaffold(body: body)),
+    ),
   );
 }
 
 const _url = 'http://host:8898/api/v1';
 
 void main() {
+  group('the list keys (A24 D4)', () {
+    testWidgets('↓ Space marks bought, Cofnij puts it back', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:2:-']);
+      expect(find.text('Kupione: Mleko'), findsOneWidget);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['bought:2:-', 'restore:2']);
+    });
+
+    testWidgets('⌘⌫ removes at once, Cofnij adds it again', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['remove:1']);
+      expect(find.text('Usuń z listy?'), findsNothing);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:1', 'add:Pasta do zębów:drogeria']);
+    });
+
+    testWidgets('a held Space or ⌘⌫ acts once, and the next press does not '
+        'reach the row that moved up (D6)', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await hold(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:1:-']);
+      // The row left the list; the cursor points at nothing now.
+      await press(t, LogicalKeyboardKey.space);
+      await hold(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['bought:1:-']);
+      // ↓ goes on to the row now in its place.
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await hold(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['bought:1:-', 'remove:2']);
+    });
+
+    testWidgets('Cofnij of a removal lets PA tag a model-tagged item again '
+        '(D8)', (t) async {
+      final repo = FakeShoppingRepository(items: [
+        ShoppingItem.fromMap(const {
+          'id': '7',
+          'text': 'Chleb',
+          'state': 'to_buy',
+          'store_types': ['spozywczy'],
+          'types_source': 'model',
+        }),
+      ]);
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:7', 'add:Chleb:']);
+    });
+
+    testWidgets('in Kupione ⌘⌫ asks first and offers no Cofnij (D8)',
+        (t) async {
+      final repo = FakeShoppingRepository(items: [
+        ..._items(),
+        _item('9', 'Kawa', 'bought', ['spozywczy']),
+      ]);
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('shopping-view-bought')));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(find.text('Usunąć z listy?'), findsOneWidget);
+      expect(repo.calls, isEmpty);
+      await t.tap(find.widgetWithText(FilledButton, 'Usuń'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:9']);
+      expect(find.text('Usunięte: Kawa'), findsOneWidget);
+      expect(find.text('Cofnij'), findsNothing);
+    });
+
+    testWidgets('Cofnij still works after the owner left Zakupy (D7)',
+        (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      final shown = ValueNotifier(true);
+      await t.pumpWidget(await _host(
+        apiBaseUrl: _url,
+        repo: repo,
+        body: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, _) =>
+              on ? const ShoppingScreen() : const Text('inna sekcja'),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:1:-']);
+      shown.value = false;
+      await t.pump();
+      expect(find.text('inna sekcja'), findsOneWidget);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['bought:1:-', 'restore:1']);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('Enter opens the row; ↑ first goes to the last row',
+        (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowUp);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.text('Popraw'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Mydło'), findsOneWidget);
+    });
+
+    testWidgets('in the add field Space and ↓ are the field\'s', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await t.tap(find.byKey(const Key('shopping-text')));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.space);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      expect(repo.calls, isEmpty);
+    });
+  });
+
+  testWidgets('⌘L and ⌘N put the cursor in the add field, ⌘R reads again '
+      '(A24 D3)', (t) async {
+    final repo = FakeShoppingRepository(items: _items());
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    TextField field() =>
+        t.widget<TextField>(find.byKey(const Key('shopping-text')));
+    expect(field().focusNode!.hasFocus, isFalse);
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    expect(field().focusNode!.hasFocus, isTrue);
+    await press(t, LogicalKeyboardKey.escape);
+    expect(field().focusNode!.hasFocus, isFalse);
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(field().focusNode!.hasFocus, isTrue);
+    final before = repo.reads.length;
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(repo.reads.length, greaterThan(before));
+  });
+
   testWidgets('unconfigured shows the connect prompt, not the list', (t) async {
     await t.pumpWidget(
       await _host(

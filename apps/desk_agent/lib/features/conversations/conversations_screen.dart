@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -67,7 +68,19 @@ class ConversationsScreen extends ConsumerWidget {
     final starting = ref.watch(conversationStarterProvider) is Starting;
 
     final conversations = ref.watch(conversationsProvider);
-    return Column(
+    // ⌘N a new general conversation ("Ogólna"), the cursor in its field;
+    // ⌘R read again (A24 D3). The other subjects stay in "Nowa".
+    return ShortcutScope(
+      onNew: () async {
+        final container = ProviderScope.containerOf(context, listen: false);
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) =>
+              const ConversationDetailScreen.draft(draft: ConversationDraft.day),
+        ));
+        container.invalidate(conversationsProvider);
+      },
+      onRefresh: () => ref.invalidate(conversationsProvider),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -95,6 +108,7 @@ class ConversationsScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -281,7 +295,21 @@ class _ConversationsBody extends StatelessWidget {
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [for (final c in items) _ConversationCard(conversation: c)],
+      // The list keys (A24 D4): Enter opens the thread. No ⌘⌫: PA keeps
+      // every conversation.
+      children: [
+        for (final (i, c) in items.indexed)
+          KeyRow(
+            index: i,
+            id: c.conversationId,
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ConversationDetailScreen(conversation: c),
+              ),
+            ),
+            child: _ConversationCard(conversation: c),
+          ),
+      ],
     );
   }
 }

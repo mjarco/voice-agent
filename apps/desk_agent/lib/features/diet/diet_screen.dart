@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/meal_correction_dialog.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -31,7 +32,12 @@ class DietScreen extends ConsumerWidget {
     }
 
     final day = ref.watch(dietDayProvider);
-    return Column(
+    // ⌘N "Inny posiłek" (a meal by name and kcal), ⌘R read again; ⌘L is the
+    // field's own (A24 D3).
+    return ShortcutScope(
+      onNew: () => _logOther(context, ref),
+      onRefresh: () => dietChanged(ref),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
@@ -76,6 +82,7 @@ class DietScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -133,44 +140,102 @@ Future<bool> runDietWrite(
   return true;
 }
 
+/// A meal logged now, with Cofnij that removes it.
+Future<bool> _logged(
+    BuildContext context, WidgetRef ref, Future<DietMeal?> Function() log) {
+  DietMeal? made;
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      made = await log();
+      final m = made;
+      return m == null ? '' : 'Zapisane: ${m.name} · ${m.estimate.label} kcal';
+    },
+    undoFor: (_) {
+      final m = made;
+      if (m == null) return null;
+      final repo = ref.read(dietRepositoryProvider);
+      return () => repo.removeMeal(m.id);
+    },
+  );
+}
+
+Future<void> _eatOwn(BuildContext context, WidgetRef ref) async {
+  final picked = await pickOwnMeal(context);
+  if (picked == null || !context.mounted) return;
+  await _logged(context, ref,
+      () => ref.read(dietRepositoryProvider).eatOwnMeal(picked.id));
+}
+
+/// "Inny posiłek": a meal by name and kcal (the button, and ⌘N).
+Future<void> _logOther(BuildContext context, WidgetRef ref) async {
+  final meal = await showLogMeal(context);
+  if (meal == null || !context.mounted) return;
+  await _logged(context, ref, () async => meal);
+}
+
+/// ⌘⌫ on an eaten meal: removed, with Cofnij that logs it again with the
+/// same name, estimate and time (a new meal: PA has no "un-remove"; a meal
+/// eaten from a plan comes back as a meal of its own, and the plan stays
+/// open) (A24 D4).
+Future<bool> _removeMealByKey(
+    BuildContext context, WidgetRef ref, DietMeal meal) {
+  final repo = ref.read(dietRepositoryProvider);
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      await repo.removeMeal(meal.id);
+      return 'Usunięte: ${meal.name}';
+    },
+    undoFor: (_) => () async {
+      final again = await repo.logMeal(
+        name: meal.name,
+        kcal: meal.estimate.kcal,
+        time: meal.time.isEmpty ? null : meal.time,
+      );
+      await repo.editMeal(
+        again.id,
+        low: meal.estimate.low,
+        high: meal.estimate.high,
+        proteinG: meal.estimate.proteinG,
+        day: meal.day,
+      );
+    },
+  );
+}
+
+/// Space on a planned meal: eaten, as its button does, with Cofnij that
+/// removes the meal logged for it (PA then shows the plan again) (A24 D4).
+/// The meal is the one of the day not there before.
+Future<bool> _eatPlannedByKey(BuildContext context, WidgetRef ref,
+    DietMenuEntry entry, Set<String> mealsBefore) {
+  final repo = ref.read(dietRepositoryProvider);
+  String? made;
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      await repo.eatPlanned(entry.id);
+      final day = await repo.day(entry.day);
+      made = day.meals
+          .where((m) => !mealsBefore.contains(m.id))
+          .firstOrNull
+          ?.id;
+      return 'Zapisane: ${entry.name}';
+    },
+    undoFor: (_) {
+      final id = made;
+      return id == null ? null : () => repo.removeMeal(id);
+    },
+  );
+}
+
 class _DietBody extends ConsumerWidget {
   const _DietBody({required this.day});
 
   final DietDay day;
-
-  /// A meal logged now, with Cofnij that removes it.
-  Future<bool> _logged(
-      BuildContext context, WidgetRef ref, Future<DietMeal?> Function() log) {
-    DietMeal? made;
-    return runDietWrite(
-      context,
-      ref,
-      () async {
-        made = await log();
-        final m = made;
-        return m == null ? '' : 'Zapisane: ${m.name} · ${m.estimate.label} kcal';
-      },
-      undoFor: (_) {
-        final m = made;
-        if (m == null) return null;
-        final repo = ref.read(dietRepositoryProvider);
-        return () => repo.removeMeal(m.id);
-      },
-    );
-  }
-
-  Future<void> _eatOwn(BuildContext context, WidgetRef ref) async {
-    final picked = await pickOwnMeal(context);
-    if (picked == null || !context.mounted) return;
-    await _logged(context, ref,
-        () => ref.read(dietRepositoryProvider).eatOwnMeal(picked.id));
-  }
-
-  Future<void> _logOther(BuildContext context, WidgetRef ref) async {
-    final meal = await showLogMeal(context);
-    if (meal == null || !context.mounted) return;
-    await _logged(context, ref, () async => meal);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -238,13 +303,39 @@ class _DietBody extends ConsumerWidget {
           SectionCard(
             icon: Icons.restaurant_outlined,
             title: 'Zjedzone',
-            children: [for (final m in day.meals) _MealRow(meal: m)],
+            // The list keys (A24 D4): Enter corrects, ⌘⌫ removes.
+            children: [
+              for (final (i, m) in day.meals.indexed)
+                KeyRow(
+                  index: i,
+                  id: 'meal-${m.id}',
+                  onOpen: () async {
+                    final container =
+                        ProviderScope.containerOf(context, listen: false);
+                    if (await showMealCorrection(context, m)) {
+                      dietChangedBy(container.invalidate);
+                    }
+                  },
+                  onDelete: () => _removeMealByKey(context, ref, m),
+                  child: _MealRow(meal: m),
+                ),
+            ],
           ),
         if (notEaten.isNotEmpty)
           SectionCard(
             icon: Icons.schedule,
             title: 'Zaplanowane',
-            children: [for (final p in notEaten) _PlannedRow(entry: p)],
+            // Space: eaten, with Cofnij (A24 D4).
+            children: [
+              for (final (i, p) in notEaten.indexed)
+                KeyRow(
+                  index: day.meals.length + i,
+                  id: 'plan-${p.id}',
+                  onDone: () => _eatPlannedByKey(
+                      context, ref, p, {for (final m in day.meals) m.id}),
+                  child: _PlannedRow(entry: p),
+                ),
+            ],
           ),
         if (day.meals.isEmpty && notEaten.isEmpty)
           Padding(

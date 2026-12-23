@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,10 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
+import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 
 class _Tokens implements TokenStore {
   @override
@@ -26,9 +32,16 @@ class _Agenda implements AgendaRepository {
   _Agenda({this.refuse});
   final AgendaException? refuse;
   final calls = <String>[];
+  var reads = 0;
+
+  /// When set, a tick waits for it.
+  Completer<void>? gate;
 
   @override
-  Future<AgendaResponse> fetchAgenda(String date) async => _sample;
+  Future<AgendaResponse> fetchAgenda(String date) async {
+    reads++;
+    return _sample;
+  }
   @override
   Future<CachedAgenda?> getCachedAgenda(String date) async => null;
   @override
@@ -39,6 +52,7 @@ class _Agenda implements AgendaRepository {
   Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
       {String? scheduledFor}) async {
     calls.add('resolve $routineId ${status.name} $scheduledFor');
+    await gate?.future;
     if (refuse != null) throw refuse!;
   }
 
@@ -95,11 +109,70 @@ Future<Widget> _host(_Agenda repo) async {
       agendaRepositoryProvider.overrideWithValue(repo),
       openTriagesProvider.overrideWith((_) async => const {}),
     ],
-    child: const MaterialApp(home: Scaffold(body: AgendaScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: AgendaScreen())),
+    ),
   );
 }
 
 void main() {
+  testWidgets('⌘R reads the agenda again, ⌘N opens a new routine (A24 D3)',
+      (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    final before = repo.reads;
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(repo.reads, before + 1);
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(find.byType(RoutineFormScreen), findsOneWidget);
+  });
+
+  testWidgets('↓ Space ticks a routine, Cofnij takes it back (A24 D4)',
+      (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.space);
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+    expect(find.text('Zrobione: Poranne leki'), findsOneWidget);
+    await t.tap(find.text('Cofnij').last);
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r1 done 2026-12-22', 'undo r1 2026-12-22']);
+  });
+
+  testWidgets('with a button focused (Tab), Space presses the button, not '
+      'the row under the cursor (D11)', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    Focus.of(t.element(find.descendant(
+      of: find.byKey(const Key('agenda-done-r2')),
+      matching: find.byType(Icon),
+    ))).requestFocus();
+    await t.pump();
+    await press(t, LogicalKeyboardKey.space);
+    expect(repo.calls, ['resolve r2 done null']);
+  });
+
+  testWidgets('a second Space while a tick is on its way is refused (D6)',
+      (t) async {
+    final repo = _Agenda()..gate = Completer<void>();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+    repo.gate!.complete();
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+  });
+
   testWidgets('a recurring routine is ticked on its day', (t) async {
     final repo = _Agenda();
     await t.pumpWidget(await _host(repo));
