@@ -159,10 +159,16 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     );
   }
 
-  /// ⌘⌫ on the row under the cursor: removed at once, with Cofnij that adds
-  /// the same text again (a new item: PA has no "un-remove") (A24 D4).
-  Future<void> _removeByKey(ShoppingItem item) async {
+  /// ⌘⌫ on the row under the cursor (A24 D4, D8). In Do kupienia: removed
+  /// at once, with Cofnij that adds the same text again (a new item: PA has
+  /// no "un-remove"); the kinds of shop go with it only when the owner gave
+  /// them, else PA tags it again as it tags any new item. In Kupione it asks
+  /// first and offers no Cofnij: adding again would put a bought item back
+  /// on the list to buy.
+  Future<void> _removeByKey(ShoppingItem item, {required bool toBuy}) async {
     final controller = _controller;
+    if (!toBuy && !await _confirmRemove(item)) return;
+    if (!mounted) return;
     setState(() => _busyIds.add(item.id));
     final ok = await controller.remove(item.id);
     if (!mounted) return;
@@ -171,9 +177,17 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       _say(controller.lastActionError ?? 'Nie udało się.');
       return;
     }
+    if (!toBuy) {
+      _say('Usunięte: ${item.text}');
+      return;
+    }
+    final ownTypes = item.typesSource == 'owner';
     _sayUndo(
       'Usunięte: ${item.text}',
-      (repo) => repo.addItem(item.text, storeTypes: item.storeTypes),
+      (repo) => repo.addItem(
+        item.text,
+        storeTypes: ownTypes ? item.storeTypes : const [],
+      ),
     );
   }
 
@@ -448,7 +462,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                       : () => _toggleByKey(item, toBuy: toBuy),
                   onDelete: _busyIds.contains(item.id)
                       ? null
-                      : () => _removeByKey(item),
+                      : () => _removeByKey(item, toBuy: toBuy),
                   child: _ItemRow(
                     item: item,
                     catalogue: state.catalogue,

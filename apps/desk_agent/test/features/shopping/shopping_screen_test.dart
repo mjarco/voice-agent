@@ -232,6 +232,47 @@ void main() {
       expect(repo.calls, ['bought:1:-', 'remove:2']);
     });
 
+    testWidgets('Cofnij of a removal lets PA tag a model-tagged item again '
+        '(D8)', (t) async {
+      final repo = FakeShoppingRepository(items: [
+        ShoppingItem.fromMap(const {
+          'id': '7',
+          'text': 'Chleb',
+          'state': 'to_buy',
+          'store_types': ['spozywczy'],
+          'types_source': 'model',
+        }),
+      ]);
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:7', 'add:Chleb:']);
+    });
+
+    testWidgets('in Kupione ⌘⌫ asks first and offers no Cofnij (D8)',
+        (t) async {
+      final repo = FakeShoppingRepository(items: [
+        ..._items(),
+        _item('9', 'Kawa', 'bought', ['spozywczy']),
+      ]);
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('shopping-view-bought')));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(find.text('Usunąć z listy?'), findsOneWidget);
+      expect(repo.calls, isEmpty);
+      await t.tap(find.widgetWithText(FilledButton, 'Usuń'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['remove:9']);
+      expect(find.text('Usunięte: Kawa'), findsOneWidget);
+      expect(find.text('Cofnij'), findsNothing);
+    });
+
     testWidgets('Cofnij still works after the owner left Zakupy (D7)',
         (t) async {
       final repo = FakeShoppingRepository(items: _items());
