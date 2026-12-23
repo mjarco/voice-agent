@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
@@ -126,6 +127,18 @@ void main() {
       find.text('Najpierw połącz z personal-agent').hitTestable(),
       findsOneWidget,
     );
+  });
+
+  testWidgets('in the popover ⌘3 opens the full window on Sprawy; ⌘N does '
+      'nothing there (A24 D1, D5)', (tester) async {
+    final container = await pumpApp(tester);
+    container.read(windowModeProvider.notifier).state = DeskWindowMode.popover;
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.keyN, meta: true);
+    expect(container.read(windowModeProvider), DeskWindowMode.popover);
+    await press(tester, LogicalKeyboardKey.digit3, meta: true);
+    expect(container.read(windowModeProvider), DeskWindowMode.full);
+    expect(container.read(selectedSectionProvider), DeskSection.sprawy);
   });
 
   testWidgets('⌘/ lists every shortcut', (tester) async {
