@@ -39,8 +39,23 @@ class MessageText extends StatelessWidget {
       data: messageForCopy(text, markdown: true),
       styleSheet: agentMarkdownStyle(theme, color: color),
       softLineBreak: true,
+      imageBuilder: inertMarkdownImage,
     );
   }
+}
+
+/// An image in markdown the agent (or a pin) wrote is shown by its alt text
+/// only, never loaded: an answer can carry text from a page or a mail, and
+/// loading its image would call an address it names (a tracking pixel, or a
+/// local file). A24 D10, from the desk stack's review.
+Widget inertMarkdownImage(Uri uri, String? title, String? alt) {
+  final label = (alt ?? '').trim().isNotEmpty
+      ? alt!.trim()
+      : (title ?? '').trim();
+  return Text(
+    label.isEmpty ? '[obraz]' : '[obraz: $label]',
+    style: const TextStyle(fontStyle: FontStyle.italic),
+  );
 }
 
 /// The SSML language marks a spoken answer may carry, which the phone strips
