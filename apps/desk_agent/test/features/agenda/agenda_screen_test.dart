@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/matter_paths.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
@@ -97,6 +98,7 @@ final _sample = AgendaResponse.fromMap({
 Future<Widget> _host({
   required String? apiBaseUrl,
   required AgendaRepository repo,
+  Map<String, List<String>> paths = const {},
 }) async {
   SharedPreferences.setMockInitialValues(
       apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
@@ -108,6 +110,7 @@ Future<Widget> _host({
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       agendaRepositoryProvider.overrideWithValue(repo),
+      matterPathsProvider.overrideWith((_) async => paths),
     ],
     child: const MaterialApp(home: Scaffold(body: AgendaScreen())),
   );
@@ -163,6 +166,26 @@ void main() {
     expect(request, isA<MatterPageRequest>());
     expect((request! as MatterPageRequest).matterId, 'm1');
     expect(request.onClosed, isNotNull);
+  });
+
+  testWidgets('a row in a mini matter shows its path (A27)', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(response: _sample),
+      paths: {
+        'm1': ['Dom', 'Rachunki domowe'],
+      },
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Dom › Rachunki domowe'), findsOneWidget);
+    await t.tap(find.text('Dom › Rachunki domowe'));
+    await t.pump();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(AgendaScreen)));
+    expect(
+      (container.read(pageRequestProvider)! as MatterPageRequest).matterId,
+      'm1',
+    );
   });
 
   testWidgets('Porozmawiaj asks for a talk in the row\'s matter, or a '

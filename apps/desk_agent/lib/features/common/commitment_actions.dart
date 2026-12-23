@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/matter_paths.dart';
 import 'package:desk_agent/core/page_request.dart';
 
 /// The matter a commitment belongs to, beside the commitment in Agenda and
 /// Dziś (A23): its title as a link that opens the matter's page beside the
-/// rail. [onClosed] reads the row's section again after Back.
+/// rail. [onClosed] reads the row's section again after Back. A mini
+/// matter shows its path, "Prezenty › Prezent dla mamy" (A27), read from
+/// [matterPathsProvider]; the title alone until it is read, or when it
+/// cannot be.
 class CommitmentMatterLink extends ConsumerWidget {
   const CommitmentMatterLink({
     super.key,
@@ -20,7 +24,12 @@ class CommitmentMatterLink extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final title = matterTitle.trim().isEmpty ? 'Sprawa' : matterTitle.trim();
+    final path = ref.watch(matterPathsProvider).valueOrNull?[matterId];
+    final title = path != null && path.length > 1
+        ? path.join(' › ')
+        : matterTitle.trim().isEmpty
+        ? 'Sprawa'
+        : matterTitle.trim();
     return Tooltip(
       message: 'Otwórz sprawę',
       child: TextButton.icon(
