@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -11,6 +12,7 @@ import 'package:pa_core/features/chat/domain/conversation_summaries.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -18,6 +20,8 @@ import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
+
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -152,7 +156,9 @@ Future<Widget> _host(
       ),
       ...more,
     ],
-    child: const MaterialApp(home: MatterPage(matterId: 'm1')),
+    child: const MaterialApp(
+      home: DeskKeys(child: MatterPage(matterId: 'm1')),
+    ),
   );
 }
 
@@ -379,5 +385,25 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('matter-story-open-l1')), findsOneWidget);
     });
+  });
+
+  testWidgets('↓ Enter opens a conversation of the history, Enter closes '
+      'it; ⌘R reads the matter again (A24 keys)', (t) async {
+    await _wide(t);
+    final repo = _repo(
+      summary: const LinkSummary(text: 'Wybrano książkę.', current: true),
+    );
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    // The first conversation is the mini matter's (newest), the second ours.
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(find.text('Wybrano książkę.'), findsOneWidget);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(find.text('Wybrano książkę.'), findsNothing);
+    final before = repo.fetches;
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(repo.fetches, before + 1);
   });
 }

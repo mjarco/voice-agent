@@ -5,6 +5,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -71,46 +72,51 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     // rethrow the error here, in build, instead of the body's error box.
     final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                d?.matter.title ?? 'Sprawa',
-                key: const Key('matter-title'),
-                overflow: TextOverflow.ellipsis,
+    // ⌘R reads the matter again; ↑ ↓ Enter walk the history's conversations
+    // (A24's keys, A22 D13).
+    return ShortcutScope(
+      onRefresh: _reload,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  d?.matter.title ?? 'Sprawa',
+                  key: const Key('matter-title'),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              if (d != null && !proposed)
+                IconButton(
+                  key: const Key('matter-edit-title'),
+                  tooltip: 'Zmień tytuł',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _editTitle(d.matter.title),
+                ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Odśwież',
+              icon: const Icon(Icons.refresh),
+              onPressed: _reload,
             ),
             if (d != null && !proposed)
               IconButton(
-                key: const Key('matter-edit-title'),
-                tooltip: 'Zmień tytuł',
-                icon: const Icon(Icons.edit_outlined, size: 20),
-                onPressed: () => _editTitle(d.matter.title),
+                key: const Key('matter-delete'),
+                tooltip: 'Usuń sprawę',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _delete,
               ),
+            const SizedBox(width: 8),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Odśwież',
-            icon: const Icon(Icons.refresh),
-            onPressed: _reload,
-          ),
-          if (d != null && !proposed)
-            IconButton(
-              key: const Key('matter-delete'),
-              tooltip: 'Usuń sprawę',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => SectionError(message: '$e', onRetry: _reload),
-        data: _body,
+        body: detail.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => SectionError(message: '$e', onRetry: _reload),
+          data: _body,
+        ),
       ),
     );
   }
@@ -481,6 +487,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Widget _history(MatterDetail d) {
     final story = _story(d);
+    // The conversations' places in the key list, top to bottom.
+    final index = <_StoryLine, int>{};
+    for (final s in story) {
+      if (s.conversation != null) index[s] = index.length;
+    }
     return _Block(
       title: 'Historia',
       actions: [
@@ -497,7 +508,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
-        for (final s in story) _storyRow(s),
+        for (final s in story) _storyRow(s, conversationIndex: index[s]),
       ],
     );
   }
@@ -529,9 +540,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return lines;
   }
 
-  Widget _storyRow(_StoryLine s) {
+  Widget _storyRow(_StoryLine s, {int? conversationIndex}) {
     final c = s.conversation;
-    if (c != null) return _conversationRow(s, c);
+    if (c != null) return _conversationRow(s, c, conversationIndex ?? 0);
     final e = s.entry;
     return ListTile(
       key: Key('matter-story-${e?.id ?? s.text.hashCode}'),
@@ -559,7 +570,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// A conversation of the history (A22): a click opens it into the summary
   /// of its joined span, and a second one closes it.
-  Widget _conversationRow(_StoryLine s, MatterLink c) {
+  Widget _conversationRow(_StoryLine s, MatterLink c, int index) {
     final open = _open.contains(c.id);
     void toggle() =>
         setState(() => open ? _open.remove(c.id) : _open.add(c.id));
@@ -571,31 +582,35 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       ),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          key: Key('matter-story-row-${c.id}'),
-          dense: true,
-          leading: _day(s),
-          title: Text(s.text),
-          onTap: toggle,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                key: Key('matter-story-expand-${c.id}'),
-                icon: Icon(open ? Icons.expand_less : Icons.expand_more),
-                tooltip: open ? 'Zwiń' : 'Pokaż podsumowanie',
-                onPressed: toggle,
-              ),
-              // A conversation of a matter below is unlinked on that
-              // matter's page.
-              if (c.matterId == null)
+        KeyRow(
+          index: index,
+          onOpen: toggle,
+          child: ListTile(
+            key: Key('matter-story-row-${c.id}'),
+            dense: true,
+            leading: _day(s),
+            title: Text(s.text),
+            onTap: toggle,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 IconButton(
-                  key: Key('matter-link-remove-${c.id}'),
-                  icon: const Icon(Icons.link_off),
-                  tooltip: 'Odłącz rozmowę',
-                  onPressed: () => _unlink(c),
+                  key: Key('matter-story-expand-${c.id}'),
+                  icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                  tooltip: open ? 'Zwiń' : 'Pokaż podsumowanie',
+                  onPressed: toggle,
                 ),
-            ],
+                // A conversation of a matter below is unlinked on that
+                // matter's page.
+                if (c.matterId == null)
+                  IconButton(
+                    key: Key('matter-link-remove-${c.id}'),
+                    icon: const Icon(Icons.link_off),
+                    tooltip: 'Odłącz rozmowę',
+                    onPressed: () => _unlink(c),
+                  ),
+              ],
+            ),
           ),
         ),
         if (open)
