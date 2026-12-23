@@ -175,6 +175,63 @@ Future<void> _logOther(BuildContext context, WidgetRef ref) async {
   await _logged(context, ref, () async => meal);
 }
 
+/// ⌘⌫ on an eaten meal: removed, with Cofnij that logs it again with the
+/// same name, estimate and time (a new meal: PA has no "un-remove"; a meal
+/// eaten from a plan comes back as a meal of its own, and the plan stays
+/// open) (A24 D4).
+Future<bool> _removeMealByKey(
+    BuildContext context, WidgetRef ref, DietMeal meal) {
+  final repo = ref.read(dietRepositoryProvider);
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      await repo.removeMeal(meal.id);
+      return 'Usunięte: ${meal.name}';
+    },
+    undoFor: (_) => () async {
+      final again = await repo.logMeal(
+        name: meal.name,
+        kcal: meal.estimate.kcal,
+        time: meal.time.isEmpty ? null : meal.time,
+      );
+      await repo.editMeal(
+        again.id,
+        low: meal.estimate.low,
+        high: meal.estimate.high,
+        proteinG: meal.estimate.proteinG,
+        day: meal.day,
+      );
+    },
+  );
+}
+
+/// Space on a planned meal: eaten, as its button does, with Cofnij that
+/// removes the meal logged for it (PA then shows the plan again) (A24 D4).
+/// The meal is the one of the day not there before.
+Future<bool> _eatPlannedByKey(BuildContext context, WidgetRef ref,
+    DietMenuEntry entry, Set<String> mealsBefore) {
+  final repo = ref.read(dietRepositoryProvider);
+  String? made;
+  return runDietWrite(
+    context,
+    ref,
+    () async {
+      await repo.eatPlanned(entry.id);
+      final day = await repo.day(entry.day);
+      made = day.meals
+          .where((m) => !mealsBefore.contains(m.id))
+          .firstOrNull
+          ?.id;
+      return 'Zapisane: ${entry.name}';
+    },
+    undoFor: (_) {
+      final id = made;
+      return id == null ? null : () => repo.removeMeal(id);
+    },
+  );
+}
+
 class _DietBody extends ConsumerWidget {
   const _DietBody({required this.day});
 
@@ -246,13 +303,33 @@ class _DietBody extends ConsumerWidget {
           SectionCard(
             icon: Icons.restaurant_outlined,
             title: 'Zjedzone',
-            children: [for (final m in day.meals) _MealRow(meal: m)],
+            // The list keys (A24 D4): Enter corrects, ⌘⌫ removes.
+            children: [
+              for (final (i, m) in day.meals.indexed)
+                KeyRow(
+                  index: i,
+                  onOpen: () async {
+                    if (await showMealCorrection(context, m)) dietChanged(ref);
+                  },
+                  onDelete: () => _removeMealByKey(context, ref, m),
+                  child: _MealRow(meal: m),
+                ),
+            ],
           ),
         if (notEaten.isNotEmpty)
           SectionCard(
             icon: Icons.schedule,
             title: 'Zaplanowane',
-            children: [for (final p in notEaten) _PlannedRow(entry: p)],
+            // Space: eaten, with Cofnij (A24 D4).
+            children: [
+              for (final (i, p) in notEaten.indexed)
+                KeyRow(
+                  index: day.meals.length + i,
+                  onDone: () => _eatPlannedByKey(
+                      context, ref, p, {for (final m in day.meals) m.id}),
+                  child: _PlannedRow(entry: p),
+                ),
+            ],
           ),
         if (day.meals.isEmpty && notEaten.isEmpty)
           Padding(

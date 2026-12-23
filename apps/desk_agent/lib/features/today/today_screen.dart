@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
@@ -87,8 +88,8 @@ class _TodayBody extends ConsumerWidget {
           title: 'Agenda',
           line: view.agenda.line,
           children: [
-            for (final item in view.agenda.items) ...[
-              _AgendaTile(item: item),
+            for (final (i, item) in view.agenda.items.indexed) ...[
+              _AgendaTile(index: i, item: item),
               if (triages[item.routineId] case final t?)
                 TriageButtons(
                   triage: t,
@@ -113,11 +114,23 @@ class _TodayBody extends ConsumerWidget {
           icon: Icons.topic_outlined,
           title: 'Sprawy',
           children: [
-            for (final m in view.matters.items)
-              ListTile(
-                dense: true,
-                title: Text(m.title),
-                subtitle: m.line.isEmpty ? null : Text(m.line),
+            // Enter on a matter opens its page (A24 D4); the rows go on
+            // after the agenda's.
+            for (final (i, m) in view.matters.items.indexed)
+              KeyRow(
+                index: view.agenda.items.length + i,
+                onOpen: () => requestPage(
+                  ref,
+                  MatterPageRequest(
+                    m.id,
+                    onClosed: () => ref.invalidate(todayProvider),
+                  ),
+                ),
+                child: ListTile(
+                  dense: true,
+                  title: Text(m.title),
+                  subtitle: m.line.isEmpty ? null : Text(m.line),
+                ),
               ),
           ],
         ),
@@ -132,8 +145,10 @@ class _TodayBody extends ConsumerWidget {
 }
 
 class _AgendaTile extends ConsumerStatefulWidget {
-  const _AgendaTile({required this.item});
+  const _AgendaTile({required this.index, required this.item});
 
+  /// The row's place for the list keys (A24 D4).
+  final int index;
   final TodayItem item;
 
   @override
@@ -195,7 +210,20 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       container.invalidate(openTriagesProvider);
     }
 
-    return ListTile(
+    // The list keys (A24 D4): Enter opens a task's routine, Space is the
+    // check (with its Cofnij).
+    return KeyRow(
+      index: widget.index,
+      onOpen: item.isTask && item.routineId.isNotEmpty
+          ? () => requestPage(
+                ref,
+                RoutinePageRequest(item.routineId, onClosed: reread),
+              )
+          : null,
+      onDone: done == null || _busy
+          ? null
+          : () => _run(done, 'Zrobione', 'Nie odhaczono'),
+      child: ListTile(
       dense: true,
       leading: Icon(
         item.isTask ? Icons.check_circle_outline : Icons.schedule,
@@ -251,6 +279,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
               onClosed: reread,
             ),
         ],
+      ),
       ),
     );
   }

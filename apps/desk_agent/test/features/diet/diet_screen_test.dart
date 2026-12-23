@@ -12,6 +12,9 @@ import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 
 import 'fake_diet_repository.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -77,13 +80,80 @@ Future<Widget> _host({
       dietRepositoryProvider.overrideWithValue(repo),
     ],
     child: MaterialApp(
-      home: const Scaffold(body: DietScreen()),
+      home: const DeskKeys(child: Scaffold(body: DietScreen())),
       routes: {'/x': (_) => const SizedBox()},
     ),
   );
 }
 
+/// Eating a plan logs a meal: the day read after it has one more.
+class _EatsPlans extends FakeDietRepository {
+  _EatsPlans() : super(value: _day);
+
+  @override
+  Future<void> eatPlanned(String menuEntryId) async {
+    await super.eatPlanned(menuEntryId);
+    value = DietDay.fromMap({
+      'day': '2026-12-22',
+      'meals': [
+        for (final m in value!.meals)
+          {'id': m.id, 'day': m.day, 'time': m.time, 'name': m.name,
+            'estimate': {'kcal': m.estimate.kcal}},
+        {'id': 'm3', 'day': '2026-12-22', 'time': '19:00', 'name': 'Sałatka',
+          'estimate': {'kcal': 300}},
+      ],
+      'eaten': {'kcal': 1370},
+      'warning': '',
+      'planned': [],
+    });
+  }
+}
+
 void main() {
+  group('the list keys (A24 D4)', () {
+    testWidgets('⌘⌫ removes a meal; Cofnij logs it again with its estimate',
+        (t) async {
+      final repo = FakeDietRepository(value: _day);
+      await t.pumpWidget(
+          await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['removeMeal m2']);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls,
+          ['removeMeal m2', 'logMeal Kurczak z ryżem 650 13:00', 'editMeal new-meal']);
+      expect(repo.editArgs.last['low'], 600);
+      expect(repo.editArgs.last['high'], 700);
+    });
+
+    testWidgets('Space eats a planned meal; Cofnij removes the meal logged',
+        (t) async {
+      final repo = _EatsPlans();
+      await t.pumpWidget(
+          await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowUp);
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['eatPlanned p1']);
+      await t.tap(find.text('Cofnij'));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['eatPlanned p1', 'removeMeal m3']);
+    });
+
+    testWidgets('Enter on a meal opens its correction', (t) async {
+      await t.pumpWidget(await _host(
+          apiBaseUrl: 'http://host:8898/api/v1',
+          repo: FakeDietRepository(value: _day)));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  });
+
   testWidgets('unconfigured shows the connect prompt, not the day', (t) async {
     await t.pumpWidget(await _host(
       apiBaseUrl: null,

@@ -15,6 +15,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
@@ -168,9 +169,10 @@ class HomeShell extends ConsumerWidget {
             text: text,
           ),
         ),
-      ConversationPageRequest(:final conversation) => ConversationDetailScreen(
-        conversation: conversation,
-      ),
+      ConversationPageRequest(:final conversation) =>
+        ConversationDetailScreen(conversation: conversation),
+      RoutinePageRequest(:final routineId) =>
+        RoutineDetailScreen(routineId: routineId),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
@@ -187,8 +189,7 @@ class HomeShell extends ConsumerWidget {
       _openRequested(ref, request);
       // Taken: drop it, so the callback it holds is not kept.
       Future.microtask(
-        () => ref.read(pageRequestProvider.notifier).state = null,
-      );
+          () => ref.read(pageRequestProvider.notifier).state = null);
     });
     return Scaffold(
       body: Row(

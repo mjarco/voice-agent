@@ -253,8 +253,14 @@ class _PlacesList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        for (final p in data.places)
-          _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
+        // The list keys (A24 D4): Enter opens the place's form. No ⌘⌫: a
+        // place is removed in its form, after a question.
+        for (final (i, p) in data.places.indexed)
+          KeyRow(
+            index: i,
+            onOpen: () => onOpen(p),
+            child: _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
+          ),
       ],
     );
   }

@@ -122,6 +122,20 @@ void main() {
     expect(find.byType(RoutineFormScreen), findsOneWidget);
   });
 
+  testWidgets('↓ Space ticks a routine, Cofnij takes it back (A24 D4)',
+      (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.space);
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+    expect(find.text('Zrobione: Poranne leki'), findsOneWidget);
+    await t.tap(find.text('Cofnij').last);
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r1 done 2026-12-22', 'undo r1 2026-12-22']);
+  });
+
   testWidgets('a recurring routine is ticked on its day', (t) async {
     final repo = _Agenda();
     await t.pumpWidget(await _host(repo));
