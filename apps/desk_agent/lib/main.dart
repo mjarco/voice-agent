@@ -7,6 +7,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/app/desk_menu_bar.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
@@ -110,20 +111,25 @@ class RootWindow extends ConsumerWidget {
     // back (A15 D6). The shell lives on, hidden, while the popover shows; the
     // popover is built fresh each time (A4 D4).
     // The desk's keyboard shortcuts cover the whole window, the popover too
-    // (A24 D1). The Focus keeps a focused node under them when nothing else
+    // (A24 D1), and the macOS menu bar lists them (D2). The Focus keeps a focused node under them when nothing else
     // has the focus, so a key always reaches them.
     return DeskKeys(
-      child: Focus(
-        autofocus: true,
-        debugLabel: 'desk window',
-        child: Stack(
-          children: [
-            Offstage(
-              offstage: !full,
-              child: TickerMode(enabled: full, child: const _ShellNavigator()),
-            ),
-            if (!full) const MenuBarPopover(),
-          ],
+      child: DeskMenuBar(
+        child: Focus(
+          autofocus: true,
+          debugLabel: 'desk window',
+          child: Stack(
+            children: [
+              Offstage(
+                offstage: !full,
+                child: TickerMode(
+                  enabled: full,
+                  child: const _ShellNavigator(),
+                ),
+              ),
+              if (!full) const MenuBarPopover(),
+            ],
+          ),
         ),
       ),
     );
@@ -167,8 +173,9 @@ class HomeShell extends ConsumerWidget {
             text: text,
           ),
         ),
-      ConversationPageRequest(:final conversation) =>
-        ConversationDetailScreen(conversation: conversation),
+      ConversationPageRequest(:final conversation) => ConversationDetailScreen(
+        conversation: conversation,
+      ),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
@@ -185,7 +192,8 @@ class HomeShell extends ConsumerWidget {
       _openRequested(ref, request);
       // Taken: drop it, so the callback it holds is not kept.
       Future.microtask(
-          () => ref.read(pageRequestProvider.notifier).state = null);
+        () => ref.read(pageRequestProvider.notifier).state = null,
+      );
     });
     return Scaffold(
       body: Row(
@@ -278,7 +286,6 @@ class HomeShell extends ConsumerWidget {
     }
   }
 }
-
 
 class _RailLeading extends StatelessWidget {
   @override
