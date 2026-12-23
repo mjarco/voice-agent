@@ -11,23 +11,7 @@ import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
 
-/// Presses [key] with [modifiers] held, as a real keyboard does.
-Future<void> press(
-  WidgetTester tester,
-  LogicalKeyboardKey key, {
-  bool meta = false,
-  bool control = false,
-  bool shift = false,
-}) async {
-  if (meta) await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  if (control) await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-  if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-  await tester.sendKeyEvent(key);
-  if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-  if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-  if (meta) await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
-}
+import 'keys.dart';
 
 Future<ProviderContainer> pumpApp(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1180, 760);

@@ -282,6 +282,12 @@ class _ConversationDetailScreenState
 
     final sending = send is ChatSending;
     final theme = Theme.of(context);
+    void refresh() {
+      if (id == null) return;
+      ref.invalidate(conversationEventsProvider(id));
+      ref.read(conversationProposalsControllerProvider(id).notifier).load();
+    }
+
     return ShortcutScope(
       // Esc stops an answer in flight, as the stop button does; with none,
       // Esc goes back from the thread (A24 D1).
@@ -289,6 +295,19 @@ class _ConversationDetailScreenState
         if (!sending) return false;
         _stop();
         return true;
+      },
+      // ⌘L the cursor to the field, ⌘R read again, ⌘⇧C the agent's last
+      // answer as its copy button gives it (A24 D3).
+      onFocusField: _focus.requestFocus,
+      onRefresh: id == null ? null : refresh,
+      lastAnswer: () {
+        final turns = events.valueOrNull ?? const <ConversationEvent>[];
+        for (final t in turns.reversed) {
+          if (t.role == EventRole.agent) {
+            return messageForCopy(t.content, markdown: true);
+          }
+        }
+        return null;
       },
       child: Scaffold(
       appBar: AppBar(
@@ -317,15 +336,7 @@ class _ConversationDetailScreenState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh),
-            onPressed: events.isLoading || id == null
-                ? null
-                : () {
-                    ref.invalidate(conversationEventsProvider(id));
-                    ref
-                        .read(conversationProposalsControllerProvider(id)
-                            .notifier)
-                        .load();
-                  },
+            onPressed: events.isLoading || id == null ? null : refresh,
           ),
         ],
       ),

@@ -10,6 +10,9 @@ import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -75,11 +78,28 @@ Future<Widget> _host({
       deskConfigServiceProvider.overrideWithValue(service),
       chatRepositoryProvider.overrideWithValue(repo),
     ],
-    child: const MaterialApp(home: Scaffold(body: ConversationsScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: ConversationsScreen())),
+    ),
   );
 }
 
 void main() {
+  testWidgets('⌘N opens a new general conversation, the cursor in its field '
+      '(A24 D3)', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeChatRepository(items: _sample),
+    ));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(find.text('Nowa rozmowa'), findsOneWidget);
+    expect(find.text('Ogólna'), findsOneWidget);
+    final field =
+        t.widget<TextField>(find.byKey(const Key('conversation-input')));
+    expect(field.focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('unconfigured shows the connect prompt, not the list', (t) async {
     await t.pumpWidget(await _host(
       apiBaseUrl: null,

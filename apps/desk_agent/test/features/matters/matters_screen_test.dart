@@ -14,6 +14,9 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -155,7 +158,7 @@ Future<Widget> _host(
         ),
       ),
     ],
-    child: MaterialApp(home: home),
+    child: MaterialApp(home: DeskKeys(child: home)),
   );
 }
 
@@ -166,6 +169,14 @@ Future<void> _wide(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('⌘N opens a new matter (A24 D3)', (t) async {
+    await _wide(t);
+    await t.pumpWidget(await _host(_repo()));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(find.text('Nowa sprawa'), findsOneWidget);
+  });
+
   group('the list', () {
     testWidgets('unconfigured shows the connect prompt, not the matters', (
       t,

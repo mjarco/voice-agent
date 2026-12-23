@@ -12,6 +12,10 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:desk_agent/app/desk_keys.dart';
+import '../../app/keys.dart';
+import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 
 class _Tokens implements TokenStore {
   @override
@@ -26,9 +30,13 @@ class _Agenda implements AgendaRepository {
   _Agenda({this.refuse});
   final AgendaException? refuse;
   final calls = <String>[];
+  var reads = 0;
 
   @override
-  Future<AgendaResponse> fetchAgenda(String date) async => _sample;
+  Future<AgendaResponse> fetchAgenda(String date) async {
+    reads++;
+    return _sample;
+  }
   @override
   Future<CachedAgenda?> getCachedAgenda(String date) async => null;
   @override
@@ -95,11 +103,25 @@ Future<Widget> _host(_Agenda repo) async {
       agendaRepositoryProvider.overrideWithValue(repo),
       openTriagesProvider.overrideWith((_) async => const {}),
     ],
-    child: const MaterialApp(home: Scaffold(body: AgendaScreen())),
+    child: const MaterialApp(
+      home: DeskKeys(child: Scaffold(body: AgendaScreen())),
+    ),
   );
 }
 
 void main() {
+  testWidgets('⌘R reads the agenda again, ⌘N opens a new routine (A24 D3)',
+      (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    final before = repo.reads;
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(repo.reads, before + 1);
+    await press(t, LogicalKeyboardKey.keyN, meta: true);
+    expect(find.byType(RoutineFormScreen), findsOneWidget);
+  });
+
   testWidgets('a recurring routine is ticked on its day', (t) async {
     final repo = _Agenda();
     await t.pumpWidget(await _host(repo));
