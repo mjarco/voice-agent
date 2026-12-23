@@ -13,6 +13,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
@@ -199,5 +200,37 @@ void main() {
     expect(find.text('Zatrzymane.'), findsOneWidget);
     expect(_field(t).controller!.text, 'kolacja');
     expect(find.byKey(const Key('diet-field-send')), findsOneWidget);
+  });
+
+  testWidgets('Rozmawiaj dalej asks for that diet conversation beside the '
+      'rail; the answer leaves the field (A19 D3)', (t) async {
+    t.view.physicalSize = const Size(1180, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final diet = _Diet();
+    final chat = _Chat([SseEvent(event: 'result', data: _mealResult)]);
+    await t.pumpWidget(await _host(diet: diet, chat: chat));
+    await t.pumpAndSettle();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(DietScreen)));
+
+    await t.enterText(find.byKey(const Key('diet-field')), 'zjadłem jabłko');
+    await t.tap(find.byKey(const Key('diet-field-send')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('diet-answer-continue')));
+    await t.pumpAndSettle();
+
+    final request = container.read(pageRequestProvider);
+    expect(request, isA<ConversationPageRequest>());
+    final c = (request! as ConversationPageRequest).conversation;
+    expect(c.conversationId, 'c-diet');
+    expect(c.subject, 'diet');
+    expect(c.firstMessagePreview, 'zjadłem jabłko');
+    expect(find.byKey(const Key('diet-answer')), findsNothing);
+    // Back from the thread reads the day again.
+    final reads = diet.reads;
+    request.onClosed!();
+    await t.pumpAndSettle();
+    expect(diet.reads, greaterThan(reads));
   });
 }

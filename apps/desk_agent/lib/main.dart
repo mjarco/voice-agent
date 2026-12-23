@@ -165,6 +165,8 @@ class HomeShell extends ConsumerWidget {
             text: text,
           ),
         ),
+      ConversationPageRequest(:final conversation) =>
+        ConversationDetailScreen(conversation: conversation),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
