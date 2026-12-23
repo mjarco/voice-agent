@@ -128,8 +128,10 @@ class DeskCommands {
     return true;
   }
 
-  /// Esc: an answer being written stops first; then a page goes back; then
-  /// the cursor leaves its text field, so the list keys work again.
+  /// Esc: an answer being written stops first; then the cursor leaves its
+  /// text field, so the list keys work again; then a page goes back. A page
+  /// with text being typed (a thread's draft, Settings) is left only by a
+  /// second Esc, so one press never throws the text away (A24 D9).
   void _escape() {
     if (_targets.resolve(
           (s) => s.scope.stopAnswer?.call() == true ? true : null,
@@ -137,18 +139,16 @@ class DeskCommands {
         false) {
       return;
     }
-    final navigator = currentSectionNavigator(_ref);
-    if (navigator != null && navigator.canPop()) {
-      navigator.maybePop();
+    if (focusInText()) {
+      final window = _window;
+      if (window != null && window.canRequestFocus) {
+        window.requestFocus();
+      } else {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
       return;
     }
-    if (!focusInText()) return;
-    final window = _window;
-    if (window != null && window.canRequestFocus) {
-      window.requestFocus();
-    } else {
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
+    currentSectionNavigator(_ref)?.maybePop();
   }
 
   String? get _lastAnswer {
