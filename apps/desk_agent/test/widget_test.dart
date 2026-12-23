@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
@@ -312,6 +313,100 @@ void main() {
     expect(find.byType(DietScreen), findsOneWidget);
     expect(closed, 1);
   });
+
+  testWidgets('a conversation of a matter\'s history opens its thread over '
+      'the matter\'s page, beside the rail; Back returns to the page (A22)',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final matter = MatterSummary.fromMap(
+        {'id': 'm1', 'title': 'Prezenty', 'status': 'active'});
+    final container = ProviderContainer(overrides: [
+      chatRepositoryProvider.overrideWithValue(_MatterThread()),
+      matterDetailProvider.overrideWith((ref, id) async => MatterDetail(
+            matter: matter,
+            links: [
+              MatterLink(
+                id: 'l1',
+                kind: MatterLinkKind.conversation,
+                targetId: 'c1',
+                label: 'Co kupić na święta',
+                turns: 2,
+                lastAt: DateTime.utc(2026, 12, 22, 10),
+                summary: const LinkSummary(
+                    text: 'Wybrano książkę.', current: true),
+              ),
+            ],
+          )),
+      matterTasksProvider.overrideWith((ref, id) async => const []),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const DeskAgentApp(),
+    ));
+    await tester.tap(find.text('Agenda').first);
+    await tester.pumpAndSettle();
+    container.read(pageRequestProvider.notifier).state =
+        const MatterPageRequest('m1');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('matter-story-expand-l1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Wybrano książkę.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('matter-story-open-l1')));
+    await tester.pumpAndSettle();
+
+    // The thread, held on the matter, over the page, beside the rail.
+    expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(find.textContaining('Książka o ogrodach'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationDetailScreen), findsNothing);
+    expect(find.byType(MatterPage).hitTestable(), findsOneWidget);
+  });
+}
+
+/// The conversation the A22 test opens from a matter's history.
+class _MatterThread implements ChatRepository {
+  @override
+  Future<List<Conversation>> listConversations() async => [
+        Conversation(
+          conversationId: 'c1',
+          sessionId: 's1',
+          status: ConversationStatus.open,
+          createdAt: DateTime.utc(2026, 12, 22, 10),
+          eventCount: 2,
+          firstMessagePreview: 'Co kupić na święta',
+          subject: 'matter',
+          matterId: 'm1',
+          matterTitle: 'Prezenty',
+        ),
+      ];
+
+  @override
+  Future<List<ConversationEvent>> getEvents(String conversationId) async => [
+        for (final (i, (role, content)) in [
+          ('user', 'Co kupić na święta?'),
+          ('agent', 'Książka o ogrodach.'),
+        ].indexed)
+          ConversationEvent.fromMap({
+            'event_id': 'e$i',
+            'conversation_id': conversationId,
+            'sequence': i + 1,
+            'role': role,
+            'content': content,
+            'received_at': '2026-12-22T10:00:0${i}Z',
+          }),
+      ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('not used in this test');
 }
 
 /// The turns of the diet conversation the A19 test goes on with.

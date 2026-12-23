@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -28,6 +30,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// The conversations of the history shown open, by link id (A22).
   final Set<String> _open = {};
+
+  /// Links whose thread is being looked up for "Przejdź do wątku".
+  final Set<String> _finding = {};
 
   DateTime _now() => ref.read(mattersClockProvider)();
 
@@ -593,9 +598,61 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             ],
           ),
         ),
-        if (open) ConversationSummaryView(link: c),
+        if (open)
+          ConversationSummaryView(
+            link: c,
+            actions: [
+              TextButton.icon(
+                key: Key('matter-story-open-${c.id}'),
+                icon: _finding.contains(c.id)
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.forum_outlined, size: 18),
+                label: const Text('Przejdź do wątku'),
+                onPressed: _finding.contains(c.id)
+                    ? null
+                    : () => _openThread(c),
+              ),
+            ],
+          ),
       ],
     );
+  }
+
+  /// Opens the whole thread of [c] beside the rail, over this page (A23's
+  /// page request, A19's ConversationPageRequest); Back returns here and the
+  /// matter is read again, since the talk may have gone on. A link carries
+  /// no session, which a thread needs to go on, so the conversation is found
+  /// in PA's list first.
+  Future<void> _openThread(MatterLink c) async {
+    setState(() => _finding.add(c.id));
+    try {
+      final all = await ref.read(chatRepositoryProvider).listConversations();
+      if (!mounted) return;
+      final conversation = all
+          .where((x) => x.conversationId == c.targetId)
+          .firstOrNull;
+      if (conversation == null) {
+        showMatterError(context, 'otworzyć wątku', 'tej rozmowy już nie ma');
+        return;
+      }
+      requestPage(
+        ref,
+        ConversationPageRequest(
+          conversation,
+          onClosed: () {
+            if (mounted) _reload();
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) showMatterError(context, 'otworzyć wątku', '$e');
+    } finally {
+      if (mounted) setState(() => _finding.remove(c.id));
+    }
   }
 
   Future<void> _addEntry() async {
