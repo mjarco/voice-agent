@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
@@ -22,7 +23,6 @@ import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
-import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 
@@ -57,13 +57,15 @@ Future<void> main() async {
 /// reuses the shared domain in `package:pa_core`. See
 /// docs/explorations/2026-11/27-pa-macos-app/ (stage A3). The sections are
 /// placeholders here (A3 D1, the shell); later slices wire each to pa_core.
-class DeskAgentApp extends StatelessWidget {
+class DeskAgentApp extends ConsumerWidget {
   const DeskAgentApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'desk-agent',
+      navigatorKey: ref.watch(rootNavigatorKeyProvider),
+      scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       debugShowCheckedModeBanner: false,
       // The desk speaks Polish: the date and time pickers, Cancel / OK and
       // the tooltips too (A10 D3).
@@ -107,14 +109,23 @@ class RootWindow extends ConsumerWidget {
     // drawn under it, and the page is still there when the full window comes
     // back (A15 D6). The shell lives on, hidden, while the popover shows; the
     // popover is built fresh each time (A4 D4).
-    return Stack(
-      children: [
-        Offstage(
-          offstage: !full,
-          child: TickerMode(enabled: full, child: const _ShellNavigator()),
+    // The desk's keyboard shortcuts cover the whole window, the popover too
+    // (A24 D1). The Focus keeps a focused node under them when nothing else
+    // has the focus, so a key always reaches them.
+    return DeskKeys(
+      child: Focus(
+        autofocus: true,
+        debugLabel: 'desk window',
+        child: Stack(
+          children: [
+            Offstage(
+              offstage: !full,
+              child: TickerMode(enabled: full, child: const _ShellNavigator()),
+            ),
+            if (!full) const MenuBarPopover(),
+          ],
         ),
-        if (!full) const MenuBarPopover(),
-      ],
+      ),
     );
   }
 }
@@ -139,15 +150,6 @@ class _ShellNavigator extends StatelessWidget {
 /// pages it opens (A18 D1).
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
-
-  void _select(WidgetRef ref, DeskSection section) {
-    if (section == ref.read(selectedSectionProvider)) {
-      // The section already shown: back to its first screen.
-      currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
-      return;
-    }
-    ref.read(selectedSectionProvider.notifier).state = section;
-  }
 
   /// Opens a page one section asked for and another feature builds (A23),
   /// on the shown section's navigator: beside the rail, and Back returns to
@@ -176,7 +178,8 @@ class HomeShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSectionProvider);
-    void openSettings() => _openSettings(ref);
+    // Settings opens beside the rail too, in the section's area (A18 D1).
+    void showSettings() => openSettings(ref);
     ref.listen<PageRequest?>(pageRequestProvider, (_, request) {
       if (request == null) return;
       _openRequested(ref, request);
@@ -199,7 +202,7 @@ class HomeShell extends ConsumerWidget {
                   child: NavigationRail(
                     selectedIndex: selected.index,
                     onDestinationSelected: (i) =>
-                        _select(ref, DeskSection.values[i]),
+                        selectSection(ref, DeskSection.values[i]),
                     labelType: NavigationRailLabelType.all,
                     leading: _RailLeading(),
                     trailing: Expanded(
@@ -210,7 +213,7 @@ class HomeShell extends ConsumerWidget {
                           child: IconButton(
                             tooltip: 'Ustawienia',
                             icon: const Icon(Icons.settings_outlined),
-                            onPressed: openSettings,
+                            onPressed: showSettings,
                           ),
                         ),
                       ),
@@ -244,7 +247,7 @@ class HomeShell extends ConsumerWidget {
                   transitionDuration: Duration.zero,
                   reverseTransitionDuration: Duration.zero,
                   pageBuilder: (_, _, _) =>
-                      _sectionBody(selected, openSettings),
+                      _sectionBody(selected, showSettings),
                 ),
               ),
             ),
@@ -276,12 +279,6 @@ class HomeShell extends ConsumerWidget {
   }
 }
 
-/// Settings opens beside the rail too, in the section's area (A18 D1).
-void _openSettings(WidgetRef ref) {
-  currentSectionNavigator(ref)?.push(
-    MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-  );
-}
 
 class _RailLeading extends StatelessWidget {
   @override

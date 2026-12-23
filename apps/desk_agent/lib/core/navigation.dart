@@ -42,3 +42,26 @@ final sectionNavigatorKeysProvider =
 NavigatorState? currentSectionNavigator(WidgetRef ref) => ref
     .read(sectionNavigatorKeysProvider)[ref.read(selectedSectionProvider)]
     ?.currentState;
+
+/// Picks [section] in the rail. The section already shown goes back to its
+/// first screen (A18 D1). Used by the rail and by the shortcuts ⌘1…⌘8 and
+/// the Ctrl+letter family (A24).
+void selectSection(WidgetRef ref, DeskSection section) {
+  if (section == ref.read(selectedSectionProvider)) {
+    currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
+    return;
+  }
+  ref.read(selectedSectionProvider.notifier).state = section;
+}
+
+/// The app's root navigator, where dialogs open over the whole window. The
+/// shortcuts read it to know a dialog is open (A24).
+final rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
+  (ref) => GlobalKey<NavigatorState>(debugLabel: 'root'),
+);
+
+/// The app's messenger, for what a shortcut says (⌘⇧C: "Skopiowano").
+final scaffoldMessengerKeyProvider =
+    Provider<GlobalKey<ScaffoldMessengerState>>(
+      (ref) => GlobalKey<ScaffoldMessengerState>(debugLabel: 'messenger'),
+    );
