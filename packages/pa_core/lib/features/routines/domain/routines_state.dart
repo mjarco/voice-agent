@@ -2,7 +2,8 @@ import 'package:pa_core/core/models/routine.dart';
 
 /// The sections of the routines list, as the web UI groups them
 /// (ADR-CORE-116 of personal-agent): live recurring routines, one-off tasks
-/// by due day, someday ones, paused ones, and those done, ended or archived.
+/// by due day, someday ones, paused ones (held by a closed matter too), and
+/// those done, ended or archived.
 class RoutineSections {
   const RoutineSections({
     this.recurring = const [],
@@ -21,7 +22,13 @@ class RoutineSections {
       tasks: where((r) => live(r) && r.kind == RoutineKind.oneOff)
         ..sort((a, b) => (a.dueOn ?? '').compareTo(b.dueOn ?? '')),
       someday: where((r) => live(r) && r.kind == RoutineKind.someday),
-      paused: where((r) => !r.ended && r.status == RoutineStatus.paused),
+      // Held by a closed matter (ADR-CORE-141 of personal-agent): not live,
+      // listed with the paused ones as before the status had a name, where
+      // its card offers no resume.
+      paused: where((r) =>
+          !r.ended &&
+          (r.status == RoutineStatus.paused ||
+              r.status == RoutineStatus.matterClosed)),
       finished: where((r) => r.ended || r.status == RoutineStatus.archived)
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
     );

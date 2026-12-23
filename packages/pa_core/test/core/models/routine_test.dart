@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/routines/domain/routines_state.dart';
 
 /// A routine as personal-agent's API sends it since ADR-CORE-116.
 Map<String, dynamic> _oneOffMap() => {
@@ -130,6 +131,29 @@ void main() {
       expect(r.resolved!.status, OccurrenceStatus.skipped);
       expect(r.resolved!.scheduledFor, '2026-11-09');
       expect(r.existing, isTrue);
+    });
+
+    test('matter_closed is a status of its own and round-trips', () {
+      final r = Routine.fromMap({
+        'id': 'r1',
+        'name': 'Kupić prezent',
+        'due_on': '2026-12-24',
+        'status': 'matter_closed',
+      });
+      expect(r.status, RoutineStatus.matterClosed);
+      expect(r.toMap()['status'], 'matter_closed');
+      expect(RoutineStatus.matterClosed.toJson(), 'matter_closed');
+      expect(RoutineStatus.paused.toJson(), 'paused');
+    });
+
+    test('a held routine is listed with the paused ones', () {
+      Routine r(String id, String status) => Routine.fromMap(
+          {'id': id, 'name': id, 'due_on': '2026-12-24', 'status': status});
+      final s = RoutineSections.of(
+          [r('a', 'active'), r('p', 'paused'), r('h', 'matter_closed')]);
+      expect(s.tasks.map((r) => r.id), ['a']);
+      expect(s.paused.map((r) => r.id), ['p', 'h']);
+      expect(s.finished, isEmpty);
     });
 
     test('unknown values and missing fields do not throw', () {

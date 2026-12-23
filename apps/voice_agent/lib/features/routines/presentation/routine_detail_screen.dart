@@ -294,7 +294,10 @@ class _StatusSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = routineEndBadge(routine) ?? routine.status.name;
+    final status = routineEndBadge(routine) ??
+        (routine.status == RoutineStatus.matterClosed
+            ? 'matter closed'
+            : routine.status.name);
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -454,9 +457,11 @@ class _TickSection extends StatelessWidget {
       );
     }
     if (routine.status != RoutineStatus.active) {
-      return const ListTile(
-        key: Key('detail-not-tickable'),
-        title: Text('Resume it to tick it off'),
+      return ListTile(
+        key: const Key('detail-not-tickable'),
+        title: Text(routine.status == RoutineStatus.matterClosed
+            ? 'Its matter is closed; reopen the matter to tick it off'
+            : 'Resume it to tick it off'),
       );
     }
     return Padding(

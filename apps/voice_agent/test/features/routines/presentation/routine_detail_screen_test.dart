@@ -277,6 +277,18 @@ void main() {
       expect(find.byKey(const Key('detail-done-button')), findsNothing);
     });
 
+    testWidgets('a task held by a closed matter says so and is not ticked off',
+        (tester) async {
+      repo.detail = sampleRoutine(
+          dueOn: '2026-10-30', status: RoutineStatus.matterClosed);
+      await _pumpScreen(tester, repo);
+
+      expect(find.text('matter closed'), findsOneWidget);
+      expect(find.byKey(const Key('detail-not-tickable')), findsOneWidget);
+      expect(find.textContaining('reopen the matter'), findsOneWidget);
+      expect(find.byKey(const Key('detail-done-button')), findsNothing);
+    });
+
     testWidgets('a refused tick shows the reason', (tester) async {
       repo.detail = sampleRoutine(kind: RoutineKind.someday);
       repo.actionError = RoutineAlreadyResolvedException('already resolved');

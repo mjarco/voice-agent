@@ -77,6 +77,9 @@ class _Groups extends StatelessWidget {
     final live = routines.where((r) => endBadgePl(r) == null);
     final active = live.where((r) => r.status == RoutineStatus.active).toList();
     final paused = live.where((r) => r.status == RoutineStatus.paused).toList();
+    final held = live
+        .where((r) => r.status == RoutineStatus.matterClosed)
+        .toList();
     final ended = routines.where((r) => endBadgePl(r) != null).toList();
     if (routines.isEmpty) {
       return const Center(child: Text('Nie ma jeszcze rutyn ani zadań.'));
@@ -95,6 +98,13 @@ class _Groups extends StatelessWidget {
             icon: Icons.pause_circle_outline,
             title: 'Wstrzymane (${paused.length})',
             children: [for (final r in paused) _Row(routine: r)],
+          ),
+        if (held.isNotEmpty)
+          SectionCard(
+            icon: Icons.lock_outline,
+            title: 'Wstrzymane, bo sprawa zamknięta (${held.length})',
+            line: 'Wrócą, gdy sprawa zostanie wznowiona.',
+            children: [for (final r in held) _Row(routine: r)],
           ),
         if (ended.isNotEmpty)
           SectionCard(
@@ -140,13 +150,21 @@ class _Row extends ConsumerWidget {
         r.name,
         style: muted ? TextStyle(color: theme.colorScheme.outline) : null,
       ),
-      subtitle: Text([describeRoutinePl(r, today: today), ?badge].join(' · ')),
+      subtitle: Text(
+        [
+          describeRoutinePl(r, today: today),
+          ?badge,
+          if (badge == null && r.status == RoutineStatus.matterClosed)
+            matterClosedLabel,
+        ].join(' · '),
+      ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => RoutineDetailScreen(routineId: r.id),
         ),
       ),
-      trailing: badge != null
+      // A held one is brought back by its matter, not here.
+      trailing: badge != null || r.status == RoutineStatus.matterClosed
           ? null
           : r.status == RoutineStatus.active
           ? IconButton(
