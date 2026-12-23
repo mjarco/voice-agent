@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 // Matters inside matters (A27; personal-agent's ADR-CORE-141): the tree built
 // from the flat list PA sends, the words of a tree's progress, and the
@@ -281,9 +282,16 @@ class _MiniMatterRowState extends State<MiniMatterRow> {
                           color: closed ? theme.colorScheme.outline : null,
                         ),
                       ),
-                      if (!_open && node.children.isNotEmpty)
+                      // Folded here, or below what this list holds (a
+                      // matter's page lists one level): the count says so.
+                      if ((!_open && node.children.isNotEmpty) ||
+                          (node.children.isEmpty && m.children.isNotEmpty))
                         Text(
-                          miniMattersCount(node.children.length),
+                          miniMattersCount(
+                            node.children.isEmpty
+                                ? m.children.length
+                                : node.children.length,
+                          ),
                           style: theme.textTheme.bodySmall,
                         ),
                       MatterProgressView(matter: m, dense: true),
@@ -349,6 +357,112 @@ class MiniMatterRows extends StatelessWidget {
     if (nodes.isEmpty) return const SizedBox.shrink();
     return _TreeRule(
       children: [for (final n in nodes) MiniMatterRow(node: n, onOpen: onOpen)],
+    );
+  }
+}
+
+/// What the owner reads when PA refuses a write of the tree. PA's own
+/// message is Polish for a taken title or a link; for the tree's refusals it
+/// is English (`matter: closed`), so those are said here.
+String matterErrorText(Object e) {
+  if (e is MatterRefusedException) {
+    return switch (e.code) {
+      'matter_closed' => 'sprawa nadrzędna jest zamknięta; najpierw ją wznów',
+      'has_mini_matters' =>
+        'sprawa ma mini sprawy; najpierw je przenieś albo usuń',
+      'invalid_request'
+          when e.message.contains('cycle') ||
+              e.message.contains('below') ||
+              e.message.contains('itself') =>
+        'sprawy nie można przenieść pod nią samą ani pod jej mini sprawę',
+      _ => e.message,
+    };
+  }
+  return e is MattersException ? e.message : '$e';
+}
+
+/// The matters above this one, the top-level first, each a link to its page:
+/// "Prezenty › Prezent dla mamy ›" over a mini matter's title.
+class MatterPathBar extends StatelessWidget {
+  const MatterPathBar({super.key, required this.path, required this.onOpen});
+
+  final List<MatterRef> path;
+  final void Function(String id) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    if (path.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Icon(
+            Icons.account_tree_outlined,
+            size: 16,
+            color: theme.colorScheme.outline,
+          ),
+          const SizedBox(width: 4),
+          for (final p in path) ...[
+            TextButton(
+              key: Key('matter-path-${p.id}'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => onOpen(p.id),
+              child: Text(p.title.isEmpty ? 'Sprawa' : p.title),
+            ),
+            Text('›', style: theme.textTheme.bodyMedium),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A titled card of a matter's page with its buttons on the title row, in
+/// the look of the page's other blocks.
+class MatterPageCard extends StatelessWidget {
+  const MatterPageCard({
+    super.key,
+    required this.title,
+    this.actions = const [],
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: theme.textTheme.titleMedium),
+                  ),
+                  ...actions,
+                ],
+              ),
+            ),
+            ...children,
+          ],
+        ),
+      ),
     );
   }
 }

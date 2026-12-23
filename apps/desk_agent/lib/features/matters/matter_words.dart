@@ -47,7 +47,8 @@ String relativeDay(DateTime? at, String fallback, DateTime now) {
 String storyText(MatterEntry e) {
   String polish(String t) => t
       .replaceFirst(RegExp(r'^routine: '), 'zadanie: ')
-      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ');
+      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ')
+      .replaceFirst(RegExp(r'^mini matter: '), 'mini sprawa: ');
   final status = MatterStatus.fromJson(e.text);
   return switch (e.kind) {
     MatterEntryKind.note => e.text,

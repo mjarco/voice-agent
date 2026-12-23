@@ -182,15 +182,19 @@ typedef NewMatter = ({String title, String keywords, String nextStep});
 
 /// Asks for a new matter: a title, optional keywords and a next step, the
 /// fields of the phone's and the web's form.
-Future<NewMatter?> askNewMatter(BuildContext context) {
+/// The form of a new matter; with [parentTitle], a mini matter inside that
+/// one (A27).
+Future<NewMatter?> askNewMatter(BuildContext context, {String? parentTitle}) {
   return showDialog<NewMatter>(
     context: context,
-    builder: (_) => const _NewMatterDialog(),
+    builder: (_) => _NewMatterDialog(parentTitle: parentTitle),
   );
 }
 
 class _NewMatterDialog extends StatefulWidget {
-  const _NewMatterDialog();
+  const _NewMatterDialog({this.parentTitle});
+
+  final String? parentTitle;
 
   @override
   State<_NewMatterDialog> createState() => _NewMatterDialogState();
@@ -227,7 +231,11 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       key: const Key('matter-new-dialog'),
-      title: const Text('Nowa sprawa'),
+      title: Text(
+        widget.parentTitle == null
+            ? 'Nowa sprawa'
+            : 'Nowa mini sprawa w: ${widget.parentTitle}',
+      ),
       content: SizedBox(
         width: 460,
         child: Column(

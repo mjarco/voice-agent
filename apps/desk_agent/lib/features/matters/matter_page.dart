@@ -9,6 +9,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
@@ -59,7 +60,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      showMatterError(context, what, e is MattersException ? e.message : '$e');
+      showMatterError(context, what, matterErrorText(e));
       _reload();
       return false;
     }
@@ -124,6 +125,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget _body(MatterDetail d) {
     final proposed = d.matter.status == MatterStatus.proposed;
     final left = <Widget>[
+      // A mini matter: the matters above it, each a link (A27).
+      MatterPathBar(path: d.matter.path, onOpen: _openMatter),
       if (proposed)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -134,7 +137,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
         ),
       _stateCard(d),
-      if (!proposed) ...[_agenda(d), _joined(d)],
+      if (!proposed) ...[_miniMatters(d), _agenda(d), _joined(d)],
     ];
     final right = <Widget>[_history(d)];
     return LayoutBuilder(
@@ -260,6 +263,77 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final text = await askMatterText(context, title: 'Tytuł', initial: title);
     if (text == null || text.isEmpty || text == title) return;
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
+  }
+
+  // ── The mini matters (A27) ───────────────────────────────────────────────
+
+  /// Opens another matter of the tree (a mini matter, or one above) over this
+  /// page; this one is read again on return.
+  Future<void> _openMatter(String id) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => MatterPage(matterId: id)));
+    if (mounted) _reload();
+  }
+
+  /// Its threads: the progress of the whole tree, the mini matters one level
+  /// down (theirs counted), and "Nowa mini sprawa" while the matter is open
+  /// (PA opens nothing under a closed one).
+  Widget _miniMatters(MatterDetail d) {
+    final m = d.matter;
+    final closed = m.status == MatterStatus.closed;
+    if (closed && d.miniMatters.isEmpty && m.progress.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return MatterPageCard(
+      key: const Key('matter-mini-block'),
+      title: 'Mini sprawy',
+      actions: [
+        if (!closed)
+          TextButton.icon(
+            key: const Key('matter-new-mini'),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nowa mini sprawa'),
+            onPressed: () => _newMini(m.title),
+          ),
+      ],
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: MatterProgressView(matter: m),
+        ),
+        if (d.miniMatters.isEmpty)
+          const ListTile(
+            key: Key('matter-mini-empty'),
+            dense: true,
+            title: Text(
+              'Brak. Duży temat rozbij na wątki: „Nowa mini sprawa”.',
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: MiniMatterRows(
+              nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
+              onOpen: _openMatter,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _newMini(String parentTitle) async {
+    final form = await askNewMatter(context, parentTitle: parentTitle);
+    if (form == null || !mounted) return;
+    await _run(
+      'otworzyć mini sprawy',
+      (r) => r.createMatter(
+        title: form.title,
+        keywords: form.keywords,
+        nextStep: form.nextStep,
+        parentId: _id,
+      ),
+    );
   }
 
   // ── The agenda ───────────────────────────────────────────────────────────
