@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
@@ -16,6 +17,7 @@ import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
@@ -186,6 +188,44 @@ Future<Widget> _host({
 const _url = 'http://host:8898/api/v1';
 
 void main() {
+  testWidgets('a chat box stands beside the list: a general talk, ⌘L stays '
+      'the add field\'s, the list is read again after an answer (A28 D8)', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = FakeShoppingRepository(items: _items());
+    ChatPanelSpec? spec;
+    await t.pumpWidget(await _host(
+      apiBaseUrl: _url,
+      repo: repo,
+      body: ChatPanelHost(
+        build: (s, {key}) {
+          spec = s;
+          return Text('box: ${s.title}', key: key);
+        },
+        child: const ShoppingScreen(),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('box: Pomoc w zakupach'), findsOneWidget);
+    expect(spec!.subject, UtteranceSubject.day);
+    expect(spec!.takesFocusKey, isFalse);
+    // Beside the list, on the right, at this width.
+    expect(
+      t.getTopLeft(find.text('box: Pomoc w zakupach')).dx,
+      greaterThan(t.getTopLeft(find.byKey(const Key('shopping-text'))).dx),
+    );
+    final reads = repo.reads.length;
+    spec!.onAnswered!();
+    await t.pumpAndSettle();
+    expect(repo.reads.length, reads + 1);
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    final field = t.widget<TextField>(find.byKey(const Key('shopping-text')));
+    expect(field.focusNode!.hasFocus, isTrue);
+  });
+
   group('the list keys (A24 D4)', () {
     testWidgets('↓ Space marks bought, Cofnij puts it back', (t) async {
       final repo = FakeShoppingRepository(items: _items());
