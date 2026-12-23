@@ -145,6 +145,7 @@ class _AgendaBody extends ConsumerWidget {
                 // marks it done with Cofnij.
                 KeyRow(
                   index: i,
+                  id: '${r.routineId}@${r.scheduledFor}',
                   onOpen: () async {
                     await Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) =>

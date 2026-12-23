@@ -213,6 +213,24 @@ void main() {
       expect(repo.calls, ['remove:1', 'add:Pasta do zębów:drogeria']);
     });
 
+    testWidgets('a held Space or ⌘⌫ acts once, and the next press does not '
+        'reach the row that moved up (D6)', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await hold(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['bought:1:-']);
+      // The row left the list; the cursor points at nothing now.
+      await press(t, LogicalKeyboardKey.space);
+      await hold(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['bought:1:-']);
+      // ↓ goes on to the row now in its place.
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await hold(t, LogicalKeyboardKey.backspace, meta: true);
+      expect(repo.calls, ['bought:1:-', 'remove:2']);
+    });
+
     testWidgets('Enter opens the row; ↑ first goes to the last row',
         (t) async {
       final repo = FakeShoppingRepository(items: _items());

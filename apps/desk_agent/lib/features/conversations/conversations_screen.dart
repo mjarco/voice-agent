@@ -300,6 +300,7 @@ class _ConversationsBody extends StatelessWidget {
         for (final (i, c) in items.indexed)
           KeyRow(
             index: i,
+            id: c.conversationId,
             onOpen: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => ConversationDetailScreen(conversation: c),

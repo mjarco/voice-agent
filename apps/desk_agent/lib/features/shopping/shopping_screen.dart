@@ -421,6 +421,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
               for (final (i, item) in state.items.indexed)
                 KeyRow(
                   index: i,
+                  id: item.id,
                   onOpen: () => _openItem(item, state.catalogue),
                   onDone: _busyIds.contains(item.id)
                       ? null

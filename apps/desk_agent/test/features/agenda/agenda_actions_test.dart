@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,9 @@ class _Agenda implements AgendaRepository {
   final calls = <String>[];
   var reads = 0;
 
+  /// When set, a tick waits for it.
+  Completer<void>? gate;
+
   @override
   Future<AgendaResponse> fetchAgenda(String date) async {
     reads++;
@@ -47,6 +52,7 @@ class _Agenda implements AgendaRepository {
   Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
       {String? scheduledFor}) async {
     calls.add('resolve $routineId ${status.name} $scheduledFor');
+    await gate?.future;
     if (refuse != null) throw refuse!;
   }
 
@@ -134,6 +140,22 @@ void main() {
     await t.tap(find.text('Cofnij').last);
     await t.pumpAndSettle();
     expect(repo.calls, ['resolve r1 done 2026-12-22', 'undo r1 2026-12-22']);
+  });
+
+  testWidgets('a second Space while a tick is on its way is refused (D6)',
+      (t) async {
+    final repo = _Agenda()..gate = Completer<void>();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
+    repo.gate!.complete();
+    await t.pumpAndSettle();
+    expect(repo.calls, ['resolve r1 done 2026-12-22']);
   });
 
   testWidgets('a recurring routine is ticked on its day', (t) async {

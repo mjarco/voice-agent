@@ -194,19 +194,23 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
-    SingleActivator(LogicalKeyboardKey.enter),
+    SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false),
     DeskIntent(DeskCommand.open),
     'Otwórz wiersz',
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
-    SingleActivator(LogicalKeyboardKey.space),
+    SingleActivator(LogicalKeyboardKey.space, includeRepeats: false),
     DeskIntent(DeskCommand.done),
     'Zrobione (z cofnięciem)',
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
-    SingleActivator(LogicalKeyboardKey.backspace, meta: true),
+    SingleActivator(
+      LogicalKeyboardKey.backspace,
+      meta: true,
+      includeRepeats: false,
+    ),
     DeskIntent(DeskCommand.delete),
     'Usuń wiersz (z cofnięciem)',
     DeskShortcutGroup.list,

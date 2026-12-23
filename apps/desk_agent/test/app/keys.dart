@@ -20,6 +20,24 @@ Future<void> press(
   await tester.pumpAndSettle();
 }
 
+/// Holds [key] down as a long press does: one key-down, [repeats] repeats,
+/// one key-up (with [meta] held around it).
+Future<void> hold(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  bool meta = false,
+  int repeats = 4,
+}) async {
+  if (meta) await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.sendKeyDownEvent(key);
+  for (var i = 0; i < repeats; i++) {
+    await tester.sendKeyRepeatEvent(key);
+  }
+  await tester.sendKeyUpEvent(key);
+  if (meta) await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  await tester.pumpAndSettle();
+}
+
 /// What the app puts on the clipboard, newest last.
 List<String> mockClipboardWrites(WidgetTester t) {
   final copied = <String>[];

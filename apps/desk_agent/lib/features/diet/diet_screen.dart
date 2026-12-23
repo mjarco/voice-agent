@@ -308,6 +308,7 @@ class _DietBody extends ConsumerWidget {
               for (final (i, m) in day.meals.indexed)
                 KeyRow(
                   index: i,
+                  id: 'meal-${m.id}',
                   onOpen: () async {
                     if (await showMealCorrection(context, m)) dietChanged(ref);
                   },
@@ -325,6 +326,7 @@ class _DietBody extends ConsumerWidget {
               for (final (i, p) in notEaten.indexed)
                 KeyRow(
                   index: day.meals.length + i,
+                  id: 'plan-${p.id}',
                   onDone: () => _eatPlannedByKey(
                       context, ref, p, {for (final m in day.meals) m.id}),
                   child: _PlannedRow(entry: p),
