@@ -307,17 +307,18 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 21);
+    expect(deskShortcuts.length, 8 + 8 + 22);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
-      // A held Enter, Space, ⌘⌫ or ⌘↩ acts once; the arrows may repeat
-      // (D6; ⌘↩ since A29's review).
+      // A held Enter, Space, ⌘⌫, ⌘↩ or ⌘C acts once; the arrows may
+      // repeat (D6; ⌘↩ since A29's review, ⌘C A33).
       final once = const {
         DeskCommand.open,
         DeskCommand.done,
         DeskCommand.delete,
         DeskCommand.submit,
+        DeskCommand.copyItem,
       }.contains(s.intent.command);
       expect(s.activator.includeRepeats, !once, reason: s.keys);
     }

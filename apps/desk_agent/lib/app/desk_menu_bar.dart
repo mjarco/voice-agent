@@ -38,7 +38,8 @@ class DeskMenuBar extends ConsumerWidget {
 /// The menus, left to right: desk-agent, Edycja, Sekcja, Idź, Lista, Widok, Okno,
 /// Pomoc.
 /// [run] is called with the intent of the item picked.
-List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
+/// [run] answers false when the command did not apply.
+List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
   PlatformMenuItem item(DeskShortcut s, {String? label}) => PlatformMenuItem(
     label: label ?? s.label,
     shortcut: s.activator,
@@ -118,8 +119,15 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
             ),
             _textItem(
               'Kopiuj',
-              const SingleActivator(LogicalKeyboardKey.keyC, meta: true),
+              // The same key as the desk's ⌘C (the menu ignores repeats).
+              const SingleActivator(
+                LogicalKeyboardKey.keyC,
+                meta: true,
+                includeRepeats: false,
+              ),
               CopySelectionTextIntent.copy,
+              // With no text selected: the message under the cursor (A33).
+              otherwise: () => run(const DeskIntent(DeskCommand.copyItem)),
             ),
             _textItem(
               'Wklej',
@@ -197,18 +205,20 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
 
 /// An Edycja item: a click sends [intent] to the focused text field or
 /// selection. Its key is handled by the field itself, before the menu.
-/// [otherwise] runs instead when the focus is not in a text field.
+/// [otherwise] runs instead when the focus is not in a text field, unless
+/// it answers false.
 PlatformMenuItem _textItem(
   String label,
   SingleActivator shortcut,
   Intent intent, {
-  VoidCallback? otherwise,
+  Object? Function()? otherwise,
 }) => PlatformMenuItem(
   label: label,
   shortcut: shortcut,
   onSelected: () {
-    if (otherwise != null && !focusInText()) {
-      otherwise();
+    // [otherwise] answers false when its command did not apply: then the
+    // item does what it does for text (a selection copies itself).
+    if (otherwise != null && !focusInText() && otherwise() != false) {
       return;
     }
     final context = FocusManager.instance.primaryFocus?.context;

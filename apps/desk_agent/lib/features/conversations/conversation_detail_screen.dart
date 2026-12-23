@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -73,6 +74,17 @@ class _ConversationDetailScreenState
   /// The field keeps the cursor after a send or a stop, so the owner types on
   /// (A15 D5).
   final _focus = FocusNode();
+
+  /// The thread's shortcut scope, whose list is the history (A33).
+  final _scopeKey = GlobalKey<ShortcutScopeState>();
+
+  /// ↑ in the empty field: the cursor to the newest message (A33).
+  void _intoHistory() {
+    final list = _scopeKey.currentState?.list;
+    if (list == null || !list.hasRows) return;
+    _focus.unfocus();
+    list.move(-1);
+  }
 
   /// The session the turns go into: the conversation's, or a fresh one.
   late final String _sessionId =
@@ -374,6 +386,9 @@ class _ConversationDetailScreenState
               pinned: _pinned,
               pinning: _pinning,
               onPin: _pin,
+              // The history is a list for the keys in the thread's own
+              // page; a box in a page leaves the arrows to the page (A33).
+              keys: !widget.embedded,
             ),
           ),
         ),
@@ -384,6 +399,7 @@ class _ConversationDetailScreenState
           onSend: _send,
           onStop: _stop,
           autofocus: !widget.embedded,
+          onUpWhenEmpty: widget.embedded ? null : _intoHistory,
         ),
       ],
     );
@@ -436,6 +452,11 @@ class _ConversationDetailScreenState
     }
 
     return ShortcutScope(
+      key: _scopeKey,
+      // The history by keys (A33): the cursor enters at the newest message,
+      // and ↓ past it or Esc gives the field back.
+      listFromEnd: true,
+      leaveList: _focus.requestFocus,
       // Esc stops an answer in flight, as the stop button does; with none,
       // Esc goes back from the thread (A24 D1).
       stopAnswer: () {
@@ -500,7 +521,12 @@ class _Turns extends StatelessWidget {
     this.pinned = const {},
     this.pinning = const {},
     this.onPin,
+    this.keys = false,
   });
+
+  /// Each message is a row of the list keys (A33): ↑ ↓ go through the
+  /// history, ⌘C copies the message, Tab its buttons.
+  final bool keys;
 
   final List<ConversationEvent> turns;
   final ChatSendState send;
@@ -548,7 +574,11 @@ class _Turns extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
           : const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
-        for (final t in turns) ...[
+        for (final (i, t) in turns.indexed)
+          _row(
+            i,
+            t,
+            [
           _Bubble(
             mine: t.role == EventRole.user,
             text: t.content,
@@ -584,12 +614,29 @@ class _Turns extends StatelessWidget {
                   child: MealActionCard(action: a),
                 ),
               ),
-        ],
+            ],
+          ),
         if (current is ChatSending) ...[
           _Bubble(mine: true, text: current.pending, time: null, faded: true),
           _ProgressBubble(label: current.progress ?? 'Agent odpowiada…'),
         ],
       ],
+    );
+  }
+
+  /// A message with its cards, as one row of the list keys when [keys].
+  Widget _row(int index, ConversationEvent t, List<Widget> parts) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: parts,
+    );
+    if (!keys) return body;
+    final agent = t.role == EventRole.agent;
+    return KeyRow(
+      index: index,
+      id: 'turn-${t.eventId}',
+      copyText: messageForCopy(t.content, markdown: agent),
+      child: body,
     );
   }
 
@@ -727,7 +774,11 @@ class _Composer extends StatelessWidget {
     required this.onSend,
     required this.onStop,
     this.autofocus = true,
+    this.onUpWhenEmpty,
   });
+
+  /// ↑ in the empty field: into the history (A33).
+  final VoidCallback? onUpWhenEmpty;
 
   /// The field takes the cursor when the thread opens; not in a box inside a
   /// page, where the page's list keys come first (A28 D7).
@@ -761,7 +812,21 @@ class _Composer extends StatelessWidget {
               // page, A28 D7); no effect elsewhere.
               child: FocusTraversalOrder(
                 order: const NumericFocusOrder(0),
-                child: TextField(
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: (_, event) {
+                    final up = onUpWhenEmpty;
+                    if (up == null ||
+                        event is KeyUpEvent ||
+                        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+                        controller.text.isNotEmpty) {
+                      return KeyEventResult.ignored;
+                    }
+                    up();
+                    return KeyEventResult.handled;
+                  },
+                  child: TextField(
                   key: const Key('conversation-input'),
                   controller: controller,
                   focusNode: focus,
@@ -773,10 +838,11 @@ class _Composer extends StatelessWidget {
                   // Enter sends without dropping the cursor (A15 D5).
                   onEditingComplete: () {},
                   decoration: const InputDecoration(
-                    hintText: 'Napisz wiadomość…  (⌘L)',
+                    hintText: 'Napisz wiadomość…  (⌘L, ↑ historia)',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
+                ),
                 ),
               ),
             ),

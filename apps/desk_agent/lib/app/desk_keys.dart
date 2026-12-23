@@ -89,6 +89,9 @@ class DeskCommands {
       DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
+      // Selected text (the focus in its selection area) copies itself.
+      DeskCommand.copyItem =>
+        !_focusOnControl() && _targets.list?.current?.row.copyText != null,
       DeskCommand.up || DeskCommand.down => _targets.list != null,
       DeskCommand.open =>
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
@@ -248,6 +251,8 @@ class DeskCommands {
         _escape();
       case DeskCommand.copyAnswer:
         _copy(_lastAnswer);
+      case DeskCommand.copyItem:
+        _copy(_targets.list?.current?.row.copyText, said: 'Skopiowano wiadomość');
       case DeskCommand.up:
         // A reaction picked by Tab gives the focus back (A28 D4).
         if (_focusOnControl()) _focusWindow();
@@ -366,6 +371,15 @@ class DeskCommands {
       _focusWindow();
       return;
     }
+    // The cursor leaves a list that has somewhere to go, a conversation's
+    // history back to its field, before the page is left (A33).
+    final scope = _targets.listScope;
+    if (scope != null &&
+        scope.scope.leaveList != null &&
+        scope.list.current != null) {
+      scope.list.leave();
+      return;
+    }
     currentSectionNavigator(_ref)?.maybePop();
   }
 
@@ -384,15 +398,13 @@ class DeskCommands {
         : null;
   }
 
-  void _copy(String? text) {
+  void _copy(String? text, {String said = 'Skopiowano odpowiedź agenta'}) {
     if (text == null) return;
     Clipboard.setData(ClipboardData(text: text));
     if (_popover) return;
     _ref.read(scaffoldMessengerKeyProvider).currentState
       ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Skopiowano odpowiedź agenta')),
-      );
+      ..showSnackBar(SnackBar(content: Text(said)));
   }
 
   /// In the popover: what opens a part of the full window opens the full
