@@ -8,12 +8,15 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
 /// Sprawy — the owner's matters (things that run over days with a state).
 /// Since A11 a place to write from: "Nowa" opens a matter, the review's
 /// proposals are accepted or dropped on their cards, and a card opens the
-/// matter's page.
+/// matter's page. Since A27 a tree: each top-level matter's card holds its
+/// mini matters below it, and every matter shows the progress of its whole
+/// tree (an older server sends no parents: the flat list as before).
 class MattersScreen extends ConsumerWidget {
   const MattersScreen({super.key, this.onOpenSettings});
 
@@ -152,12 +155,14 @@ class _MattersBody extends ConsumerWidget {
             ),
           if (items.isNotEmpty) const _GroupTitle('Sprawy'),
         ],
-        for (final (i, m) in items.indexed)
+        // The arrows walk the top-level matters (A24's keys); a mini matter
+        // opens by a click on its row, or from its top-level matter's page.
+        for (final (i, node) in buildMatterTree(items).indexed)
           KeyRow(
             index: proposed.length + i,
-            id: m.id,
-            onOpen: () => openMatter(context, ref, m.id),
-            child: _MatterCard(matter: m),
+            id: node.matter.id,
+            onOpen: () => openMatter(context, ref, node.matter.id),
+            child: _MatterCard(matter: node.matter, children: node.children),
           ),
       ],
     );
@@ -206,10 +211,17 @@ class _GroupTitle extends StatelessWidget {
 }
 
 class _MatterCard extends ConsumerWidget {
-  const _MatterCard({required this.matter, this.actions});
+  const _MatterCard({
+    required this.matter,
+    this.actions,
+    this.children = const [],
+  });
 
   final MatterSummary matter;
   final Widget? actions;
+
+  /// Its mini matters, with theirs below them (A27).
+  final List<MatterTreeNode> children;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -225,6 +237,16 @@ class _MatterCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // A mini matter whose parent is not listed stands at the top:
+              // the path says where it lives.
+              if (matter.path.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    '${pathLabel(matter.path.map((p) => p.title))} ›',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -235,10 +257,19 @@ class _MatterCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  _StatusBadge(status: matter.status),
+                  MatterStatusBadge(status: matter.status),
                 ],
               ),
               ..._detail(theme),
+              MatterProgressView(matter: matter),
+              if (children.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: MiniMatterRows(
+                    nodes: children,
+                    onOpen: (id) => openMatter(context, ref, id),
+                  ),
+                ),
               if (actions != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -292,39 +323,6 @@ class _MatterCard extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
-
-  final MatterStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = switch (status) {
-      MatterStatus.proposed => scheme.secondary,
-      MatterStatus.active => scheme.primary,
-      MatterStatus.waiting => scheme.tertiary,
-      MatterStatus.paused => scheme.outline,
-      MatterStatus.closed => scheme.outline,
-      MatterStatus.unknown => scheme.outline,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        status.label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
       ),
     );
   }

@@ -13,6 +13,7 @@ import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:flutter/services.dart';
@@ -169,6 +170,88 @@ Future<void> _wide(WidgetTester t) async {
   addTearDown(t.view.reset);
 }
 
+/// A tree as A25's PA sends it: "Prezenty" with "Prezent dla mamy" (which
+/// holds "Pomysły") and a closed "Kartki", flat, in the server's order.
+FakeMattersRepository _treeRepo() {
+  Map<String, dynamic> progress(
+    int done,
+    int open, {
+    int overdue = 0,
+    Map<String, dynamic>? next,
+  }) => {
+    'done': done,
+    'open': open,
+    'overdue': overdue,
+    'held': 0,
+    'next': next,
+  };
+  final next = {
+    'routine_id': 'r9',
+    'name': 'Wybrać prezent',
+    'matter_id': 'c1',
+    'matter_title': 'Prezent dla mamy',
+    'due_on': '2026-12-20',
+    'overdue': true,
+  };
+  return FakeMattersRepository(
+    matters: [
+      _m(
+        'root',
+        'Prezenty',
+        'active',
+        more: {
+          'children': ['c1', 'c2'],
+          'progress': progress(1, 3, overdue: 1, next: next),
+        },
+      ),
+      _m(
+        'c1',
+        'Prezent dla mamy',
+        'active',
+        more: {
+          'parent_id': 'root',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+          ],
+          'depth': 1,
+          'children': ['g1'],
+          'progress': progress(0, 2, overdue: 1, next: next),
+        },
+      ),
+      _m(
+        'g1',
+        'Pomysły',
+        'active',
+        more: {
+          'parent_id': 'c1',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+            {'id': 'c1', 'title': 'Prezent dla mamy'},
+          ],
+          'depth': 2,
+        },
+      ),
+      _m('solo', 'Remont łazienki', 'active'),
+      _m(
+        'c2',
+        'Kartki',
+        'closed',
+        more: {
+          'parent_id': 'root',
+          'path': [
+            {'id': 'root', 'title': 'Prezenty'},
+          ],
+          'depth': 1,
+          'children': ['g2'],
+          'closed_reason': 'last_task',
+          'progress': progress(1, 0),
+        },
+      ),
+      _m('g2', 'Znaczki', 'closed', more: {'parent_id': 'c2'}),
+    ],
+  );
+}
+
 void main() {
   testWidgets('⌘N opens a new matter (A24 D3)', (t) async {
     await _wide(t);
@@ -176,6 +259,75 @@ void main() {
     await t.pumpAndSettle();
     await press(t, LogicalKeyboardKey.keyN, meta: true);
     expect(find.text('Nowa sprawa'), findsOneWidget);
+  });
+
+  group('the tree (A27)', () {
+    testWidgets('mini matters stand inside their top-level matter, with the '
+        "tree's progress", (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(_treeRepo()));
+      await t.pumpAndSettle();
+      // Two top-level cards: the mini matters are not cards of their own.
+      expect(find.byKey(const Key('matter-row-root')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-solo')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-c1')), findsNothing);
+      final card = find.byKey(const Key('matter-row-root'));
+      for (final id in ['c1', 'g1', 'c2']) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byKey(Key('matter-tree-row-$id')),
+          ),
+          findsOneWidget,
+        );
+      }
+      // The root counts its whole tree; its next step names the mini matter.
+      expect(find.text('1 z 4 zrobione · 1 zaległe'), findsOneWidget);
+      expect(
+        find.text('Następne: Wybrać prezent · w: Prezent dla mamy · od 20.12'),
+        findsOneWidget,
+      );
+      // In its own matter the step needs no "w:".
+      expect(find.text('Następne: Wybrać prezent · od 20.12'), findsOneWidget);
+      // A matter with no commitments shows no progress.
+      expect(find.byKey(const Key('matter-progress-solo')), findsNothing);
+      // A closed mini matter starts folded: its own mini matter is hidden.
+      expect(find.byKey(const Key('matter-tree-row-g2')), findsNothing);
+      expect(find.text('1 mini sprawa'), findsOneWidget);
+      // "Pomysły" sits below "Prezent dla mamy".
+      expect(
+        t.getTopLeft(find.text('Pomysły')).dx,
+        greaterThan(t.getTopLeft(find.text('Prezent dla mamy')).dx),
+      );
+    });
+
+    testWidgets('a chevron folds and unfolds, a row opens its page', (t) async {
+      await _wide(t);
+      final repo = _treeRepo();
+      repo.details['g1'] = MatterDetail(matter: repo.matters[2]);
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-tree-fold-c2')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-tree-row-g2')), findsOneWidget);
+      await t.tap(find.byKey(const Key('matter-tree-fold-c1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-tree-row-g1')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-tree-fold-c1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-tree-row-g1')));
+      await t.pumpAndSettle();
+      expect(find.byType(MatterPage), findsOneWidget);
+    });
+
+    testWidgets('an older server (no parents) gives the flat list', (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(_repo()));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-row-m1')), findsOneWidget);
+      expect(find.byKey(const Key('matter-row-m2')), findsOneWidget);
+      expect(find.byType(MiniMatterRow), findsNothing);
+    });
   });
 
   group('the list', () {
