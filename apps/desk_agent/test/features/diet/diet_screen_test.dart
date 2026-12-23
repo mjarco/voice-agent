@@ -222,6 +222,48 @@ void main() {
       expect(repo.calls, contains('removeMeal eaten-om1'));
     });
 
+    testWidgets('⌘N "Dodaj posiłek": the typed text finds an own meal, Enter '
+        'eats it with Cofnij (A30)', (t) async {
+      await open(t);
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.byKey(const Key('add-meal-dialog')), findsOneWidget);
+      await t.enterText(find.byKey(const Key('own-meal-search')), 'jaje');
+      await t.pumpAndSettle();
+      expect(find.text('Inny: jaje'), findsOneWidget);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(repo.calls, contains('eatOwnMeal om1'));
+      expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);
+    });
+
+    testWidgets('⌘N with a name no own meal has: Enter opens the form with '
+        'the name, the cursor in kcal (A30)', (t) async {
+      await open(t);
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      await t.enterText(find.byKey(const Key('own-meal-search')), 'Pączek');
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('own-meal-om1')), findsNothing);
+      await press(t, LogicalKeyboardKey.enter);
+      final name = t.widget<TextField>(find.byKey(const Key('log-meal-name')));
+      expect(name.controller!.text, 'Pączek');
+      final kcal = t.widget<EditableText>(find.descendant(
+          of: find.byKey(const Key('log-meal-kcal')),
+          matching: find.byType(EditableText)));
+      expect(kcal.focusNode.hasFocus, isTrue);
+      await t.enterText(find.byKey(const Key('log-meal-kcal')), '300');
+      await t.tap(find.byKey(const Key('log-meal-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('logMeal Pączek 300 -'));
+    });
+
+    testWidgets('⌘N, ↓ to the "Inny" row picked with Enter (A30)', (t) async {
+      await open(t);
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byKey(const Key('log-meal-name')), findsOneWidget);
+    });
+
     testWidgets('Inny posiłek needs a name and kcal, then logs it', (t) async {
       await open(t);
       await t.tap(find.byKey(const Key('diet-log-other')));
