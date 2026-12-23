@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/agenda.dart';
@@ -11,6 +12,7 @@ import 'package:pa_core/features/today/domain/day_story_repository.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -153,7 +155,8 @@ const _pending = PendingUtterance(
 Future<Widget> _host(_Today today, _Story story,
     {List<PendingUtterance> pending = const [_pending],
     _Agenda? agenda,
-    Map<String, List<String>> paths = const {}}) async {
+    Map<String, List<String>> paths = const {},
+    bool keys = false}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -167,8 +170,22 @@ Future<Widget> _host(_Today today, _Story story,
       todayAgendaRepositoryProvider.overrideWithValue(agenda ?? _Agenda()),
       matterPathsProvider.overrideWith((_) async => paths),
     ],
-    child: const MaterialApp(home: Scaffold(body: TodayScreen())),
+    child: MaterialApp(
+      home: keys
+          ? const DeskKeys(child: Scaffold(body: TodayScreen()))
+          : const Scaffold(body: TodayScreen()),
+    ),
   );
+}
+
+/// The keys of the widgets around the focused node, nearest first.
+List<Key> _focusedKeys() {
+  final keys = <Key>[];
+  FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+    if (e.widget.key != null) keys.add(e.widget.key!);
+    return true;
+  });
+  return keys;
 }
 
 void main() {
@@ -230,6 +247,40 @@ void main() {
     await t.tap(find.byKey(const Key('pending-p1-none')));
     await t.pumpAndSettle();
     expect(story.settled.last, ('p1', null));
+  });
+
+  testWidgets('↓ walks the agenda, then the evening\'s words; Tab on a row '
+      'goes round its buttons, the triage\'s too (A28 D5)', (t) async {
+    await t.pumpWidget(await _host(_Today(_view), _Story(), keys: true));
+    await t.pumpAndSettle();
+    Future<void> key(LogicalKeyboardKey k) async {
+      await t.sendKeyEvent(k);
+      await t.pumpAndSettle();
+    }
+
+    // No cursor: Tab reaches none of the rows' buttons.
+    await key(LogicalKeyboardKey.tab);
+    expect(_focusedKeys(), isNot(contains(const Key('today-done-r1'))));
+
+    await key(LogicalKeyboardKey.arrowDown);
+    final seen = <Key>{};
+    for (var i = 0; i < 6; i++) {
+      await key(LogicalKeyboardKey.tab);
+      seen.addAll(_focusedKeys());
+    }
+    expect(seen, containsAll(const [
+      Key('today-done-r1'),
+      Key('today-skip-r1'),
+      Key('triage-talk-t1'),
+      Key('triage-postpone-t1'),
+    ]));
+    expect(seen, isNot(contains(const Key('today-done-r2'))));
+
+    // ↓ twice more: past Leki to the words for the evening.
+    await key(LogicalKeyboardKey.arrowDown);
+    await key(LogicalKeyboardKey.arrowDown);
+    await key(LogicalKeyboardKey.tab);
+    expect(_focusedKeys(), contains(const Key('pending-p1-0')));
   });
 
   testWidgets('no evening card when nothing waits', (t) async {
