@@ -96,7 +96,8 @@ void main() {
     );
   });
 
-  testWidgets('Esc stops an answer first, then goes back', (tester) async {
+  testWidgets('Esc stops an answer first, then leaves the field, then goes '
+      'back (D9)', (tester) async {
     await pumpApp(tester);
     var answering = true;
     var stops = 0;
@@ -120,6 +121,14 @@ void main() {
     await press(tester, LogicalKeyboardKey.escape);
     expect(stops, 1);
     expect(find.text('Wątek'), findsOneWidget);
+
+    // The field has the cursor and a draft: Esc leaves the field, the text
+    // and the page stay.
+    await tester.enterText(find.byType(TextField), 'szkic');
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Wątek'), findsOneWidget);
+    expect(find.text('szkic'), findsOneWidget);
+    expect(focusInText(), isFalse);
 
     await press(tester, LogicalKeyboardKey.escape);
     expect(find.text('Wątek'), findsNothing);
