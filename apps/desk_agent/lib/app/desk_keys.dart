@@ -13,8 +13,8 @@ import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 
 /// Whether the keyboard focus is in an editable text field. Its own keys win
-/// there: the Ctrl+letter family (⌃A line start, ⌃D delete, ⌃P line up…)
-/// and the list keys (A24 D1).
+/// there: the list keys (A24 D1). The Ctrl+letter family switches sections
+/// there too (A28 D1).
 bool focusInText() {
   final context = FocusManager.instance.primaryFocus?.context;
   if (context == null) return false;
@@ -284,8 +284,8 @@ class ShortcutList extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-                'Ctrl + litera, strzałki, Enter, Spacja i ⌘⌫ działają w polu. '
-                'Esc wychodzi z pola.',
+                'strzałki, Enter, Spacja i ⌘⌫ działają w polu. Ctrl + litera '
+                'sekcji przełącza sekcję także w polu. Esc wychodzi z pola.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
                 ),

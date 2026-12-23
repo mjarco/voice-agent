@@ -52,8 +52,8 @@ void main() {
     );
   });
 
-  testWidgets('in a text field Ctrl + letter is the field\'s own key, ⌘1 still '
-      'switches', (tester) async {
+  testWidgets('in a text field Ctrl + a section letter switches too (A28 D1), '
+      'other Ctrl keys stay the field\'s', (tester) async {
     final container = await pumpApp(tester);
     final field = TextEditingController(text: 'ala ma kota');
     addTearDown(field.dispose);
@@ -67,18 +67,14 @@ void main() {
     field.selection = const TextSelection.collapsed(offset: 7);
     await tester.pump();
 
-    // ⌃A: on macOS the cursor goes to the line's start; the section stays.
-    await press(tester, LogicalKeyboardKey.keyA, control: true);
+    // ⌃E is no section's letter: on macOS the cursor goes to the line's end.
+    await press(tester, LogicalKeyboardKey.keyE, control: true);
     expect(container.read(selectedSectionProvider), DeskSection.dzis);
-    expect(field.selection, const TextSelection.collapsed(offset: 0));
+    expect(field.selection.baseOffset, 11);
 
-    // ⌃S has no use in the field, and still does not switch (the rule is
-    // the focus, not the key).
+    // ⌃S is Sprawy's letter: it switches, the field's focus or not.
     await press(tester, LogicalKeyboardKey.keyS, control: true);
-    expect(container.read(selectedSectionProvider), DeskSection.dzis);
-
-    await press(tester, LogicalKeyboardKey.digit2, meta: true);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(container.read(selectedSectionProvider), DeskSection.sprawy);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('⌘, opens Settings beside the rail, once', (tester) async {
@@ -176,14 +172,13 @@ void main() {
     expect(find.byType(ShortcutList), findsNothing);
   });
 
-  test('the table: each key once, the Ctrl family yields to text', () {
+  test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
     expect(deskShortcuts.length, 8 + 8 + 13);
     for (final s in deskShortcuts) {
-      final ctrl = s.group == DeskShortcutGroup.sectionsByControl;
       final list = s.group == DeskShortcutGroup.list;
-      expect(s.intent.yieldsToText, ctrl || list, reason: s.keys);
+      expect(s.intent.yieldsToText, list, reason: s.keys);
       // A held Enter, Space or ⌘⌫ acts once; the arrows may repeat (D6).
       final once = const {
         DeskCommand.open,

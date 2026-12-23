@@ -50,8 +50,10 @@ enum DeskCommand {
 }
 
 /// The intent every desk shortcut sends: [command], and for a section switch
-/// the [section]. [byControl] marks the Ctrl+letter family, which gives way to
-/// a text field's own Ctrl editing keys (A24 D1).
+/// the [section]. [byControl] marks the Ctrl+letter family. It no longer gives
+/// way to a text field's own Ctrl editing keys (A24 D1): the owner wants it in
+/// a thread's field too (A28 D1), so ⌃A, ⌃D, ⌃J, ⌃M, ⌃P, ⌃R, ⌃S and ⌃Z switch
+/// sections there and the rest (⌃E, ⌃K, ⌃F, ⌃B, ⌃N…) stay the field's.
 @immutable
 class DeskIntent extends Intent {
   const DeskIntent(this.command, {this.section, this.byControl = false});
@@ -60,10 +62,10 @@ class DeskIntent extends Intent {
   final DeskSection? section;
   final bool byControl;
 
-  /// Keys a text field uses itself: the Ctrl+letter family and the list
-  /// keys. Off while the focus is in an editable text field (A24 D1).
+  /// Keys a text field uses itself: the list keys. Off while the focus is in
+  /// an editable text field (A24 D1; the Ctrl+letter family left this list
+  /// in A28 D1).
   bool get yieldsToText =>
-      byControl ||
       command == DeskCommand.up ||
       command == DeskCommand.down ||
       command == DeskCommand.open ||
