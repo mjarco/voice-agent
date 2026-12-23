@@ -11,6 +11,7 @@ class TodayView {
     required this.matters,
     required this.shopping,
     this.attention = const TodayAttention(),
+    this.nextStep,
   });
 
   /// The view version this app reads.
@@ -27,6 +28,12 @@ class TodayView {
   /// may ignore it; the field defaults to a quiet (grey) state when absent.
   final TodayAttention attention;
 
+  /// A hint of a matter's next step (ADR-CORE-141 of personal-agent, added to
+  /// view 1): the next task of the most recently active open matter's tree
+  /// that the agenda does not already show. Null when there is none, or from
+  /// an older server.
+  final TodayNextStep? nextStep;
+
   factory TodayView.fromMap(Map<String, dynamic> m) => TodayView(
         day: m['day'] as String? ?? '',
         title: m['title'] as String? ?? '',
@@ -35,6 +42,7 @@ class TodayView {
         matters: TodayMatters.fromMap(_map(m['matters'])),
         shopping: TodayShopping.fromMap(_map(m['shopping'])),
         attention: TodayAttention.fromMap(_map(m['attention'])),
+        nextStep: TodayNextStep.tryFromMap(m['next_step']),
       );
 
   /// The same day with the agenda item [key] taken off, as a swipe leaves it
@@ -53,7 +61,59 @@ class TodayView {
         matters: matters,
         shopping: shopping,
         attention: attention,
+        nextStep: nextStep,
       );
+}
+
+/// Dziś's hint of a matter's next step: the task, its matter, and the titles
+/// of the matters from the top-level one down to the task's ([path]).
+class TodayNextStep {
+  const TodayNextStep({
+    required this.routineId,
+    required this.title,
+    required this.matterId,
+    this.matterTitle = '',
+    this.path = const [],
+    this.dueOn,
+    this.line = '',
+  });
+
+  final String routineId;
+  final String title;
+  final String matterId;
+  final String matterTitle;
+
+  /// "Prezenty", "Prezent dla mamy": the top-level matter first, the task's
+  /// own matter last.
+  final List<String> path;
+
+  /// `YYYY-MM-DD`; null for a someday task.
+  final String? dueOn;
+
+  /// PA's sentence for it ("Następny krok w sprawie …: …").
+  final String line;
+
+  /// Null when [v] is not a step with a routine and a matter.
+  static TodayNextStep? tryFromMap(Object? v) {
+    if (v is! Map<String, dynamic>) return null;
+    final routineId = v['routine_id'];
+    final matterId = v['matter_id'];
+    if (routineId is! String || routineId.isEmpty) return null;
+    if (matterId is! String || matterId.isEmpty) return null;
+    final due = v['due_on'];
+    return TodayNextStep(
+      routineId: routineId,
+      title: v['title'] as String? ?? '',
+      matterId: matterId,
+      matterTitle: v['matter_title'] as String? ?? '',
+      path: [
+        for (final p in (v['path'] is List ? v['path'] as List : const []))
+          if (p is String && p.isNotEmpty) p,
+      ],
+      dueOn: due is String && due.isNotEmpty ? due : null,
+      line: v['line'] as String? ?? '',
+    );
+  }
 }
 
 /// The day's attention state (ADR-API-139): the desk-agent menu-bar icon is

@@ -5,6 +5,12 @@
 // timeline (entries and ticks of joined routines, newest first) and the
 // links (conversations, routines, pins).
 //
+// Since personal-agent's ADR-CORE-141 a matter may live inside another one (a
+// mini matter): each row carries its parent, the path of matters above it,
+// its depth, its mini matters' ids and the progress of its whole tree. An
+// older server sends none of it, and every matter reads as a top-level one
+// with no progress.
+//
 // Fields are read tolerantly: a missing or malformed optional one is empty,
 // never a TypeError. Only `id` is required.
 
@@ -56,6 +62,13 @@ class MatterSummary {
     this.linkCount = 0,
     this.createdAt,
     this.updatedAt,
+    this.parentId,
+    this.path = const [],
+    this.depth = 0,
+    this.children = const [],
+    this.closedReason,
+    this.treeLastActivity,
+    this.progress = MatterProgress.none,
   });
 
   final String id;
@@ -81,6 +94,34 @@ class MatterSummary {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  // The tree (ADR-CORE-141 of personal-agent).
+
+  /// The matter this one lives in; null for a top-level matter (or from an
+  /// older server).
+  final String? parentId;
+
+  /// The matters above, the top-level one first; empty at the top.
+  final List<MatterRef> path;
+  final int depth;
+
+  /// The ids of its mini matters (direct children).
+  final List<String> children;
+
+  /// Why a closed matter closed: `owner`, `last_task`, `parent`; null when
+  /// open or not said.
+  final String? closedReason;
+
+  /// The last activity anywhere in its tree.
+  final DateTime? treeLastActivity;
+
+  /// The commitments of its whole tree.
+  final MatterProgress progress;
+
+  bool get isMini => parentId != null;
+
+  /// The titles from the top-level matter down to this one.
+  List<String> get titlePath => [for (final p in path) p.title, title];
+
   factory MatterSummary.fromMap(Map<String, dynamic> map) => MatterSummary(
         id: map['id'] as String,
         title: _string(map['title']),
@@ -96,6 +137,20 @@ class MatterSummary {
         linkCount: map['link_count'] is int ? map['link_count'] as int : 0,
         createdAt: _time(map['created_at']),
         updatedAt: _time(map['updated_at']),
+        parentId: _optString(map['parent_id']),
+        path: _maps(map['path'])
+            .where((p) => _optString(p['id']) != null)
+            .map(MatterRef.fromMap)
+            .toList(),
+        depth: map['depth'] is int ? map['depth'] as int : 0,
+        children: map['children'] is List
+            ? (map['children'] as List).whereType<String>().toList()
+            : const [],
+        closedReason: _optString(map['closed_reason']),
+        treeLastActivity: _time(map['tree_last_activity']),
+        progress: map['progress'] is Map<String, dynamic>
+            ? MatterProgress.fromMap(map['progress'] as Map<String, dynamic>)
+            : MatterProgress.none,
       );
 
   /// Whole days since the last activity (or the last change) up to [now];
@@ -105,6 +160,95 @@ class MatterSummary {
     if (since == null) return null;
     final days = now.difference(since).inDays;
     return days < 0 ? 0 : days;
+  }
+}
+
+/// A matter named by id and title: one above another in its path.
+class MatterRef {
+  const MatterRef({required this.id, required this.title});
+
+  final String id;
+  final String title;
+
+  factory MatterRef.fromMap(Map<String, dynamic> map) =>
+      MatterRef(id: map['id'] as String, title: _string(map['title']));
+}
+
+/// The commitments of a matter's whole tree (ADR-CORE-141 of personal-agent).
+class MatterProgress {
+  const MatterProgress({
+    this.done = 0,
+    this.open = 0,
+    this.overdue = 0,
+    this.held = 0,
+    this.next,
+  });
+
+  /// Nothing counted (an older server, or a matter with no commitments).
+  static const none = MatterProgress();
+
+  /// Tasks ticked off as done.
+  final int done;
+
+  /// Live commitments (not ended, active or paused).
+  final int open;
+
+  /// Active ones past their term.
+  final int overdue;
+
+  /// Commitments held because their matter is closed (`matter_closed`).
+  final int held;
+
+  /// The first live active task of the tree: overdue, then by day, then
+  /// someday ones oldest first; null when there is none.
+  final MatterStep? next;
+
+  bool get isEmpty => done == 0 && open == 0 && held == 0;
+
+  factory MatterProgress.fromMap(Map<String, dynamic> map) => MatterProgress(
+        done: _int(map['done']),
+        open: _int(map['open']),
+        overdue: _int(map['overdue']),
+        held: _int(map['held']),
+        next: map['next'] is Map<String, dynamic>
+            ? MatterStep.tryFromMap(map['next'] as Map<String, dynamic>)
+            : null,
+      );
+}
+
+/// A tree's next step: a live, active task, with the matter it is in.
+class MatterStep {
+  const MatterStep({
+    required this.routineId,
+    required this.name,
+    required this.matterId,
+    this.matterTitle = '',
+    this.dueOn,
+    this.overdue = false,
+  });
+
+  final String routineId;
+  final String name;
+  final String matterId;
+  final String matterTitle;
+
+  /// `YYYY-MM-DD`; null for a someday task.
+  final String? dueOn;
+  final bool overdue;
+
+  /// Null when the routine or its matter is missing.
+  static MatterStep? tryFromMap(Map<String, dynamic> map) {
+    final routineId = _optString(map['routine_id']);
+    final matterId = _optString(map['matter_id']);
+    if (routineId == null || matterId == null) return null;
+    return MatterStep(
+      routineId: routineId,
+      name: _string(map['name']),
+      matterId: matterId,
+      matterTitle: _string(map['matter_title']),
+      dueOn: _optString(map['due_on']),
+      overdue: map['overdue'] == true,
+    );
   }
 }
 
@@ -304,12 +448,17 @@ class MatterDetail {
     required this.matter,
     this.timeline = const [],
     this.links = const [],
+    this.miniMatters = const [],
     this.miniConversations = const [],
   });
 
   final MatterSummary matter;
   final List<MatterEntry> timeline;
   final List<MatterLink> links;
+
+  /// Its direct mini matters, as list rows (ADR-CORE-141 of personal-agent);
+  /// empty from an older server.
+  final List<MatterSummary> miniMatters;
 
   /// The conversations joined to the matters below this one, at any depth,
   /// each with its matter (personal-agent's ADR-CORE-141); empty from an
@@ -322,6 +471,10 @@ class MatterDetail {
         matter: MatterSummary.fromMap(map),
         timeline: _maps(map['timeline']).map(MatterEntry.fromMap).toList(),
         links: _maps(map['links']).map(MatterLink.fromMap).toList(),
+        miniMatters: _maps(map['mini_matters'])
+            .where((m) => _optString(m['id']) != null)
+            .map(MatterSummary.fromMap)
+            .toList(),
         miniConversations: _maps(map['mini_matter_conversations'])
             .map(MatterLink.fromMap)
             .toList(),
@@ -329,6 +482,8 @@ class MatterDetail {
 }
 
 String _string(dynamic value) => value is String ? value : '';
+
+int _int(dynamic value) => value is int ? value : 0;
 
 String? _optString(dynamic value) =>
     value is String && value.isNotEmpty ? value : null;

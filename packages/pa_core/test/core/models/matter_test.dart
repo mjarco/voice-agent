@@ -195,4 +195,103 @@ void main() {
       expect(d.miniConversations, isEmpty);
     });
   });
+
+  group('the tree (ADR-CORE-141)', () {
+    test('a mini matter reads its parent, path, children and progress', () {
+      final m = MatterSummary.fromMap({
+        'id': 'c1',
+        'title': 'Prezent dla mamy',
+        'status': 'active',
+        'parent_id': 'p1',
+        'path': [
+          {'id': 'p1', 'title': 'Prezenty'},
+        ],
+        'depth': 1,
+        'children': ['g1', 7, 'g2'],
+        'tree_last_activity': '2026-12-23T11:33:02Z',
+        'progress': {
+          'done': 2,
+          'open': 3,
+          'overdue': 1,
+          'held': 0,
+          'next': {
+            'routine_id': 'r1',
+            'name': 'Wybrać prezent',
+            'matter_id': 'c1',
+            'matter_title': 'Prezent dla mamy',
+            'due_on': '2026-12-24',
+            'overdue': false,
+          },
+        },
+      });
+      expect(m.parentId, 'p1');
+      expect(m.isMini, isTrue);
+      expect(m.path.single.title, 'Prezenty');
+      expect(m.titlePath, ['Prezenty', 'Prezent dla mamy']);
+      expect(m.depth, 1);
+      expect(m.children, ['g1', 'g2']);
+      expect(m.treeLastActivity, DateTime.utc(2026, 12, 23, 11, 33, 2));
+      expect(m.progress.done, 2);
+      expect(m.progress.open, 3);
+      expect(m.progress.overdue, 1);
+      expect(m.progress.isEmpty, isFalse);
+      final next = m.progress.next!;
+      expect(next.routineId, 'r1');
+      expect(next.name, 'Wybrać prezent');
+      expect(next.matterId, 'c1');
+      expect(next.dueOn, '2026-12-24');
+      expect(next.overdue, isFalse);
+    });
+
+    test('an older server reads as a top-level matter with no progress', () {
+      final m = MatterSummary.fromMap({'id': 'm1', 'title': 'Remont'});
+      expect(m.parentId, isNull);
+      expect(m.isMini, isFalse);
+      expect(m.path, isEmpty);
+      expect(m.titlePath, ['Remont']);
+      expect(m.children, isEmpty);
+      expect(m.progress.isEmpty, isTrue);
+      expect(m.progress.next, isNull);
+      expect(m.closedReason, isNull);
+    });
+
+    test('malformed tree fields read as empty', () {
+      final m = MatterSummary.fromMap({
+        'id': 'm1',
+        'title': 'T',
+        'parent_id': '',
+        'path': 'x',
+        'depth': '1',
+        'children': 'x',
+        'progress': {'done': 'x', 'next': {'name': 'no ids'}},
+        'closed_reason': 'parent',
+      });
+      expect(m.parentId, isNull);
+      expect(m.path, isEmpty);
+      expect(m.depth, 0);
+      expect(m.children, isEmpty);
+      expect(m.progress.done, 0);
+      expect(m.progress.next, isNull);
+      expect(m.closedReason, 'parent');
+    });
+
+    test('a detail reads its mini matters', () {
+      final d = MatterDetail.fromMap({
+        'id': 'p1',
+        'title': 'Prezenty',
+        'children': ['c1'],
+        'mini_matters': [
+          {'id': 'c1', 'title': 'Prezent dla mamy', 'parent_id': 'p1'},
+          {'title': 'no id'},
+        ],
+      });
+      expect(d.miniMatters.single.title, 'Prezent dla mamy');
+      expect(d.miniMatters.single.parentId, 'p1');
+    });
+
+    test('a detail from an older server has no mini matters', () {
+      final d = MatterDetail.fromMap({'id': 'm1', 'title': 'T'});
+      expect(d.miniMatters, isEmpty);
+    });
+  });
 }

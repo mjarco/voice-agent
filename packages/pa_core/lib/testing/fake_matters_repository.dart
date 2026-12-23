@@ -55,17 +55,48 @@ class FakeMattersRepository implements MattersRepository {
     required String title,
     String keywords = '',
     String nextStep = '',
+    String? parentId,
   }) async {
-    _check('create $title|$keywords|$nextStep');
+    _check(
+      'create $title|$keywords|$nextStep'
+      '${parentId == null ? '' : ' in $parentId'}',
+    );
     final m = MatterSummary(
       id: 'new',
       title: title,
       keywords: keywords,
       nextStep: nextStep,
       status: MatterStatus.active,
+      parentId: parentId,
     );
     matters = [...matters, m];
     return details['new'] = MatterDetail(matter: m);
+  }
+
+  @override
+  Future<MatterDetail> moveMatter(String id, {String? parentId}) async {
+    _check('move $id to ${parentId ?? 'top'}');
+    final old = details[id];
+    final m = old?.matter ?? matters.firstWhere((m) => m.id == id);
+    final moved = MatterSummary(
+      id: id,
+      title: m.title,
+      keywords: m.keywords,
+      status: m.status,
+      nextStep: m.nextStep,
+      waitingFor: m.waitingFor,
+      parentId: parentId,
+      children: m.children,
+      progress: m.progress,
+    );
+    matters = [for (final x in matters) x.id == id ? moved : x];
+    return details[id] = MatterDetail(
+      matter: moved,
+      timeline: old?.timeline ?? const [],
+      links: old?.links ?? const [],
+      miniMatters: old?.miniMatters ?? const [],
+      miniConversations: old?.miniConversations ?? const [],
+    );
   }
 
   @override
@@ -91,9 +122,16 @@ class FakeMattersRepository implements MattersRepository {
         status: status ?? m.status,
         nextStep: nextStep ?? m.nextStep,
         waitingFor: waitingFor ?? m.waitingFor,
+        parentId: m.parentId,
+        path: m.path,
+        depth: m.depth,
+        children: m.children,
+        progress: m.progress,
       ),
       timeline: old.timeline,
       links: old.links,
+      miniMatters: old.miniMatters,
+      miniConversations: old.miniConversations,
     );
   }
 
@@ -143,6 +181,8 @@ class FakeMattersRepository implements MattersRepository {
       matter: old.matter,
       timeline: [entry, ...old.timeline],
       links: old.links,
+      miniMatters: old.miniMatters,
+      miniConversations: old.miniConversations,
     );
     return entry;
   }
@@ -155,6 +195,8 @@ class FakeMattersRepository implements MattersRepository {
       matter: old.matter,
       timeline: old.timeline.where((e) => e.id != entryId).toList(),
       links: old.links,
+      miniMatters: old.miniMatters,
+      miniConversations: old.miniConversations,
     );
   }
 
@@ -166,6 +208,8 @@ class FakeMattersRepository implements MattersRepository {
       matter: old.matter,
       timeline: old.timeline,
       links: old.links.where((l) => l.id != linkId).toList(),
+      miniMatters: old.miniMatters,
+      miniConversations: old.miniConversations,
     );
   }
 
@@ -187,6 +231,8 @@ class FakeMattersRepository implements MattersRepository {
       matter: old.matter,
       timeline: old.timeline,
       links: [...old.links, link],
+      miniMatters: old.miniMatters,
+      miniConversations: old.miniConversations,
     );
     return link;
   }

@@ -74,4 +74,44 @@ void main() {
     expect(v.attention.reasons, isEmpty);
     expect(v.attention.line, '');
   });
+
+  test('reads the next step of a matter (ADR-CORE-141), kept without a row', () {
+    final v = TodayView.fromMap({
+      'day': '2026-12-23',
+      'agenda': {
+        'items': [
+          {'kind': 'task', 'key': 'r:a:2026-12-23', 'routine_id': 'a', 'title': 'Czynsz'},
+        ],
+      },
+      'next_step': {
+        'routine_id': 'r1',
+        'title': 'Wybrać prezent',
+        'matter_id': 'c1',
+        'matter_title': 'Prezent dla mamy',
+        'path': ['Prezenty', 'Prezent dla mamy', 7],
+        'due_on': '2026-12-24',
+        'line': 'Następny krok w sprawie Prezenty › Prezent dla mamy: Wybrać prezent',
+      },
+    });
+    final n = v.nextStep!;
+    expect(n.routineId, 'r1');
+    expect(n.title, 'Wybrać prezent');
+    expect(n.matterId, 'c1');
+    expect(n.path, ['Prezenty', 'Prezent dla mamy']);
+    expect(n.dueOn, '2026-12-24');
+    expect(n.line, startsWith('Następny krok'));
+    expect(v.withoutItem('r:a:2026-12-23').nextStep, same(n));
+  });
+
+  test('no next step, a null one or a malformed one reads as none', () {
+    expect(TodayView.fromMap({'day': '2026-12-23'}).nextStep, isNull);
+    expect(TodayView.fromMap({'day': '2026-12-23', 'next_step': null}).nextStep, isNull);
+    expect(
+      TodayView.fromMap({
+        'day': '2026-12-23',
+        'next_step': {'title': 'bez id', 'matter_id': 'c1'},
+      }).nextStep,
+      isNull,
+    );
+  });
 }

@@ -151,6 +151,39 @@ void main() {
       expect(d.id, 'm1');
     });
 
+    test('create inside a matter sends its parent_id', () async {
+      api.next = _ok(_detail);
+      await repo.createMatter(title: 'Prezent dla mamy', parentId: 'p1');
+      final (method, path, body) = api.requests.single;
+      expect((method, path), ('POST', '/matters'));
+      expect(body, {
+        'title': 'Prezent dla mamy',
+        'parent_id': 'p1',
+        'source': 'phone',
+      });
+    });
+
+    test('move sends the new parent, or "" for the top', () async {
+      api.next = _ok(_detail);
+      await repo.moveMatter('m1', parentId: 'p1');
+      await repo.moveMatter('m1');
+      expect([for (final r in api.requests) (r.$1, r.$2)], [
+        ('POST', '/matters/m1/move'),
+        ('POST', '/matters/m1/move'),
+      ]);
+      expect(api.requests[0].$3, {'parent_id': 'p1', 'source': 'phone'});
+      expect(api.requests[1].$3, {'parent_id': '', 'source': 'phone'});
+    });
+
+    test('a refused move carries the code', () async {
+      api.next = _refused(409, 'matter_closed', 'matter: closed');
+      expect(
+        repo.moveMatter('m1', parentId: 'p1'),
+        throwsA(isA<MatterRefusedException>()
+            .having((e) => e.code, 'code', 'matter_closed')),
+      );
+    });
+
     test('create refused as title_taken carries the server message',
         () async {
       api.next =
