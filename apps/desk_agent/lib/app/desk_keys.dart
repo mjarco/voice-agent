@@ -72,10 +72,21 @@ class DeskCommands {
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       DeskCommand.up || DeskCommand.down => _targets.list != null,
-      DeskCommand.open => _targets.list?.current?.row.onOpen != null,
-      DeskCommand.done => _listWrite((r) => r.onDone),
+      DeskCommand.open =>
+        !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
+      DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
       DeskCommand.delete => _listWrite((r) => r.onDelete),
     };
+  }
+
+  /// A button, a chip or selectable text has the keyboard focus (after Tab,
+  /// or a click into an answer's text): Enter and Space are its own, not the
+  /// list cursor's (A24 D11). The window's own node and a page's scope (what
+  /// has the focus when nothing in particular does) are not controls.
+  bool _focusOnControl() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || focus is FocusScopeNode) return false;
+    return !identical(focus, _window);
   }
 
   /// Space or ⌘⌫ applies when the row under the cursor has that act and no
