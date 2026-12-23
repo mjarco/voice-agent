@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -25,6 +26,9 @@ class MatterPage extends ConsumerStatefulWidget {
 class _MatterPageState extends ConsumerState<MatterPage> {
   String get _id => widget.matterId;
 
+  /// The conversations of the history shown open, by link id (A22).
+  final Set<String> _open = {};
+
   DateTime _now() => ref.read(mattersClockProvider)();
 
   void _reload() {
@@ -32,6 +36,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ref.invalidate(matterTasksProvider(_id));
     ref.invalidate(mattersProvider);
     ref.invalidate(linkCandidatesProvider);
+    // An open row asks again: the conversation may have gone on.
+    ref.invalidate(conversationSummaryProvider);
   }
 
   /// Runs a write, reads the matter again, and on failure says what failed
@@ -519,35 +525,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   }
 
   Widget _storyRow(_StoryLine s) {
-    final theme = Theme.of(context);
-    final e = s.entry;
     final c = s.conversation;
+    if (c != null) return _conversationRow(s, c);
+    final e = s.entry;
     return ListTile(
-      key: Key(
-        c == null
-            ? 'matter-story-${e?.id ?? s.text.hashCode}'
-            : c.matterId == null
-            ? 'matter-story-conversation-${c.targetId}'
-            : 'matter-story-mini-conversation-${c.id}',
-      ),
+      key: Key('matter-story-${e?.id ?? s.text.hashCode}'),
       dense: true,
-      leading: SizedBox(
-        width: 72,
-        child: Text(
-          relativeDay(s.at, s.day, _now()),
-          style: theme.textTheme.bodySmall,
-        ),
-      ),
+      leading: _day(s),
       title: Text(s.text),
-      // A conversation of a matter below is unlinked on that matter's page.
-      trailing: c != null && c.matterId == null
-          ? IconButton(
-              key: Key('matter-link-remove-${c.id}'),
-              icon: const Icon(Icons.link_off),
-              tooltip: 'Odłącz rozmowę',
-              onPressed: () => _unlink(c),
-            )
-          : c == null && e != null && e.removable && e.kind == MatterEntryKind.note
+      trailing: e != null && e.removable && e.kind == MatterEntryKind.note
           ? IconButton(
               key: Key('matter-entry-delete-${e.id}'),
               icon: const Icon(Icons.close),
@@ -555,6 +541,60 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               onPressed: () => _removeEntry(e),
             )
           : null,
+    );
+  }
+
+  Widget _day(_StoryLine s) => SizedBox(
+    width: 72,
+    child: Text(
+      relativeDay(s.at, s.day, _now()),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
+
+  /// A conversation of the history (A22): a click opens it into the summary
+  /// of its joined span, and a second one closes it.
+  Widget _conversationRow(_StoryLine s, MatterLink c) {
+    final open = _open.contains(c.id);
+    void toggle() =>
+        setState(() => open ? _open.remove(c.id) : _open.add(c.id));
+    return Column(
+      key: Key(
+        c.matterId == null
+            ? 'matter-story-conversation-${c.targetId}'
+            : 'matter-story-mini-conversation-${c.id}',
+      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          key: Key('matter-story-row-${c.id}'),
+          dense: true,
+          leading: _day(s),
+          title: Text(s.text),
+          onTap: toggle,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: Key('matter-story-expand-${c.id}'),
+                icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                tooltip: open ? 'Zwiń' : 'Pokaż podsumowanie',
+                onPressed: toggle,
+              ),
+              // A conversation of a matter below is unlinked on that
+              // matter's page.
+              if (c.matterId == null)
+                IconButton(
+                  key: Key('matter-link-remove-${c.id}'),
+                  icon: const Icon(Icons.link_off),
+                  tooltip: 'Odłącz rozmowę',
+                  onPressed: () => _unlink(c),
+                ),
+            ],
+          ),
+        ),
+        if (open) ConversationSummaryView(link: c),
+      ],
     );
   }
 

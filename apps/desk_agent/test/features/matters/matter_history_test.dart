@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/conversation_summary.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/features/chat/domain/conversation_summaries.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,8 +27,35 @@ class InMemoryTokenStore implements TokenStore {
 
 final _today = DateTime(2026, 12, 23, 10);
 
+/// PA's summary route: each ask waits until the test answers it.
+class _FakeSummaries implements ConversationSummaries {
+  final asks = <(String, String?, String?)>[];
+  final _pending = <Completer<ConversationSummary>>[];
+
+  @override
+  Future<ConversationSummary> summary(
+    String conversationId, {
+    String? fromEventId,
+    String? toEventId,
+    bool write = true,
+  }) {
+    asks.add((conversationId, fromEventId, toEventId));
+    final c = Completer<ConversationSummary>();
+    _pending.add(c);
+    return c.future;
+  }
+
+  void answer(String text) => _pending
+      .removeAt(0)
+      .complete(ConversationSummary(conversationId: asks.last.$1, text: text));
+
+  void fail(SummaryFailure failure, [String message = 'x']) => _pending
+      .removeAt(0)
+      .completeError(ConversationSummaryException(failure, message));
+}
+
 /// A matter with one conversation of its own and one of a mini matter.
-FakeMattersRepository _repo() {
+FakeMattersRepository _repo({LinkSummary? summary}) {
   final m = MatterSummary.fromMap({
     'id': 'm1',
     'title': 'Prezenty',
@@ -40,9 +71,12 @@ FakeMattersRepository _repo() {
             id: 'l1',
             kind: MatterLinkKind.conversation,
             targetId: 'c1',
+            fromEventId: 'e1',
+            toEventId: 'e6',
             label: 'Co kupić na święta',
             turns: 6,
             lastAt: _today.subtract(const Duration(days: 2)),
+            summary: summary,
           ),
         ],
         miniConversations: [
@@ -62,7 +96,10 @@ FakeMattersRepository _repo() {
   );
 }
 
-Future<Widget> _host(FakeMattersRepository repo) async {
+Future<Widget> _host(
+  FakeMattersRepository repo, [
+  _FakeSummaries? summaries,
+]) async {
   SharedPreferences.setMockInitialValues({
     'pa_api_base_url': 'http://host:8898/api/v1',
   });
@@ -76,6 +113,9 @@ Future<Widget> _host(FakeMattersRepository repo) async {
       mattersRepositoryProvider.overrideWithValue(repo),
       mattersClockProvider.overrideWithValue(() => _today),
       matterTasksProvider.overrideWith((ref, id) async => const []),
+      conversationSummariesProvider.overrideWithValue(
+        summaries ?? _FakeSummaries(),
+      ),
     ],
     child: const MaterialApp(home: MatterPage(matterId: 'm1')),
   );
@@ -107,5 +147,126 @@ void main() {
     expect(t.getTopLeft(mini).dy, lessThan(t.getTopLeft(own).dy));
     expect(find.byKey(const Key('matter-link-remove-l1')), findsOneWidget);
     expect(find.byKey(const Key('matter-link-remove-l9')), findsNothing);
+  });
+
+  group('a conversation opens into its summary', () {
+    Future<_FakeSummaries> open(WidgetTester t, {LinkSummary? summary}) async {
+      await _wide(t);
+      final summaries = _FakeSummaries();
+      await t.pumpWidget(await _host(_repo(summary: summary), summaries));
+      await t.pumpAndSettle();
+      return summaries;
+    }
+
+    testWidgets('a current summary on the link is shown, PA is not asked; '
+        'a second click closes it', (t) async {
+      final summaries = await open(
+        t,
+        summary: const LinkSummary(text: 'Wybrano książkę.', current: true),
+      );
+      expect(find.byKey(const Key('matter-summary-l1')), findsNothing);
+      await t.tap(find.text('Rozmowa: Co kupić na święta (6)'));
+      await t.pumpAndSettle();
+      expect(find.text('Wybrano książkę.'), findsOneWidget);
+      expect(summaries.asks, isEmpty);
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pumpAndSettle();
+      expect(find.text('Wybrano książkę.'), findsNothing);
+    });
+
+    testWidgets('with none kept, PA writes it for the joined part while the '
+        'row says so', (t) async {
+      final summaries = await open(t);
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pump();
+      expect(summaries.asks, [('c1', 'e1', 'e6')]);
+      expect(find.text('Piszę podsumowanie…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      summaries.answer('Ustalono listę prezentów.');
+      await t.pumpAndSettle();
+      expect(find.text('Piszę podsumowanie…'), findsNothing);
+      expect(find.text('Ustalono listę prezentów.'), findsOneWidget);
+      expect(find.byType(SelectionArea), findsOneWidget);
+    });
+
+    testWidgets('a stale one is shown while PA writes a fresh one', (t) async {
+      final summaries = await open(
+        t,
+        summary: const LinkSummary(text: 'Stare.', current: false),
+      );
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pump();
+      expect(find.text('Stare.'), findsOneWidget);
+      expect(
+        find.text('Rozmowa toczyła się dalej, piszę nowe podsumowanie…'),
+        findsOneWidget,
+      );
+      summaries.answer('Nowe.');
+      await t.pumpAndSettle();
+      expect(find.text('Stare.'), findsNothing);
+      expect(find.text('Nowe.'), findsOneWidget);
+    });
+
+    testWidgets('a PA without summaries, or with them off, says so; no retry', (
+      t,
+    ) async {
+      final summaries = await open(t);
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pump();
+      summaries.fail(SummaryFailure.unsupported);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Ta wersja personal-agent nie pisze podsumowań rozmów.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('matter-summary-retry-l1')), findsNothing);
+      expect(t.takeException(), isNull);
+
+      // The mini matter's conversation opens the same way.
+      await t.tap(find.byKey(const Key('matter-story-expand-l9')));
+      await t.pump();
+      expect(summaries.asks.last, ('c9', null, null));
+      summaries.fail(SummaryFailure.unavailable);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Podsumowania rozmów są wyłączone w personal-agent.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('matter-summary-retry-l9')), findsNothing);
+    });
+
+    testWidgets('a failed write says why and is asked again with Ponów', (
+      t,
+    ) async {
+      final summaries = await open(t);
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pump();
+      summaries.fail(SummaryFailure.failed, 'Model nie odpowiedział');
+      await t.pumpAndSettle();
+      expect(
+        find.text('Nie udało się napisać podsumowania: Model nie odpowiedział'),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const Key('matter-summary-retry-l1')));
+      await t.pump();
+      expect(summaries.asks, hasLength(2));
+      summaries.answer('Teraz się udało.');
+      await t.pumpAndSettle();
+      expect(find.text('Teraz się udało.'), findsOneWidget);
+    });
+
+    testWidgets('a conversation that is gone says so', (t) async {
+      final summaries = await open(t);
+      await t.tap(find.byKey(const Key('matter-story-expand-l1')));
+      await t.pump();
+      summaries.fail(SummaryFailure.notFound);
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          'Nie ma czego podsumować: tej rozmowy albo jej części już nie ma.',
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }
