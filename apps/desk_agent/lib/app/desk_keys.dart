@@ -7,11 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:desk_agent/app/command_palette.dart';
 
 /// Whether the keyboard focus is in an editable text field. Its own keys win
 /// there: the list keys (A24 D1). The Ctrl+letter family switches sections
@@ -75,11 +78,15 @@ class DeskCommands {
       DeskCommand.section ||
       DeskCommand.settings ||
       DeskCommand.shortcuts ||
+      DeskCommand.palette ||
       DeskCommand.escape ||
       DeskCommand.back => true,
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
       DeskCommand.focusField =>
-        _targets.resolve((s) => s.scope.onFocusField) != null,
+        _targets.resolve((s) => s.scope.onFocusField) != null ||
+            _pageFields.isNotEmpty,
+      DeskCommand.submit => _formSubmit != null,
+      DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       DeskCommand.up || DeskCommand.down => _targets.list != null,
@@ -87,8 +94,12 @@ class DeskCommands {
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
       DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
       DeskCommand.delete => _listWrite((r) => r.onDelete),
-      DeskCommand.nextReaction ||
-      DeskCommand.previousReaction => _reactions.isNotEmpty,
+      // Tab: the reactions of the row under the cursor; with no row under
+      // it, the cursor to the first row (A29). On a row without reactions
+      // Tab does nothing: it never wanders off into the header or the rail.
+      DeskCommand.nextReaction =>
+        _reactions.isNotEmpty || _rowUnderCursor || _tabEntersList,
+      DeskCommand.previousReaction => _reactions.isNotEmpty || _rowUnderCursor,
       DeskCommand.textBigger ||
       DeskCommand.textSmaller ||
       DeskCommand.textNormal => true,
@@ -103,6 +114,58 @@ class DeskCommands {
     final focus = FocusManager.instance.primaryFocus;
     if (focus == null || focus is FocusScopeNode) return false;
     return !identical(focus, _window);
+  }
+
+  /// A row of the list is under the cursor.
+  bool get _rowUnderCursor => _targets.list?.current != null;
+
+  /// Tab with nothing focused and no row under the cursor puts the cursor on
+  /// the first row, unless the view sends Tab elsewhere first (A29).
+  bool get _tabEntersList {
+    if (_focusOnControl()) return false;
+    final scope = _targets.listScope;
+    return scope != null &&
+        scope.scope.tabEntersList &&
+        scope.list.current == null;
+  }
+
+  /// The text fields of the page shown, in reading order (A29).
+  List<FocusNode> get _pageFields =>
+      textFieldsOf(topRoute(currentSectionNavigator(_ref)));
+
+  /// The save of the form the cursor is in (A29).
+  VoidCallback? get _formSubmit =>
+      formSubmitAt(FocusManager.instance.primaryFocus?.context);
+
+  /// The "Cofnij" of the message shown, when it has one and it was not
+  /// pressed yet (A29).
+  VoidCallback? get _undoAction {
+    final root = _ref.read(scaffoldMessengerKeyProvider).currentContext;
+    if (root == null) return null;
+    SnackBarAction? found;
+    void visit(Element e) {
+      final w = e.widget;
+      // A message already closing (its Cofnij clicked) is not undone again.
+      if (w is SnackBarAction &&
+          _undone[w] != true &&
+          e.findAncestorWidgetOfExactType<SnackBar>()?.animation?.status !=
+              AnimationStatus.reverse) {
+        found = w;
+      }
+      e.visitChildren(visit);
+    }
+
+    root.visitChildElements(visit);
+    final action = found;
+    if (action == null) return null;
+    return () {
+      _undone[action] = true;
+      action.onPressed();
+      _ref
+          .read(scaffoldMessengerKeyProvider)
+          .currentState
+          ?.hideCurrentSnackBar(reason: SnackBarClosedReason.action);
+    };
   }
 
   /// The reactions of the row under the cursor (A28 D4).
@@ -166,11 +229,17 @@ class DeskCommands {
       case DeskCommand.settings:
         openSettings(_ref);
       case DeskCommand.shortcuts:
-        showShortcutList(_ref);
+        showShortcutList(_ref, here: hereKeys());
+      case DeskCommand.palette:
+        showCommandPalette(_ref, here: _hereActions());
       case DeskCommand.newItem:
         _targets.resolve((s) => s.scope.onNew)?.call();
       case DeskCommand.focusField:
-        _targets.resolve((s) => s.scope.onFocusField)?.call();
+        _focusField();
+      case DeskCommand.submit:
+        _formSubmit?.call();
+      case DeskCommand.undo:
+        _undoAction?.call();
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
       case DeskCommand.back:
@@ -187,7 +256,11 @@ class DeskCommands {
         if (_focusOnControl()) _focusWindow();
         _targets.list?.move(1);
       case DeskCommand.nextReaction:
-        _cycleReaction(1);
+        if (_reactions.isNotEmpty) {
+          _cycleReaction(1);
+        } else if (!_rowUnderCursor) {
+          _targets.list?.move(1);
+        }
       case DeskCommand.previousReaction:
         _cycleReaction(-1);
       case DeskCommand.open:
@@ -204,6 +277,75 @@ class DeskCommands {
       // Run above, in the popover too.
     }
     return true;
+  }
+
+  /// ⌘L (A29): from outside a text field, the field the view names for it
+  /// (a thread's, Zakupy's add field), else the page's first; from a field,
+  /// the next field of the page, round and round.
+  void _focusField() {
+    if (!focusInText()) {
+      final own = _targets.resolve((s) => s.scope.onFocusField);
+      if (own != null) {
+        own();
+        return;
+      }
+    }
+    focusNextField(_pageFields);
+  }
+
+  /// The view's actions for the palette (A32): its ⌘N and ⌘R by their
+  /// names, then the page's buttons outside the rows.
+  List<PaletteEntry> _hereActions() {
+    final onNew = _targets.resolve((s) => s.scope.onNew);
+    final newLabel = _targets.resolve((s) => s.scope.newLabel) ?? 'Nowe';
+    final onRefresh = _targets.resolve((s) => s.scope.onRefresh);
+    final own = [
+      if (onNew != null) PaletteEntry(newLabel, 'Tutaj · ⌘N', onNew),
+      if (onRefresh != null) PaletteEntry('Odśwież', 'Tutaj · ⌘R', onRefresh),
+    ];
+    final navigator = currentSectionNavigator(_ref);
+    final buttons = navigator == null
+        ? const <PaletteEntry>[]
+        : pageActions(topRoute(navigator));
+    final names = {for (final e in own) e.label};
+    return [...own, ...buttons.where((b) => !names.contains(b.label))];
+  }
+
+  /// The keys of the view shown, for the "Tutaj" group of ⌘/ (A29).
+  List<(String, String)> hereKeys() {
+    String keys(DeskCommand c) => shortcutFor(DeskIntent(c)).keys;
+    final list = _targets.list;
+    final newLabel = _targets.resolve(
+      (s) => s.scope.onNew == null ? null : (s.scope.newLabel ?? 'Nowe'),
+    );
+    final navigator = currentSectionNavigator(_ref);
+    final canBack =
+        (navigator?.canPop() ?? false) ||
+        _ref
+            .read(sectionHistoryProvider)
+            .canGoBack(_ref.read(selectedSectionProvider));
+    return [
+      if (newLabel != null) (keys(DeskCommand.newItem), newLabel),
+      if (_pageFields.isNotEmpty)
+        (keys(DeskCommand.focusField), 'Do pola; drugi raz: następne pole'),
+      if (_targets.resolve((s) => s.scope.onRefresh) != null)
+        (keys(DeskCommand.refresh), 'Odśwież'),
+      if (list != null) ...[
+        ('↑ ↓', 'Wiersz wyżej, niżej'),
+        (
+          'Tab',
+          list.current == null && _tabEntersList
+              ? 'Kursor na pierwszy wiersz, potem przyciski wiersza'
+              : 'Przyciski wiersza pod kursorem (⇧Tab wstecz)',
+        ),
+        ('↩ Spacja ⌘⌫', 'Otwórz, zrobione, usuń: gdy wiersz to ma'),
+      ],
+      if (_undoAction != null)
+        (keys(DeskCommand.undo), 'Cofnij ostatnią akcję'),
+      if (_lastAnswer != null)
+        (keys(DeskCommand.copyAnswer), 'Kopiuj ostatnią odpowiedź'),
+      if (canBack) (keys(DeskCommand.back), 'Wstecz'),
+    ];
   }
 
   /// Esc: an answer being written stops first; then the cursor leaves its
@@ -299,63 +441,131 @@ void openSettings(WidgetRef ref) {
   );
 }
 
-/// ⌘/: the list of shortcuts, grouped as in the menu bar.
-void showShortcutList(WidgetRef ref) {
+/// The "Cofnij" buttons ⌘Z has pressed already: the message stays a moment
+/// on its way out, and a second ⌘Z must not take the action back twice.
+final Expando<bool> _undone = Expando('undone');
+
+/// ⌘/: the list of shortcuts, grouped as in the menu bar; [here] first, the
+/// keys of the view shown (A29).
+void showShortcutList(WidgetRef ref, {List<(String, String)> here = const []}) {
   final context = ref.read(rootNavigatorKeyProvider).currentContext;
   if (context == null) return;
-  showDialog<void>(context: context, builder: (_) => const ShortcutList());
+  showDialog<void>(
+    context: context,
+    builder: (_) => ShortcutList(here: here),
+  );
 }
 
 /// The list of the desk's shortcuts (⌘/), from the same table as the keys
-/// and the menu bar.
-class ShortcutList extends StatelessWidget {
-  const ShortcutList({super.key});
+/// and the menu bar. ↑ ↓, PageUp, PageDown, Home and End scroll it (A29).
+class ShortcutList extends StatefulWidget {
+  const ShortcutList({super.key, this.here = const []});
+
+  /// The keys of the view the list was opened over: the group "Tutaj".
+  final List<(String, String)> here;
+
+  @override
+  State<ShortcutList> createState() => _ShortcutListState();
+}
+
+class _ShortcutListState extends State<ShortcutList> {
+  final _scroll = ScrollController();
+  final _focus = FocusNode(debugLabel: 'shortcut list');
+
+  @override
+  void initState() {
+    super.initState();
+    // The list scrolls by keys; the ring would frame the whole list.
+    excludeFromFocusRing(_focus);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !_scroll.hasClients) {
+      return KeyEventResult.ignored;
+    }
+    final p = _scroll.position;
+    final page = p.viewportDimension * 0.9;
+    final double? to = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => p.pixels + 48,
+      LogicalKeyboardKey.arrowUp => p.pixels - 48,
+      LogicalKeyboardKey.pageDown => p.pixels + page,
+      LogicalKeyboardKey.pageUp => p.pixels - page,
+      LogicalKeyboardKey.home => p.minScrollExtent,
+      LogicalKeyboardKey.end => p.maxScrollExtent,
+      _ => null,
+    };
+    if (to == null) return KeyEventResult.ignored;
+    _scroll.jumpTo(to.clamp(p.minScrollExtent, p.maxScrollExtent));
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    Widget row(String keys, String label) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              keys,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(child: Text(label)),
+        ],
+      ),
+    );
+    Widget heading(String label) => Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
+      child: Text(label, style: theme.textTheme.titleSmall),
+    );
     return AlertDialog(
       title: const Text('Skróty klawiszowe'),
       content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final group in DeskShortcutGroup.values) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 4),
-                  child: Text(group.label, style: theme.textTheme.titleSmall),
-                ),
-                for (final s in deskShortcuts.where((s) => s.group == group))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 90,
-                          child: Text(
-                            s.keys,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Text(s.label)),
-                      ],
-                    ),
+        width: 600,
+        child: Focus(
+          focusNode: _focus,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: SingleChildScrollView(
+            key: const Key('shortcut-list-scroll'),
+            controller: _scroll,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.here.isNotEmpty) ...[
+                  heading('Tutaj'),
+                  for (final (keys, label) in widget.here) row(keys, label),
+                ],
+                for (final group in DeskShortcutGroup.values) ...[
+                  heading(group.label),
+                  for (final s in deskShortcuts.where((s) => s.group == group))
+                    row(s.keys, s.label),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
+                  'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
+                  'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
+                  'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
+                  'Esc zamyka. Ta lista przewija się strzałkami.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.outline,
                   ),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-                'strzałki, Enter, Spacja i ⌘⌫ działają w polu. Ctrl + litera '
-                'sekcji przełącza sekcję także w polu. Esc wychodzi z pola.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -366,6 +576,71 @@ class ShortcutList extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// ⌘L to the next field of a dialog.
+class _DialogFieldIntent extends Intent {
+  const _DialogFieldIntent();
+}
+
+/// The keys of a dialog (A29): the window's bindings do not reach a dialog,
+/// which opens over the whole window on the root navigator, so these sit
+/// above it. ⌘L goes round the dialog's fields; ⌘↩ saves the form the
+/// cursor is in ([SubmitScope]), else presses the dialog's default button
+/// (its last enabled [FilledButton]).
+class DialogKeys extends ConsumerWidget {
+  const DialogKeys({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Route<Object?>? dialog() {
+      final top = topRoute(ref.read(rootNavigatorKeyProvider).currentState);
+      return top is PopupRoute<Object?> ? top : null;
+    }
+
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.keyL, meta: true):
+            _DialogFieldIntent(),
+        // A held ⌘↩ must not press the button of the dialog under it too.
+        SingleActivator(
+          LogicalKeyboardKey.enter,
+          meta: true,
+          includeRepeats: false,
+        ): SubmitIntent(),
+      },
+      child: Actions(
+        actions: {
+          _DialogFieldIntent: _CallbackAction<_DialogFieldIntent>(() {
+            final fields = textFieldsOf(dialog());
+            return fields.isEmpty ? null : () => focusNextField(fields);
+          }),
+          SubmitIntent: _CallbackAction<SubmitIntent>(
+            () => defaultButtonOf(dialog()),
+          ),
+        },
+        child: child,
+      ),
+    );
+  }
+}
+
+/// An action enabled while [find] gives something to run.
+class _CallbackAction<T extends Intent> extends Action<T> {
+  _CallbackAction(this._find);
+
+  final VoidCallback? Function() _find;
+
+  @override
+  bool isEnabled(T intent) => _find() != null;
+
+  @override
+  Object? invoke(T intent) {
+    _find()?.call();
+    return null;
   }
 }
 
@@ -386,6 +661,13 @@ class _DeskKeysState extends ConsumerState<DeskKeys> {
   final _window = FocusNode(debugLabel: 'desk window', skipTraversal: true);
 
   @override
+  void initState() {
+    super.initState();
+    // The window's own node is nowhere to point at (A29).
+    excludeFromFocusRing(_window);
+  }
+
+  @override
   void dispose() {
     _window.dispose();
     super.dispose();
@@ -400,11 +682,7 @@ class _DeskKeysState extends ConsumerState<DeskKeys> {
         actions: {DeskIntent: _DeskAction(commands)},
         // A focused node under the bindings when nothing else has the
         // focus, so a key always reaches them.
-        child: Focus(
-          focusNode: _window,
-          autofocus: true,
-          child: widget.child,
-        ),
+        child: Focus(focusNode: _window, autofocus: true, child: widget.child),
       ),
     );
   }

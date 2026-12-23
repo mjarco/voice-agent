@@ -141,12 +141,26 @@ class _ConversationDetailScreenState
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
+    // The page's lead-in goes before the first message only (A31).
+    final leadIn = _first == null ? widget.panel?.leadIn : null;
     _first ??= text.trim();
     ref
         .read(conversationChatControllerProvider(_key).notifier)
-        .sendTo(sessionId: _sessionId, subject: _subject, text: text);
+        .sendTo(
+          sessionId: _sessionId,
+          subject: _subject,
+          text: leadIn == null ? text : '$leadIn $text',
+        );
     _focus.requestFocus();
     _scrollToBottom();
+  }
+
+  /// The owner's own words of a message given back: the page's lead-in
+  /// comes off, so a resend does not carry it twice (A31).
+  String _withoutLeadIn(String pending) {
+    final leadIn = widget.panel?.leadIn;
+    if (leadIn == null || !pending.startsWith('$leadIn ')) return pending;
+    return pending.substring(leadIn.length + 1);
   }
 
   void _stop() {
@@ -298,7 +312,7 @@ class _ConversationDetailScreenState
       if (next is ChatStopped) {
         // A draft's stopped first message was never its title.
         if (_id == null) _first = null;
-        _input.text = next.pending;
+        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
@@ -308,7 +322,10 @@ class _ConversationDetailScreenState
           );
       }
       if (next is ChatSendError) {
-        _input.text = next.pending;
+        // A draft's first message that did not go starts it again, lead-in
+        // and all (A31).
+        if (_id == null) _first = null;
+        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(SnackBar(content: Text(next.message)));
@@ -756,7 +773,7 @@ class _Composer extends StatelessWidget {
                   // Enter sends without dropping the cursor (A15 D5).
                   onEditingComplete: () {},
                   decoration: const InputDecoration(
-                    hintText: 'Napisz wiadomość…',
+                    hintText: 'Napisz wiadomość…  (⌘L)',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),

@@ -84,9 +84,9 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final container = await pumpApp(tester);
-    double scale() => MediaQuery.of(tester.element(find.byType(HomeShell)))
-        .textScaler
-        .scale(1);
+    double scale() => MediaQuery.of(
+      tester.element(find.byType(HomeShell)),
+    ).textScaler.scale(1);
     expect(scale(), 1.0);
 
     await press(tester, LogicalKeyboardKey.equal, meta: true);
@@ -96,8 +96,9 @@ void main() {
     await press(tester, LogicalKeyboardKey.minus, meta: true);
     expect(scale(), 1.1);
     expect(
-      (await SharedPreferences.getInstance())
-          .getDouble(TextSizeController.prefsKey),
+      (await SharedPreferences.getInstance()).getDouble(
+        TextSizeController.prefsKey,
+      ),
       1.1,
     );
     await press(tester, LogicalKeyboardKey.digit0, meta: true);
@@ -132,34 +133,33 @@ void main() {
     expect(shown(), DeskSection.dzis);
   });
 
-  testWidgets('Tab goes round the reactions of the row under the cursor '
-      'only; ↓ and Esc give the focus back (A28 D4)', (tester) async {
+  testWidgets('Tab puts the cursor on the first row, then goes round the '
+      'reactions of the row under it; ↓ and Esc give the focus back '
+      '(A28 D4, A29)', (tester) async {
     await pumpApp(tester);
     final pressed = <String>[];
     Widget row(int i) => KeyRow(
-          index: i,
-          id: 'r$i',
-          child: Row(children: [
-            Text('wiersz $i'),
-            TextButton(
-              onPressed: () => pressed.add('a$i'),
-              child: Text('a$i'),
-            ),
-            TextButton(
-              onPressed: () => pressed.add('b$i'),
-              child: Text('b$i'),
-            ),
-          ]),
-        );
+      index: i,
+      id: 'r$i',
+      child: Row(
+        children: [
+          Text('wiersz $i'),
+          TextButton(onPressed: () => pressed.add('a$i'), child: Text('a$i')),
+          TextButton(onPressed: () => pressed.add('b$i'), child: Text('b$i')),
+        ],
+      ),
+    );
     Navigator.of(tester.element(find.byType(TodayScreen))).push(
       MaterialPageRoute<void>(
         builder: (_) => ShortcutScope(
           child: Scaffold(
-            body: Column(children: [
-              TextButton(onPressed: () {}, child: const Text('nagłówek')),
-              row(0),
-              row(1),
-            ]),
+            body: Column(
+              children: [
+                TextButton(onPressed: () {}, child: const Text('nagłówek')),
+                row(0),
+                row(1),
+              ],
+            ),
           ),
         ),
       ),
@@ -174,13 +174,17 @@ void main() {
       return t.isEmpty ? null : (t.first.widget as Text).data;
     }
 
-    // No cursor: Tab walks the page, never into a row.
+    KeyListController list() =>
+        KeyListScope.maybeOf(tester.element(find.text('wiersz 0')))!;
+    // No cursor: Tab puts it on the first row, never on the header (A29).
     await press(tester, LogicalKeyboardKey.tab);
-    expect(focused(), 'nagłówek');
+    expect(list().cursorId, 'r0');
+    // No button took the focus: it is still the page's or the window's.
+    final f = FocusManager.instance.primaryFocus;
+    expect(f is FocusScopeNode || f?.debugLabel == 'desk window', isTrue);
     await press(tester, LogicalKeyboardKey.tab);
-    expect(focused(), isNot(anyOf('a0', 'b0', 'a1', 'b1')));
+    expect(focused(), 'a0');
     // The cursor on row 1: Tab goes a1, b1, a1; ⇧Tab back to b1.
-    await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.tab);
     expect(focused(), 'a1');
@@ -303,18 +307,19 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 18);
+    expect(deskShortcuts.length, 8 + 8 + 21);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
-      // A held Enter, Space or ⌘⌫ acts once; the arrows may repeat (D6).
+      // A held Enter, Space, ⌘⌫ or ⌘↩ acts once; the arrows may repeat
+      // (D6; ⌘↩ since A29's review).
       final once = const {
         DeskCommand.open,
         DeskCommand.done,
         DeskCommand.delete,
+        DeskCommand.submit,
       }.contains(s.intent.command);
-      expect(s.activator.includeRepeats, !once,
-          reason: s.keys);
+      expect(s.activator.includeRepeats, !once, reason: s.keys);
     }
     expect(debugDefaultTargetPlatformOverride, isNull);
   });

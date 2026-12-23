@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
 /// What a chat box embedded in a page talks about (A28 D7): a matter's page
@@ -15,6 +15,7 @@ class ChatPanelSpec {
     this.hint,
     this.onAnswered,
     this.takesFocusKey = true,
+    this.leadIn,
   });
 
   final UtteranceSubject subject;
@@ -35,6 +36,69 @@ class ChatPanelSpec {
   /// Whether ⌘L puts the cursor into the box's field; off where the page has
   /// a field of its own for ⌘L (Zakupy's add field).
   final bool takesFocusKey;
+
+  /// Put before the first message, so the agent knows what the page shows,
+  /// e.g. "Przepis „Leczo”:" on a recipe's page (A31). Null adds nothing.
+  final String? leadIn;
+}
+
+/// A page's content with its chat box (A28 D8, A31): the box beside it from
+/// 900 px of width, under it below that. With no box, the content alone.
+/// Both keep their state when the window crosses 900 px (a talk in
+/// progress, a search typed).
+class ChatBeside extends StatefulWidget {
+  const ChatBeside({super.key, required this.child, required this.chat});
+
+  final Widget child;
+  final Widget? chat;
+
+  @override
+  State<ChatBeside> createState() => _ChatBesideState();
+}
+
+class _ChatBesideState extends State<ChatBeside> {
+  final _childKey = GlobalKey();
+  final _chatKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final child = KeyedSubtree(key: _childKey, child: widget.child);
+    final chat = widget.chat;
+    if (chat == null) return child;
+    final box = KeyedSubtree(key: _chatKey, child: chat);
+    return LayoutBuilder(
+      builder: (context, size) {
+        if (size.maxWidth >= 900) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: child),
+              SizedBox(
+                width: 380,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 16, 24, 16),
+                  child: box,
+                ),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: child),
+            SizedBox(
+              height: 300,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: box,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// The app's builder of the embedded chat box, set above the sections by the

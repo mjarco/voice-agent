@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
+import 'package:desk_agent/core/shortcuts/picker_search.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 
 final _hhmm = RegExp(r'^\d{1,2}:\d{2}$');
@@ -12,22 +13,26 @@ String _padTime(String t) => t.padLeft(5, '0');
 
 /// A meal outside the menu and the recipes, as the web's form (A13 D1): its
 /// name, kcal and, optionally, the hour today. The meal logged, or null.
-Future<DietMeal?> showLogMeal(BuildContext context) {
+/// [name] fills the name, as "Inny: ‹tekst›" of "Dodaj posiłek" does (A30);
+/// the cursor then waits in kcal.
+Future<DietMeal?> showLogMeal(BuildContext context, {String name = ''}) {
   return showDialog<DietMeal>(
     context: context,
-    builder: (_) => const _LogMealDialog(),
+    builder: (_) => _LogMealDialog(name: name),
   );
 }
 
 class _LogMealDialog extends ConsumerStatefulWidget {
-  const _LogMealDialog();
+  const _LogMealDialog({this.name = ''});
+
+  final String name;
 
   @override
   ConsumerState<_LogMealDialog> createState() => _LogMealDialogState();
 }
 
 class _LogMealDialogState extends ConsumerState<_LogMealDialog> {
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.name);
   final _kcal = TextEditingController();
   final _time = TextEditingController();
   String? _error;
@@ -84,7 +89,7 @@ class _LogMealDialogState extends ConsumerState<_LogMealDialog> {
             TextField(
               key: const Key('log-meal-name'),
               controller: _name,
-              autofocus: true,
+              autofocus: widget.name.isEmpty,
               decoration: const InputDecoration(labelText: 'co'),
             ),
             Row(children: [
@@ -92,6 +97,7 @@ class _LogMealDialogState extends ConsumerState<_LogMealDialog> {
                 child: TextField(
                   key: const Key('log-meal-kcal'),
                   controller: _kcal,
+                  autofocus: widget.name.isNotEmpty,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'kcal'),
                 ),
@@ -168,12 +174,49 @@ class _OwnMealPicker extends StatelessWidget {
   }
 }
 
+/// What "Dodaj posiłek" picked (A30): one of the own meals, or a meal by
+/// name to be logged with its kcal.
+typedef MealToAdd = ({DietOwnMeal? own, String? other});
+
+/// "Dodaj posiłek" (⌘N in Jedzenie, A30): the search over the own meals,
+/// and as its last row "Inny: ‹tekst›", a meal by the name typed. ↓ walks
+/// the results, Enter in the field picks the first of them (the "Inny" row
+/// when nothing matches). Null when closed.
+Future<MealToAdd?> pickMealToAdd(BuildContext context) {
+  return showDialog<MealToAdd>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      key: const Key('add-meal-dialog'),
+      title: const Text('Dodaj posiłek'),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: OwnMealList(
+          onPick: (m) => Navigator.of(dialog).pop((own: m, other: null)),
+          onOther: (name) => Navigator.of(dialog).pop((own: null, other: name)),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(),
+          child: const Text('Anuluj'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The own meals with a search over the name, portion, ingredients and tags
-/// (`pa_core`'s filter, the phone's and the web's); a click picks one.
+/// (`pa_core`'s filter, the phone's and the web's); a click picks one. ↓
+/// from the search reaches the rows, Enter picks the first (A30).
 class OwnMealList extends ConsumerStatefulWidget {
-  const OwnMealList({super.key, required this.onPick});
+  const OwnMealList({super.key, required this.onPick, this.onOther});
 
   final ValueChanged<DietOwnMeal> onPick;
+
+  /// The last row, "Inny: ‹tekst›" (A30): a meal by the name typed. Null
+  /// shows no such row.
+  final ValueChanged<String>? onOther;
 
   @override
   ConsumerState<OwnMealList> createState() => _OwnMealListState();
@@ -188,36 +231,74 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('$e')),
           data: (all) {
-            if (all.isEmpty) {
+            final onOther = widget.onOther;
+            if (all.isEmpty && onOther == null) {
               return const Center(
                 child: Text(
                     'Nie masz jeszcze własnych posiłków. Dodaj przepis w Przepisach.'),
               );
             }
             final shown = filterOwnMeals(all, query: _query);
+            final typed = _query.trim();
+            // The row Enter in the field picks is marked, as in the palette
+            // (A30): the first match, else "Inny".
+            final enterOnFirst = typed.isNotEmpty && shown.isNotEmpty;
+            final enterOnOther =
+                typed.isNotEmpty && shown.isEmpty && onOther != null;
+            final marked = Theme.of(context).colorScheme.primaryContainer;
+            void first() {
+              if (shown.isNotEmpty) {
+                widget.onPick(shown.first);
+              } else if (onOther != null) {
+                onOther(typed);
+              }
+            }
+
             return Column(
               children: [
-                TextField(
-                  key: const Key('own-meal-search'),
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Szukaj',
+                PickerSearch(
+                  // Nothing typed: Enter picks nothing (a reflex Enter must
+                  // not log the first meal of the list).
+                  onEnter: typed.isEmpty ? null : first,
+                  child: TextField(
+                    key: const Key('own-meal-search'),
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: onOther == null
+                          ? 'Szukaj'
+                          : 'Szukaj we własnych albo wpisz, co zjadłeś',
+                    ),
+                    onChanged: (q) => setState(() => _query = q),
                   ),
-                  onChanged: (q) => setState(() => _query = q),
                 ),
                 const SizedBox(height: 8),
                 Expanded(
                   child: ListView(
                     children: [
-                      for (final m in shown)
+                      for (final (i, m) in shown.indexed)
                         ListTile(
                           key: Key('own-meal-${m.id}'),
                           dense: true,
+                          selected: enterOnFirst && i == 0,
+                          selectedTileColor: marked,
                           title: Text(m.name),
                           subtitle: m.portion.isEmpty ? null : Text(m.portion),
                           trailing: Text('${m.estimate.label} kcal'),
                           onTap: () => widget.onPick(m),
+                        ),
+                      if (onOther != null)
+                        ListTile(
+                          key: const Key('own-meal-other'),
+                          dense: true,
+                          selected: enterOnOther,
+                          selectedTileColor: marked,
+                          leading: const Icon(Icons.add, size: 18),
+                          title: Text(
+                            typed.isEmpty ? 'Inny posiłek…' : 'Inny: $typed',
+                          ),
+                          subtitle: const Text('nazwa i kcal'),
+                          onTap: () => onOther(typed),
                         ),
                     ],
                   ),

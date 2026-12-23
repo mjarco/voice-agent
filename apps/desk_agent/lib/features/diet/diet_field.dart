@@ -126,7 +126,7 @@ class _DietFieldState extends ConsumerState<DietField> {
                     // Enter sends without dropping the cursor (A15 D7).
                     onEditingComplete: () {},
                     decoration: const InputDecoration(
-                      hintText: 'Co zjadłeś albo chcesz zjeść? Napisz…',
+                      hintText: 'Co zjadłeś albo chcesz zjeść? Napisz…  (⌘L)',
                       prefixIcon: Icon(Icons.restaurant_outlined, size: 20),
                       isDense: true,
                       border: OutlineInputBorder(),

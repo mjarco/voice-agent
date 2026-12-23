@@ -90,6 +90,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return ShortcutScope(
       onRefresh: _reload,
       onNew: canNewMini ? () => _newMini(d.matter.title) : null,
+      newLabel: 'Nowa mini sprawa',
+      // Tab goes to the chat box first (A28 D7), not to the first row; ↓
+      // reaches the rows (A29).
+      tabEntersList: false,
       // Tab goes to the chat box's field first, then the rest in reading
       // order (A28 D7; the owner's "przejść tabem do okna czatu").
       child: FocusTraversalGroup(
@@ -387,6 +391,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       ? d.miniMatters.length
       : 0;
 
+  /// How many rows of the key list the matter's tasks take (A29).
+  int _taskKeyRows(MatterDetail d) => d.matter.status == MatterStatus.proposed
+      ? 0
+      : ref.watch(matterTasksProvider(_id)).valueOrNull?.length ?? 0;
+
   /// "Przenieś do sprawy…": under another matter, or to the top.
   Future<void> _move(MatterSummary m) async {
     final target = await pickMoveTarget(context, matter: m);
@@ -465,8 +474,29 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 ),
               ]
             : [
-                for (final t in list)
-                  _taskRow(t, routineLinks[t.id], matterTitle: d.matter.title),
+                // Rows of the key list after the mini matters (A29): ↓
+                // reaches them, Space ticks, Enter opens the task's page,
+                // Tab goes round its buttons.
+                for (final (i, t) in list.indexed)
+                  KeyRow(
+                    index: _miniKeyRows(d) + i,
+                    id: 'task-${t.id}',
+                    onOpen: () => requestPage(
+                      ref,
+                      RoutinePageRequest(
+                        t.routine.id,
+                        onClosed: () {
+                          if (mounted) _reload();
+                        },
+                      ),
+                    ),
+                    onDone: t.canTick ? () => _done(t) : null,
+                    child: _taskRow(
+                      t,
+                      routineLinks[t.id],
+                      matterTitle: d.matter.title,
+                    ),
+                  ),
               ],
       ),
     );
@@ -677,8 +707,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget _history(MatterDetail d) {
     final story = _story(d);
     // The conversations' places in the key list, top to bottom, after the
-    // mini matters' rows (A27).
-    final first = _miniKeyRows(d);
+    // mini matters' rows (A27) and the tasks' (A29).
+    final first = _miniKeyRows(d) + _taskKeyRows(d);
     final index = <_StoryLine, int>{};
     for (final s in story) {
       if (s.conversation != null) index[s] = first + index.length;

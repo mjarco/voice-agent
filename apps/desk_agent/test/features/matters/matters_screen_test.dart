@@ -19,6 +19,7 @@ import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import '../../app/keys.dart';
 
 class InMemoryTokenStore implements TokenStore {
@@ -892,6 +893,21 @@ void main() {
         'resolve r1 -',
         'unresolve r1 -',
       ]);
+    });
+
+    testWidgets('↓ puts the cursor on a task and Space ticks it; Tab is not '
+        'taken by the rows (A29)', (t) async {
+      final repo = await open(t);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      final row = find.ancestor(
+        of: find.byKey(const Key('matter-task-r1')),
+        matching: find.byType(KeyRow),
+      );
+      expect(row, findsOneWidget);
+      expect(t.widget<KeyRow>(row).id, 'task-r1');
+      await press(t, LogicalKeyboardKey.space);
+      expect(repo.calls, ['resolve r1 -']);
+      expect(find.text('Zrobione: Zadzwonić do hydraulika'), findsOneWidget);
     });
 
     testWidgets('a task is unlinked or archived only after a yes', (t) async {

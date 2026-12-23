@@ -29,7 +29,7 @@ class SectionHeader extends StatelessWidget {
           ...actions,
           if (onRefresh != null)
             IconButton(
-              tooltip: 'Odśwież',
+              tooltip: 'Odśwież (⌘R)',
               onPressed: busy ? null : onRefresh,
               icon: const Icon(Icons.refresh),
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_form_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
@@ -314,9 +315,17 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         lastDate: DateTime(first.year + 5),
       );
 
+  // ⌘↩ saves, as "Zapisz" does, when it is enabled (A29).
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(routineFormControllerProvider(widget.editId));
+    return SubmitScope(
+      onSubmit: state.saving || state.loading ? null : _save,
+      child: _page(context, state),
+    );
+  }
+
+  Widget _page(BuildContext context, RoutineFormState state) {
     ref.listen<RoutineFormState>(routineFormControllerProvider(widget.editId), (
       prev,
       next,

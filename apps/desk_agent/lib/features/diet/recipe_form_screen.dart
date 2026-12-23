@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
@@ -202,8 +203,12 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
         decoration: InputDecoration(labelText: label, hintText: hint),
       );
 
+  // ⌘↩ saves, as "Zapisz" does (A29).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SubmitScope(onSubmit: _busy ? null : _save, child: _page(context));
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(

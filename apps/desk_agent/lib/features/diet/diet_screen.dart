@@ -32,10 +32,11 @@ class DietScreen extends ConsumerWidget {
     }
 
     final day = ref.watch(dietDayProvider);
-    // ⌘N "Inny posiłek" (a meal by name and kcal), ⌘R read again; ⌘L is the
-    // field's own (A24 D3).
+    // ⌘N "Dodaj posiłek": an own meal by search, or another by name (A30);
+    // ⌘R read again; ⌘L is the field's own (A24 D3).
     return ShortcutScope(
-      onNew: () => _logOther(context, ref),
+      onNew: () => _addMeal(context, ref),
+      newLabel: 'Dodaj posiłek (własny albo inny)',
       onRefresh: () => dietChanged(ref),
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,7 +169,23 @@ Future<void> _eatOwn(BuildContext context, WidgetRef ref) async {
       () => ref.read(dietRepositoryProvider).eatOwnMeal(picked.id));
 }
 
-/// "Inny posiłek": a meal by name and kcal (the button, and ⌘N).
+/// "Dodaj posiłek" (⌘N, A30): an own meal picked by search is eaten now,
+/// with Cofnij; "Inny: ‹tekst›" opens the name-and-kcal form with the name.
+Future<void> _addMeal(BuildContext context, WidgetRef ref) async {
+  final picked = await pickMealToAdd(context);
+  if (picked == null || !context.mounted) return;
+  final own = picked.own;
+  if (own != null) {
+    await _logged(
+        context, ref, () => ref.read(dietRepositoryProvider).eatOwnMeal(own.id));
+    return;
+  }
+  final meal = await showLogMeal(context, name: picked.other ?? '');
+  if (meal == null || !context.mounted) return;
+  await _logged(context, ref, () async => meal);
+}
+
+/// "Inny posiłek": a meal by name and kcal (the button).
 Future<void> _logOther(BuildContext context, WidgetRef ref) async {
   final meal = await showLogMeal(context);
   if (meal == null || !context.mounted) return;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 
 import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -37,18 +38,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.dispose();
   }
 
+  /// A save under way: a second ⌘↩ waits for it, so the page is popped
+  /// once, never the page under it too.
+  bool _saving = false;
+
   Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
     final notifier = ref.read(deskConfigProvider.notifier);
-    await notifier.updateApiBaseUrl(_url.text);
-    await notifier.updateApiToken(_token.text);
+    try {
+      await notifier.updateApiBaseUrl(_url.text);
+      await notifier.updateApiToken(_token.text);
+    } finally {
+      _saving = false;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Zapisano')));
     Navigator.of(context).maybePop();
   }
 
+  // ⌘↩ saves, as "Zapisz" does (A29).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SubmitScope(onSubmit: _save, child: _page(context));
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ustawienia')),
       body: Center(

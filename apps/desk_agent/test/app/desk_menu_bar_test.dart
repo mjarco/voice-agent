@@ -28,13 +28,24 @@ void main() {
     final menus = deskMenus(sent.add);
     expect(
       [for (final m in menus) (m as PlatformMenu).label],
-      ['desk-agent', 'Edycja', 'Sekcja', 'Idź', 'Lista', 'Widok', 'Okno', 'Pomoc'],
+      [
+        'desk-agent',
+        'Edycja',
+        'Sekcja',
+        'Idź',
+        'Lista',
+        'Widok',
+        'Okno',
+        'Pomoc',
+      ],
     );
     final items = leaves(menus);
     for (final s in deskShortcuts) {
       final found = items.where((e) => e.$2.shortcut == s.activator).toList();
       expect(found, hasLength(1), reason: s.keys);
-      expect(found.single.$2.label, s.label);
+      // ⌘Z is Edycja's Cofnij, which does the desk's undo outside a text
+      // field (A29).
+      expect(found.single.$2.label, s.inMenu ? s.label : 'Cofnij');
       // A click sends what the key sends.
       found.single.$2.onSelected!();
       expect(sent.last, s.intent);
@@ -43,6 +54,7 @@ void main() {
     expect(paths['Ustawienia…'], '/desk-agent');
     expect(paths['Sprawy'], anyOf('/Idź', '/Idź/Ctrl + pierwsza litera'));
     expect(paths['Skróty klawiszowe'], '/Pomoc');
+    expect(paths['Szukaj: sekcja, akcja, sprawa, przepis, rozmowa'], '/Idź');
     expect(paths['Kopiuj ostatnią odpowiedź'], '/Edycja');
     expect(paths['Większy tekst'], '/Widok');
   });

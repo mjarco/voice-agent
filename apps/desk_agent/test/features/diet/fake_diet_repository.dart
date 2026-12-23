@@ -133,7 +133,13 @@ class FakeDietRepository implements DietRepository {
   }
 
   @override
-  Future<List<DietOwnMeal>> ownMeals() async => [...own];
+  Future<List<DietOwnMeal>> ownMeals() async {
+    ownReads++;
+    return [...own];
+  }
+
+  /// How many times the own meals were read.
+  int ownReads = 0;
 
   @override
   Future<void> removeOwnMeal(String id) async {

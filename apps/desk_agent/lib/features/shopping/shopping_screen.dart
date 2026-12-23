@@ -248,6 +248,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     // ⌘N and ⌘L both put the cursor in the add field: a new item is typed
     // there. ⌘R reads again (A24 D3).
     return ShortcutScope(
+      newLabel: 'Do pola dodawania',
       onNew: _focus.requestFocus,
       onFocusField: _focus.requestFocus,
       onRefresh: () => _controller.retry(),
@@ -261,57 +262,26 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final list = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _addField(loaded?.catalogue),
-                  Expanded(
-                    child: switch (state) {
-                      ShoppingLoading() => const Center(
-                        child: CircularProgressIndicator(),
-                      ),
-                      ShoppingError(message: final m) => SectionError(
-                        message: m,
-                        onRetry: () => _controller.retry(),
-                      ),
-                      ShoppingLoaded() => _loaded(state),
-                    },
-                  ),
-                ],
-              );
-              final chat = _chat();
-              if (chat == null) return list;
-              if (box.maxWidth >= 900) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: list),
-                    SizedBox(
-                      width: 380,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 16, 24, 16),
-                        child: chat,
-                      ),
+          child: ChatBeside(
+            chat: _chat(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _addField(loaded?.catalogue),
+                Expanded(
+                  child: switch (state) {
+                    ShoppingLoading() => const Center(
+                      child: CircularProgressIndicator(),
                     ),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: list),
-                  SizedBox(
-                    height: 300,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: chat,
+                    ShoppingError(message: final m) => SectionError(
+                      message: m,
+                      onRetry: () => _controller.retry(),
                     ),
-                  ),
-                ],
-              );
-            },
+                    ShoppingLoaded() => _loaded(state),
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -359,7 +329,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _save(),
                   decoration: const InputDecoration(
-                    hintText: 'Dodaj do listy…',
+                    hintText: 'Dodaj do listy…  (⌘L)',
                     counterText: '',
                     isDense: true,
                     border: OutlineInputBorder(),

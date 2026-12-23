@@ -6,6 +6,7 @@ import 'package:pa_core/core/models/routine.dart';
 
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
+import 'package:desk_agent/core/shortcuts/picker_search.dart';
 
 // The dialogs of the matters section (A11): the phone's
 // (apps/voice_agent's matter_dialogs.dart and matter_form_screen.dart) as
@@ -478,14 +479,17 @@ class _LinkPickerState extends ConsumerState<_LinkPicker> {
               onSelectionChanged: (s) => setState(() => _kind = s.first),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('matter-link-search'),
-              autofocus: true,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Szukaj po nazwie',
+            // ↓ to the results, then Enter picks one (A29).
+            PickerSearch(
+              child: TextField(
+                key: const Key('matter-link-search'),
+                autofocus: true,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Szukaj po nazwie',
+                ),
+                onChanged: (v) => setState(() => _query = v.trim()),
               ),
-              onChanged: (v) => setState(() => _query = v.trim()),
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -657,14 +661,17 @@ class _MovePickerState extends ConsumerState<_MovePicker> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('matter-move-search'),
-              autofocus: true,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Szukaj po nazwie',
+            // ↓ to the results, then Enter picks one (A29).
+            PickerSearch(
+              child: TextField(
+                key: const Key('matter-move-search'),
+                autofocus: true,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Szukaj po nazwie',
+                ),
+                onChanged: (v) => setState(() => _query = v.trim()),
               ),
-              onChanged: (v) => setState(() => _query = v.trim()),
             ),
             const SizedBox(height: 8),
             if (m.parentId != null)

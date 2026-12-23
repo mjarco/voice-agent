@@ -193,7 +193,7 @@ void main() {
     expect(copied, ['Zapisałem **jabłko**.']);
 
     await press(t, LogicalKeyboardKey.keyN, meta: true);
-    expect(find.text('Inny posiłek'), findsWidgets);
+    expect(find.text('Dodaj posiłek'), findsOneWidget);
     expect(find.byType(AlertDialog), findsOneWidget);
   });
 
