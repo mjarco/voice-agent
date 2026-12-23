@@ -155,6 +155,14 @@ class _ConversationDetailScreenState
     _scrollToBottom();
   }
 
+  /// The owner's own words of a message given back: the page's lead-in
+  /// comes off, so a resend does not carry it twice (A31).
+  String _withoutLeadIn(String pending) {
+    final leadIn = widget.panel?.leadIn;
+    if (leadIn == null || !pending.startsWith('$leadIn ')) return pending;
+    return pending.substring(leadIn.length + 1);
+  }
+
   void _stop() {
     _focus.requestFocus();
     ref
@@ -304,7 +312,7 @@ class _ConversationDetailScreenState
       if (next is ChatStopped) {
         // A draft's stopped first message was never its title.
         if (_id == null) _first = null;
-        _input.text = next.pending;
+        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
@@ -314,7 +322,10 @@ class _ConversationDetailScreenState
           );
       }
       if (next is ChatSendError) {
-        _input.text = next.pending;
+        // A draft's first message that did not go starts it again, lead-in
+        // and all (A31).
+        if (_id == null) _first = null;
+        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(SnackBar(content: Text(next.message)));

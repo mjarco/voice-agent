@@ -211,7 +211,7 @@ class _MatterPickerState extends ConsumerState<_MatterPicker> {
         height: 420,
         child: Column(
           children: [
-            // ↓ to the results, Enter picks the first (A29).
+            // ↓ to the results, then Enter picks one (A29).
             PickerSearch(
               child: TextField(
                 key: const Key('matter-picker-filter'),

@@ -163,11 +163,17 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           ),
       for (final r in recipes)
         PaletteEntry(r.name, 'Przepis', () {
-          currentSectionNavigator(ref)?.push(
-            MaterialPageRoute<void>(
-              builder: (_) => RecipeScreen(id: r.id, initial: r),
-            ),
-          );
+          // In Jedzenie, where the recipes live: Back leads to Jedzenie,
+          // not to the section the palette was opened over.
+          final navigators = ref.read(sectionNavigatorKeysProvider);
+          selectSection(ref, DeskSection.jedzenie);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            navigators[DeskSection.jedzenie]?.currentState?.push(
+              MaterialPageRoute<void>(
+                builder: (_) => RecipeScreen(id: r.id, initial: r),
+              ),
+            );
+          });
         }),
       for (final c in talks)
         PaletteEntry(

@@ -170,16 +170,19 @@ void main() {
     expect(pressed, ['new']);
   });
 
-  testWidgets('a recipe opens its page; a mini matter shows its path',
-      (t) async {
-    await pumpApp(t);
+  testWidgets('a recipe opens its page in Jedzenie; a mini matter shows its '
+      'path', (t) async {
+    final container = await pumpApp(t);
     await palette(t, 'kafel');
     expect(shownLabels(t), ['Kafelki — Remont łazienki']);
     await t.enterText(find.byKey(const Key('command-palette-field')), 'lecz');
     await t.pumpAndSettle();
     expect(shownLabels(t), ['Leczo']);
     await press(t, LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
     expect(find.byType(RecipeScreen), findsOneWidget);
+    // In Jedzenie, whatever section the palette was opened over.
+    expect(container.read(selectedSectionProvider), DeskSection.jedzenie);
   });
 
   testWidgets('a conversation by its first message', (t) async {

@@ -44,16 +44,28 @@ class ChatPanelSpec {
 
 /// A page's content with its chat box (A28 D8, A31): the box beside it from
 /// 900 px of width, under it below that. With no box, the content alone.
-class ChatBeside extends StatelessWidget {
+/// Both keep their state when the window crosses 900 px (a talk in
+/// progress, a search typed).
+class ChatBeside extends StatefulWidget {
   const ChatBeside({super.key, required this.child, required this.chat});
 
   final Widget child;
   final Widget? chat;
 
   @override
+  State<ChatBeside> createState() => _ChatBesideState();
+}
+
+class _ChatBesideState extends State<ChatBeside> {
+  final _childKey = GlobalKey();
+  final _chatKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    final box = chat;
-    if (box == null) return child;
+    final child = KeyedSubtree(key: _childKey, child: widget.child);
+    final chat = widget.chat;
+    if (chat == null) return child;
+    final box = KeyedSubtree(key: _chatKey, child: chat);
     return LayoutBuilder(
       builder: (context, size) {
         if (size.maxWidth >= 900) {

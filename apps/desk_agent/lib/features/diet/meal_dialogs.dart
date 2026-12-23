@@ -257,7 +257,9 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
             return Column(
               children: [
                 PickerSearch(
-                  onEnter: first,
+                  // Nothing typed: Enter picks nothing (a reflex Enter must
+                  // not log the first meal of the list).
+                  onEnter: typed.isEmpty ? null : first,
                   child: TextField(
                     key: const Key('own-meal-search'),
                     autofocus: true,

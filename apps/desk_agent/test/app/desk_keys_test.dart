@@ -311,11 +311,13 @@ void main() {
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
-      // A held Enter, Space or ⌘⌫ acts once; the arrows may repeat (D6).
+      // A held Enter, Space, ⌘⌫ or ⌘↩ acts once; the arrows may repeat
+      // (D6; ⌘↩ since A29's review).
       final once = const {
         DeskCommand.open,
         DeskCommand.done,
         DeskCommand.delete,
+        DeskCommand.submit,
       }.contains(s.intent.command);
       expect(s.activator.includeRepeats, !once, reason: s.keys);
     }

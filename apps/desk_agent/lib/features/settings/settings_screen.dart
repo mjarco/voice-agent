@@ -38,10 +38,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.dispose();
   }
 
+  /// A save under way: a second ⌘↩ waits for it, so the page is popped
+  /// once, never the page under it too.
+  bool _saving = false;
+
   Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
     final notifier = ref.read(deskConfigProvider.notifier);
-    await notifier.updateApiBaseUrl(_url.text);
-    await notifier.updateApiToken(_token.text);
+    try {
+      await notifier.updateApiBaseUrl(_url.text);
+      await notifier.updateApiToken(_token.text);
+    } finally {
+      _saving = false;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Zapisano')));

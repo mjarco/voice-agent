@@ -202,7 +202,11 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(
-    SingleActivator(LogicalKeyboardKey.enter, meta: true),
+    SingleActivator(
+      LogicalKeyboardKey.enter,
+      meta: true,
+      includeRepeats: false,
+    ),
     DeskIntent(DeskCommand.submit),
     'Zapisz formularz albo okno',
     DeskShortcutGroup.section,

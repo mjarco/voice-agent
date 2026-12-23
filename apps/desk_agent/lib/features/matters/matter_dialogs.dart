@@ -479,7 +479,7 @@ class _LinkPickerState extends ConsumerState<_LinkPicker> {
               onSelectionChanged: (s) => setState(() => _kind = s.first),
             ),
             const SizedBox(height: 12),
-            // ↓ to the results, Enter picks the first (A29).
+            // ↓ to the results, then Enter picks one (A29).
             PickerSearch(
               child: TextField(
                 key: const Key('matter-link-search'),
@@ -661,7 +661,7 @@ class _MovePickerState extends ConsumerState<_MovePicker> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ↓ to the results, Enter picks the first (A29).
+            // ↓ to the results, then Enter picks one (A29).
             PickerSearch(
               child: TextField(
                 key: const Key('matter-move-search'),

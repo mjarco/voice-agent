@@ -241,6 +241,15 @@ void main() {
       expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);
     });
 
+    testWidgets('⌘N then Enter with nothing typed logs nothing (A30)',
+        (t) async {
+      await open(t);
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(repo.calls, isEmpty);
+      expect(find.byKey(const Key('add-meal-dialog')), findsOneWidget);
+    });
+
     testWidgets('⌘N with a name no own meal has: Enter opens the form with '
         'the name, the cursor in kcal (A30)', (t) async {
       await open(t);

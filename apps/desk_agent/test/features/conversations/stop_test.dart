@@ -10,6 +10,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
@@ -20,6 +21,7 @@ import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 class HangingChat implements ChatRepository {
   final keys = <String>[];
   final sessions = <String>[];
+  final contents = <String>[];
   final cancels = <({String session, String key})>[];
   StreamController<SseEvent>? stream;
   int eventReads = 0;
@@ -35,6 +37,7 @@ class HangingChat implements ChatRepository {
   }) {
     sessions.add(sessionId);
     keys.add(idempotencyKey);
+    contents.add(content);
     stream = StreamController<SseEvent>();
     return stream!.stream;
   }
@@ -161,6 +164,46 @@ void main() {
     repo.stream!.add(const SseEvent(event: 'result', data: _late));
     await Future<void>.delayed(Duration.zero);
     expect(repo.cancels, hasLength(1));
+  });
+
+  testWidgets('a stopped first message of a box comes back without the '
+      "page's lead-in, and goes again with it once (A31)", (t) async {
+    final repo = HangingChat();
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 400,
+              child: ConversationDetailScreen.panel(
+                panel: const ChatPanelSpec(
+                  subject: UtteranceSubject.diet,
+                  title: 'Zmiany z agentem',
+                  leadIn: 'Przepis „Leczo”:',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('conversation-input')), 'dopisz');
+    await t.tap(find.byTooltip('Wyślij'));
+    await t.pump();
+    await t.tap(find.byKey(const Key('conversation-stop')));
+    await t.pumpAndSettle();
+    final field = t.widget<TextField>(
+      find.byKey(const Key('conversation-input')),
+    );
+    expect(field.controller!.text, 'dopisz');
+    await t.tap(find.byTooltip('Wyślij'));
+    await t.pump();
+    expect(repo.contents, [
+      'Przepis „Leczo”: dopisz',
+      'Przepis „Leczo”: dopisz',
+    ]);
   });
 
   testWidgets('the send button turns into stop; stop puts the text back', (

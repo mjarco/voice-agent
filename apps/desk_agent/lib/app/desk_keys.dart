@@ -145,7 +145,13 @@ class DeskCommands {
     SnackBarAction? found;
     void visit(Element e) {
       final w = e.widget;
-      if (w is SnackBarAction && _undone[w] != true) found = w;
+      // A message already closing (its Cofnij clicked) is not undone again.
+      if (w is SnackBarAction &&
+          _undone[w] != true &&
+          e.findAncestorWidgetOfExactType<SnackBar>()?.animation?.status !=
+              AnimationStatus.reverse) {
+        found = w;
+      }
       e.visitChildren(visit);
     }
 
@@ -599,7 +605,12 @@ class DialogKeys extends ConsumerWidget {
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.keyL, meta: true):
             _DialogFieldIntent(),
-        SingleActivator(LogicalKeyboardKey.enter, meta: true): SubmitIntent(),
+        // A held ⌘↩ must not press the button of the dialog under it too.
+        SingleActivator(
+          LogicalKeyboardKey.enter,
+          meta: true,
+          includeRepeats: false,
+        ): SubmitIntent(),
       },
       child: Actions(
         actions: {
