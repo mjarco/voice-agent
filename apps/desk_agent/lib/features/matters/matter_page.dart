@@ -601,6 +601,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       children: [
         KeyRow(
           index: index,
+          id: 'conversation-${c.id}',
           onOpen: toggle,
           child: ListTile(
             key: Key('matter-story-row-${c.id}'),
