@@ -147,6 +147,12 @@ class KeyListController extends ChangeNotifier {
   KeyRowState? get current {
     final id = _cursorId;
     if (id == null) return null;
+    // The row where the cursor was put, while it is still that row: two
+    // rows with one id (two meetings PA gives no key) must not both count
+    // as under the cursor, nor send ↓ back to the first of them.
+    final there = _rows[_cursorIndex];
+    if (there != null && there.row.id == id) return there;
+    // Else the row moved (a list read again): found by its id.
     for (final r in _rows.values) {
       if (r.row.id == id) return r;
     }
@@ -310,7 +316,7 @@ class KeyRowState extends State<KeyRow> {
 
   @override
   Widget build(BuildContext context) {
-    final current = _list?.cursorId == widget.id;
+    final current = identical(_list?.current, this);
     if (current && !_wasCurrent) {
       final down = _list?.movedDown ?? true;
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -13,6 +13,7 @@ import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -281,6 +282,42 @@ void main() {
     await key(LogicalKeyboardKey.arrowDown);
     await key(LogicalKeyboardKey.tab);
     expect(_focusedKeys(), contains(const Key('pending-p1-0')));
+  });
+
+  testWidgets('two all-day meetings (no key from PA): ↓ marks one row at a '
+      'time and walks past them to the task (owner, 0.23.0)', (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-23',
+      'title': '',
+      'agenda': {
+        'items': [
+          {'kind': 'meeting', 'title': 'świąteczny urlop ojca',
+            'time': 'cały dzień', 'all_day': true},
+          {'kind': 'meeting', 'title': 'Poland Office Closed - Day Off',
+            'time': 'cały dzień', 'all_day': true},
+          {'kind': 'task', 'title': 'Leki', 'key': 'r2', 'routine_id': 'r2'},
+        ],
+      },
+    });
+    await t.pumpWidget(await _host(_Today(view), _Story(), keys: true));
+    await t.pumpAndSettle();
+    final list =
+        KeyListScope.maybeOf(t.element(find.text('świąteczny urlop ojca')))!;
+    List<String> marked() => [
+          for (final r in t.stateList<KeyRowState>(find.byType(KeyRow)))
+            if (identical(list.current, r)) r.widget.id,
+        ];
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect(marked(), hasLength(1));
+    expect(list.current!.widget.index, 0);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect(list.current!.widget.index, 1);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect(list.current!.widget.id, 'item-r2');
   });
 
   testWidgets('no evening card when nothing waits', (t) async {
