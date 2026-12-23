@@ -4,9 +4,11 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
+import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
 /// A routine's page (A10): its term, steps and ticks, and its actions —
@@ -92,10 +94,32 @@ class RoutineDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(routineDetailProvider(routineId));
+    // Taken now: the talk may close after this page is gone.
+    final container = ProviderScope.containerOf(context, listen: false);
     return Scaffold(
       appBar: AppBar(
         title: Text(detail.valueOrNull?.routine.name ?? 'Rutyna'),
         actions: [
+          // A talk with the agent about this commitment (A28 D6; the
+          // owner's "w zadaniu nie mogę rozpocząć rozmowy z agentem"): a new
+          // thread beside the rail, in its matter when it has one, with the
+          // line naming it in the field, as "Porozmawiaj" on a row (A23).
+          if (detail.valueOrNull case final d?)
+            TextButton.icon(
+              key: const Key('routine-talk'),
+              onPressed: () => requestPage(
+                ref,
+                TalkPageRequest(
+                  text: talkLine(d.routine.name),
+                  matterId: d.routine.matterId,
+                  matterTitle: d.routine.matterTitle,
+                  onClosed: () =>
+                      container.invalidate(routineDetailProvider(routineId)),
+                ),
+              ),
+              icon: const Icon(Icons.forum_outlined),
+              label: const Text('Porozmawiaj'),
+            ),
           if (detail.valueOrNull case final d?
               when endBadgePl(d.routine) == null)
             TextButton.icon(

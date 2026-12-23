@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
@@ -128,6 +129,23 @@ void main() {
       expect(find.byKey(const Key('routine-pause')), findsNothing);
       expect(find.byKey(const Key('routine-done')), findsNothing);
       expect(find.byKey(const Key('routine-archive')), findsOneWidget);
+    });
+
+    testWidgets('Porozmawiaj opens a talk about the routine (A28 D6)', (
+      tester,
+    ) async {
+      final repo = FakeRoutinesRepository()
+        ..detail = sampleRoutine(id: 'r1', name: 'Leki');
+      await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await tester.tap(find.byKey(const Key('routine-talk')));
+      await tester.pump();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(RoutineDetailScreen)),
+      );
+      final talk = container.read(pageRequestProvider)! as TalkPageRequest;
+      expect(talk.text, 'O zadaniu „Leki”: ');
+      expect(talk.matterId, isNull);
+      expect(repo.calls, isNot(contains(startsWith('resolve'))));
     });
 
     testWidgets('archive asks first', (tester) async {
