@@ -245,6 +245,7 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
             final enterOnFirst = typed.isNotEmpty && shown.isNotEmpty;
             final enterOnOther =
                 typed.isNotEmpty && shown.isEmpty && onOther != null;
+            final marked = Theme.of(context).colorScheme.primaryContainer;
             void first() {
               if (shown.isNotEmpty) {
                 widget.onPick(shown.first);
@@ -278,6 +279,7 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
                           key: Key('own-meal-${m.id}'),
                           dense: true,
                           selected: enterOnFirst && i == 0,
+                          selectedTileColor: marked,
                           title: Text(m.name),
                           subtitle: m.portion.isEmpty ? null : Text(m.portion),
                           trailing: Text('${m.estimate.label} kcal'),
@@ -288,6 +290,7 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
                           key: const Key('own-meal-other'),
                           dense: true,
                           selected: enterOnOther,
+                          selectedTileColor: marked,
                           leading: const Icon(Icons.add, size: 18),
                           title: Text(
                             typed.isEmpty ? 'Inny posiłek…' : 'Inny: $typed',
