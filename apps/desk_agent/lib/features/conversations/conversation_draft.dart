@@ -12,7 +12,7 @@ import 'package:desk_agent/core/api_client_provider.dart';
 class ConversationDraft {
   const ConversationDraft({required this.subject, this.matterTitle});
 
-  /// Dzień, Jedzenie or a matter (ADR-NET-008).
+  /// General (PA's day subject), Jedzenie or a matter (ADR-NET-008).
   final UtteranceSubject subject;
 
   /// The matter's title, when [subject] is a matter.
@@ -29,7 +29,8 @@ String subjectLine({required UtteranceSubject subject, String? matterTitle}) {
     final t = matterTitle?.trim() ?? '';
     return t.isEmpty ? 'Sprawa' : 'Sprawa: $t';
   }
-  return 'Dzień';
+  // PA's day subject is the general one: any topic, every tool (A18 D4).
+  return 'Ogólna';
 }
 
 /// The subject a conversation was held in, as the chat route takes it.

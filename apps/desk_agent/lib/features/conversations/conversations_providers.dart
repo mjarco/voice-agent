@@ -42,6 +42,6 @@ String conversationTitle(Conversation c) {
   return switch (c.subject) {
     'matter' => 'Rozmowa o sprawie',
     'diet' => 'Rozmowa o jedzeniu',
-    _ => 'Rozmowa dnia',
+    _ => 'Rozmowa ogólna', // PA's day subject, the general one (A18 D4)
   };
 }

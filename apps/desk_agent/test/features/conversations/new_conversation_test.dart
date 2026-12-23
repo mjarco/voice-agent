@@ -133,7 +133,7 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.text('Nowa rozmowa'), findsOneWidget);
-      expect(find.text('Dzień'), findsOneWidget);
+      expect(find.text('Ogólna'), findsOneWidget);
       expect(find.text('Napisz pierwszą wiadomość.'), findsOneWidget);
       expect(repo.eventsRead, isEmpty);
 
@@ -200,12 +200,12 @@ void main() {
     );
   }
 
-  testWidgets('Nowa offers the day, the diet and a matter', (t) async {
+  testWidgets('Nowa offers a general one, the diet and a matter', (t) async {
     await t.pumpWidget(await rozmowy(ScriptedChat(), const []));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('conversations-new')));
     await t.pumpAndSettle();
-    expect(find.text('O dniu'), findsOneWidget);
+    expect(find.text('Ogólna'), findsOneWidget);
     expect(find.text('O jedzeniu'), findsOneWidget);
     expect(find.text('O sprawie…'), findsOneWidget);
 
@@ -258,5 +258,19 @@ void main() {
     expect(repo.sends.single.subject, {'kind': 'matter', 'matter_id': 'm2'});
     repo.stream!.add(const SseEvent(event: 'result', data: _result));
     await t.pumpAndSettle();
+  });
+
+  test('a general conversation with no message yet is "Rozmowa ogólna" '
+      '(A18 D4)', () {
+    final c = Conversation.fromMap({
+      'conversation_id': 'c-day',
+      'session_id': 's-day',
+      'status': 'open',
+      'created_at': '2026-12-23T09:00:00Z',
+      'event_count': 0,
+      'subject': 'day',
+    });
+    expect(conversationTitle(c), 'Rozmowa ogólna');
+    expect(conversationSubjectLine(c), 'Ogólna');
   });
 }
