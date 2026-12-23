@@ -121,6 +121,7 @@ class _PinsList extends ConsumerWidget {
         for (final (i, p) in items.indexed)
           KeyRow(
             index: i,
+            id: p.recordId,
             onOpen: () => ref.read(pinPaneProvider.notifier).state =
                 PinPaneView(p.recordId),
             onDelete: () => unpinPin(context, ref, p.recordId, p.pinName),

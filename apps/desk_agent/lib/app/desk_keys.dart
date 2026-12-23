@@ -73,9 +73,17 @@ class DeskCommands {
       DeskCommand.copyAnswer => _lastAnswer != null,
       DeskCommand.up || DeskCommand.down => _targets.list != null,
       DeskCommand.open => _targets.list?.current?.row.onOpen != null,
-      DeskCommand.done => _targets.list?.current?.row.onDone != null,
-      DeskCommand.delete => _targets.list?.current?.row.onDelete != null,
+      DeskCommand.done => _listWrite((r) => r.onDone),
+      DeskCommand.delete => _listWrite((r) => r.onDelete),
     };
+  }
+
+  /// Space or ⌘⌫ applies when the row under the cursor has that act and no
+  /// write of the list is on its way (D6).
+  bool _listWrite(Future<void> Function()? Function(KeyRow r) act) {
+    final list = _targets.list;
+    final row = list?.current?.row;
+    return list != null && !list.busy && row != null && act(row) != null;
   }
 
   /// Runs [intent] when it applies; true when it did.
@@ -111,9 +119,11 @@ class DeskCommands {
       case DeskCommand.open:
         _targets.list?.current?.row.onOpen?.call();
       case DeskCommand.done:
-        _targets.list?.current?.row.onDone?.call();
+        final list = _targets.list;
+        list?.act(list.current?.row.onDone);
       case DeskCommand.delete:
-        _targets.list?.current?.row.onDelete?.call();
+        final list = _targets.list;
+        list?.act(list.current?.row.onDelete);
     }
     return true;
   }

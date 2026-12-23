@@ -258,6 +258,7 @@ class _PlacesList extends StatelessWidget {
         for (final (i, p) in data.places.indexed)
           KeyRow(
             index: i,
+            id: p.id,
             onOpen: () => onOpen(p),
             child: _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
           ),

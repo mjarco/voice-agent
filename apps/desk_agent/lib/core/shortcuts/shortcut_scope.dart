@@ -106,18 +106,37 @@ final shortcutTargetsProvider = Provider<ShortcutTargets>(
 
 /// The list cursor of one scope (A24): which row ↑ ↓ point at, and what
 /// Enter, Space and ⌘⌫ do to it. Rows register while they are built, under
-/// their index in the list.
+/// their index in the list and the id of what they show.
+///
+/// The cursor follows the row's id, not its place (A24 D6): when Space or
+/// ⌘⌫ takes the row out of the list, the cursor points at nothing, so a
+/// second press cannot act on the row that moved up into its place. The
+/// next ↑ ↓ go on from where it was. While a Space or ⌘⌫ write is on its
+/// way, [busy] refuses the next one.
 class KeyListController extends ChangeNotifier {
   final Map<int, KeyRowState> _rows = {};
-  int? _cursor;
+  String? _cursorId;
+  int? _cursorIndex;
   bool _movedDown = true;
+  bool _busy = false;
 
-  int? get cursor => _cursor;
+  /// The id of the row under the cursor.
+  String? get cursorId => _cursorId;
   bool get movedDown => _movedDown;
   bool get hasRows => _rows.isNotEmpty;
 
+  /// A Space or ⌘⌫ write is on its way.
+  bool get busy => _busy;
+
   /// The row under the cursor, when it is built.
-  KeyRowState? get current => _cursor == null ? null : _rows[_cursor];
+  KeyRowState? get current {
+    final id = _cursorId;
+    if (id == null) return null;
+    for (final r in _rows.values) {
+      if (r.row.id == id) return r;
+    }
+    return null;
+  }
 
   void _register(int index, KeyRowState row) => _rows[index] = row;
 
@@ -126,22 +145,39 @@ class KeyListController extends ChangeNotifier {
   }
 
   /// One row up ([delta] < 0) or down. The first press shows the cursor on
-  /// the first row (down) or the last built one (up).
+  /// the first row (down) or the last built one (up). When the row under
+  /// the cursor has left the list, ↓ goes to the row now in its place and ↑
+  /// to the one above it.
   void move(int delta) {
     if (_rows.isEmpty) return;
     final keys = _rows.keys.toList()..sort();
-    final c = _cursor;
+    final shown = current;
+    final at = shown?.row.index ?? _cursorIndex;
     int next;
-    if (c == null) {
+    if (at == null) {
       next = delta > 0 ? keys.first : keys.last;
     } else if (delta > 0) {
-      next = keys.firstWhere((k) => k > c, orElse: () => keys.last);
+      next = shown == null
+          ? keys.firstWhere((k) => k >= at, orElse: () => keys.last)
+          : keys.firstWhere((k) => k > at, orElse: () => keys.last);
     } else {
-      next = keys.lastWhere((k) => k < c, orElse: () => keys.first);
+      next = keys.lastWhere((k) => k < at, orElse: () => keys.first);
     }
     _movedDown = delta > 0;
-    _cursor = next;
+    _cursorIndex = next;
+    _cursorId = _rows[next]!.row.id;
     notifyListeners();
+  }
+
+  /// Runs a Space or ⌘⌫ write of the row under the cursor, one at a time.
+  Future<void> act(Future<void> Function()? write) async {
+    if (write == null || _busy) return;
+    _busy = true;
+    try {
+      await write();
+    } finally {
+      _busy = false;
+    }
   }
 }
 
@@ -160,11 +196,13 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
 /// One row of a section's list, for the keys (A24): ↑ ↓ put the cursor on
 /// it (a ring around it, and it scrolls into view), Enter calls [onOpen],
 /// Space [onDone], ⌘⌫ [onDelete]. A null action leaves that key to the rest
-/// of the window.
+/// of the window. [onDone] and [onDelete] finish when their write does, so
+/// the list takes no second one meanwhile (D6).
 class KeyRow extends StatefulWidget {
   const KeyRow({
     super.key,
     required this.index,
+    required this.id,
     this.onOpen,
     this.onDone,
     this.onDelete,
@@ -173,9 +211,13 @@ class KeyRow extends StatefulWidget {
 
   /// The row's place in its section's list, from 0.
   final int index;
+
+  /// What the row shows (an item's, a meal's, a routine's id), unique in
+  /// its list: the cursor follows it.
+  final String id;
   final VoidCallback? onOpen;
-  final VoidCallback? onDone;
-  final VoidCallback? onDelete;
+  final Future<void> Function()? onDone;
+  final Future<void> Function()? onDelete;
   final Widget child;
 
   @override
@@ -216,7 +258,7 @@ class KeyRowState extends State<KeyRow> {
 
   @override
   Widget build(BuildContext context) {
-    final current = _list?.cursor == widget.index;
+    final current = _list?.cursorId == widget.id;
     if (current && !_wasCurrent) {
       final down = _list?.movedDown ?? true;
       WidgetsBinding.instance.addPostFrameCallback((_) {

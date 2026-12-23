@@ -175,6 +175,14 @@ void main() {
       final ctrl = s.group == DeskShortcutGroup.sectionsByControl;
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, ctrl || list, reason: s.keys);
+      // A held Enter, Space or ⌘⌫ acts once; the arrows may repeat (D6).
+      final once = const {
+        DeskCommand.open,
+        DeskCommand.done,
+        DeskCommand.delete,
+      }.contains(s.intent.command);
+      expect(s.activator.includeRepeats, !once,
+          reason: s.keys);
     }
     expect(debugDefaultTargetPlatformOverride, isNull);
   });

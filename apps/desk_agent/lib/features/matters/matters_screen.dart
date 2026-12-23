@@ -133,6 +133,7 @@ class _MattersBody extends ConsumerWidget {
           for (final (i, m) in proposed.indexed)
             KeyRow(
               index: i,
+              id: m.id,
               onOpen: () => openMatter(context, ref, m.id),
               child: _MatterCard(
               matter: m,
@@ -154,6 +155,7 @@ class _MattersBody extends ConsumerWidget {
         for (final (i, m) in items.indexed)
           KeyRow(
             index: proposed.length + i,
+            id: m.id,
             onOpen: () => openMatter(context, ref, m.id),
             child: _MatterCard(matter: m),
           ),

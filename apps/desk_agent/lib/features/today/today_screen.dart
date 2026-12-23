@@ -119,6 +119,7 @@ class _TodayBody extends ConsumerWidget {
             for (final (i, m) in view.matters.items.indexed)
               KeyRow(
                 index: view.agenda.items.length + i,
+                id: 'matter-${m.id}',
                 onOpen: () => requestPage(
                   ref,
                   MatterPageRequest(
@@ -214,6 +215,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     // check (with its Cofnij).
     return KeyRow(
       index: widget.index,
+      id: 'item-${item.key}',
       onOpen: item.isTask && item.routineId.isNotEmpty
           ? () => requestPage(
                 ref,
