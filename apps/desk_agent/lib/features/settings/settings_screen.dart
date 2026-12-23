@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 
 import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -47,8 +48,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Navigator.of(context).maybePop();
   }
 
+  // ⌘↩ saves, as "Zapisz" does (A29).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SubmitScope(onSubmit: _save, child: _page(context));
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ustawienia')),
       body: Center(

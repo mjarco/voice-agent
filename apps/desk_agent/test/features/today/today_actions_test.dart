@@ -258,11 +258,11 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    // No cursor: Tab reaches none of the rows' buttons.
+    // No cursor: the first Tab puts it on the first row and presses none
+    // of its buttons (A29).
     await key(LogicalKeyboardKey.tab);
     expect(_focusedKeys(), isNot(contains(const Key('today-done-r1'))));
 
-    await key(LogicalKeyboardKey.arrowDown);
     final seen = <Key>{};
     for (var i = 0; i < 6; i++) {
       await key(LogicalKeyboardKey.tab);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
 import 'package:desk_agent/features/places/place_editor.dart';
@@ -56,7 +57,10 @@ class _PlaceFormState extends ConsumerState<PlaceForm> {
     final editor = ref.read(placeEditorProvider.notifier);
     final theme = Theme.of(context);
 
-    return ListView(
+    return SubmitScope(
+      // ⌘↩ saves, as "Zapisz" does (A29).
+      onSubmit: state.saving ? null : editor.save,
+      child: ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
         Text(d.isNew ? 'Nowe miejsce' : 'Zmień miejsce',
@@ -195,7 +199,7 @@ class _PlaceFormState extends ConsumerState<PlaceForm> {
           ],
         ),
       ],
-    );
+    ));
   }
 
   Future<void> _confirmDelete(PlaceDraft d) async {

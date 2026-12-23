@@ -35,6 +35,7 @@ class PinsScreen extends ConsumerWidget {
 
     // ⌘N the form of a new pin, ⌘R read again (A24 D3).
     return ShortcutScope(
+      newLabel: 'Nowa pinezka',
       onNew: () =>
           ref.read(pinPaneProvider.notifier).state = const PinPaneForm(),
       onRefresh: refresh,

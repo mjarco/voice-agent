@@ -122,6 +122,7 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
     // ⌘N a new place at the map's centre, ⌘R read again (A24 D3); ⌘L is
     // the search box's own.
     return ShortcutScope(
+      newLabel: 'Nowe miejsce na środku mapy',
       onNew: places.hasValue ? _newAtCentre : null,
       onRefresh: () => ref.invalidate(placesProvider),
       child: Column(

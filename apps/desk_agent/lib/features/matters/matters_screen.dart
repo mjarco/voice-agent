@@ -32,6 +32,7 @@ class MattersScreen extends ConsumerWidget {
     final matters = ref.watch(mattersProvider);
     // ⌘N a new matter, ⌘R read again (A24 D3).
     return ShortcutScope(
+      newLabel: 'Nowa sprawa',
       onNew: () => _newMatter(context, ref),
       onRefresh: () => ref.invalidate(mattersProvider),
       child: Column(

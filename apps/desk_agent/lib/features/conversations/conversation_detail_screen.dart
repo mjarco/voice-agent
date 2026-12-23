@@ -756,7 +756,7 @@ class _Composer extends StatelessWidget {
                   // Enter sends without dropping the cursor (A15 D5).
                   onEditingComplete: () {},
                   decoration: const InputDecoration(
-                    hintText: 'Napisz wiadomość…',
+                    hintText: 'Napisz wiadomość…  (⌘L)',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),

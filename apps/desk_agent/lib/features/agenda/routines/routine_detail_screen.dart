@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
@@ -91,8 +92,14 @@ class RoutineDetailScreen extends ConsumerWidget {
     );
   }
 
+  // ⌘R reads the routine again (A29).
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => ShortcutScope(
+    onRefresh: () => ref.invalidate(routineDetailProvider(routineId)),
+    child: _page(context, ref),
+  );
+
+  Widget _page(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(routineDetailProvider(routineId));
     // Taken now: the talk may close after this page is gone.
     final container = ProviderScope.containerOf(context, listen: false);

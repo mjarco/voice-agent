@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
+
+import '../../../app/keys.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -61,6 +65,19 @@ void main() {
       expect(find.text('pn, śr · o 08:00'), findsOneWidget);
     });
 
+    testWidgets('↓ Enter opens a routine, ⌘N the form (A29)', (tester) async {
+      final repo = FakeRoutinesRepository()
+        ..routines = [sampleRoutine(id: 'a', name: 'Leki')];
+      await _pump(tester, repo, const DeskKeys(child: RoutinesScreen()));
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(RoutineDetailScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.byType(RoutineFormScreen), findsOneWidget);
+    });
+
     testWidgets('a routine held by a closed matter has its own group, no '
         'pause or resume', (tester) async {
       final repo = FakeRoutinesRepository()
@@ -73,10 +90,7 @@ void main() {
           ),
         ];
       await _pump(tester, repo, const RoutinesScreen());
-      expect(
-        find.text('Wstrzymane, bo sprawa zamknięta (1)'),
-        findsOneWidget,
-      );
+      expect(find.text('Wstrzymane, bo sprawa zamknięta (1)'), findsOneWidget);
       expect(find.text('Wstrzymane (1)'), findsNothing);
       expect(find.textContaining('sprawa zamknięta'), findsNWidgets(2));
       expect(find.byKey(const Key('routine-resume-h')), findsNothing);

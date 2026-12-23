@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
@@ -32,7 +33,12 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
   @override
   Widget build(BuildContext context) {
     final own = ref.watch(ownMealsProvider);
-    return Scaffold(
+    // ⌘N a new recipe, ⌘R read again, ↑ ↓ Enter over the recipes (A29).
+    return ShortcutScope(
+      onNew: _new,
+      newLabel: 'Nowy przepis',
+      onRefresh: () => ref.invalidate(ownMealsProvider),
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Przepisy'),
         actions: [
@@ -106,18 +112,25 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
               if (all.isNotEmpty)
                 Text(plural(shown.length, 'przepis', 'przepisy', 'przepisów'),
                     style: Theme.of(context).textTheme.labelMedium),
-              for (final m in shown)
-                ListTile(
-                  key: Key('recipe-row-${m.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(m.name),
-                  subtitle: m.tags.isEmpty ? null : Text(m.tags.join(' · ')),
-                  trailing: Text('${m.estimate.label} kcal'),
-                  onTap: () => openRecipe(context, m),
+              for (final (i, m) in shown.indexed)
+                KeyRow(
+                  index: i,
+                  id: 'recipe-${m.id}',
+                  onOpen: () => openRecipe(context, m),
+                  child: ListTile(
+                    key: Key('recipe-row-${m.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(m.name),
+                    subtitle:
+                        m.tags.isEmpty ? null : Text(m.tags.join(' · ')),
+                    trailing: Text('${m.estimate.label} kcal'),
+                    onTap: () => openRecipe(context, m),
+                  ),
                 ),
             ],
           );
         },
+      ),
       ),
     );
   }

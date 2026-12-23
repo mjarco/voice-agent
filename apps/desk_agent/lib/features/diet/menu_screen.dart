@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
@@ -14,8 +15,14 @@ import 'package:desk_agent/features/diet/meal_dialogs.dart';
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
 
+  // ⌘R reads the menu again (A29).
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => ShortcutScope(
+    onRefresh: () => ref.invalidate(dietMenuProvider),
+    child: _page(context, ref),
+  );
+
+  Widget _page(BuildContext context, WidgetRef ref) {
     final menu = ref.watch(dietMenuProvider);
     final n = ref.watch(dietClockProvider)();
     final today = DateTime(n.year, n.month, n.day);

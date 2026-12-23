@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
@@ -13,8 +14,14 @@ import 'package:desk_agent/features/diet/diet_providers.dart';
 class TargetScreen extends ConsumerWidget {
   const TargetScreen({super.key});
 
+  // ⌘R reads the targets again (A29).
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => ShortcutScope(
+    onRefresh: () => ref.invalidate(dietTargetsProvider),
+    child: _page(context, ref),
+  );
+
+  Widget _page(BuildContext context, WidgetRef ref) {
     final targets = ref.watch(dietTargetsProvider);
     final n = ref.watch(dietClockProvider)();
     final today = dayKey(n);

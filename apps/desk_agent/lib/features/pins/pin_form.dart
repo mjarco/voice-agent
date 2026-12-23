@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
@@ -267,7 +268,10 @@ class _PinFormState extends ConsumerState<PinForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return CallbackShortcuts(
+    return SubmitScope(
+      // ⌘↩ saves too, beside ⌘S (A29).
+      onSubmit: _canSave ? _save : null,
+      child: CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
@@ -361,6 +365,6 @@ class _PinFormState extends ConsumerState<PinForm> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

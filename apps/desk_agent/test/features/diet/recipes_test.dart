@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/recipe_form_screen.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
 
+import '../../app/keys.dart';
 import 'fake_diet_repository.dart';
 
 Widget _host(FakeDietRepository repo, Widget home) => ProviderScope(
@@ -130,6 +133,29 @@ void main() {
   });
 
   group('the form', () {
+    testWidgets('↓ Enter opens a recipe, ⌘N a new one (A29)', (t) async {
+      await t.pumpWidget(_host(repo, const DeskKeys(child: RecipesScreen())));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+      expect(find.byType(RecipeScreen), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.byType(RecipeFormScreen), findsOneWidget);
+    });
+
+    testWidgets('⌘↩ in the form saves as Zapisz does (A29)', (t) async {
+      // The app's window keys hold every page; here the form under them.
+      await t.pumpWidget(
+          _host(repo, const DeskKeys(child: RecipeFormScreen())));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('recipe-name')), 'Placki');
+      await press(t, LogicalKeyboardKey.enter, meta: true);
+      // The form's own check answers, as after a click on Zapisz.
+      expect(find.text('Przepis potrzebuje kcal na porcję.'), findsOneWidget);
+    });
+
     testWidgets('a new recipe needs a name, kcal and an ingredient',
         (t) async {
       await t.pumpWidget(_host(repo, const RecipeFormScreen()));

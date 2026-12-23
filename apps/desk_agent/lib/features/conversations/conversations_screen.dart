@@ -71,6 +71,7 @@ class ConversationsScreen extends ConsumerWidget {
     // ⌘N a new general conversation ("Ogólna"), the cursor in its field;
     // ⌘R read again (A24 D3). The other subjects stay in "Nowa".
     return ShortcutScope(
+      newLabel: 'Nowa rozmowa',
       onNew: () async {
         final container = ProviderScope.containerOf(context, listen: false);
         await Navigator.of(context).push(MaterialPageRoute<void>(

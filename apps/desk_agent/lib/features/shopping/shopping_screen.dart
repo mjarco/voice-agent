@@ -248,6 +248,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     // ⌘N and ⌘L both put the cursor in the add field: a new item is typed
     // there. ⌘R reads again (A24 D3).
     return ShortcutScope(
+      newLabel: 'Do pola dodawania',
       onNew: _focus.requestFocus,
       onFocusField: _focus.requestFocus,
       onRefresh: () => _controller.retry(),
@@ -359,7 +360,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _save(),
                   decoration: const InputDecoration(
-                    hintText: 'Dodaj do listy…',
+                    hintText: 'Dodaj do listy…  (⌘L)',
                     counterText: '',
                     isDense: true,
                     border: OutlineInputBorder(),

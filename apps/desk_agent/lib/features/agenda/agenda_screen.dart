@@ -32,6 +32,7 @@ class AgendaScreen extends ConsumerWidget {
     final agenda = ref.watch(agendaProvider);
     // ⌘N a new routine, ⌘R read again (A24 D3).
     return ShortcutScope(
+      newLabel: 'Nowa rutyna albo zadanie',
       onNew: () async {
         final container = ProviderScope.containerOf(context, listen: false);
         if (await openRoutineForm(context, ref) != null) {
