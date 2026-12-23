@@ -14,6 +14,7 @@ import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
@@ -85,6 +86,19 @@ class DeskAgentApp extends ConsumerWidget {
         ),
         useMaterial3: true,
       ),
+      // ⌘+ ⌘− ⌘0: the text's size over the system's (A28 D2).
+      builder: (context, child) {
+        final scale = ref.watch(textSizeProvider);
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: TextScaler.linear(
+              media.textScaler.scale(1) * scale,
+            ),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const RootWindow(),
     );
   }

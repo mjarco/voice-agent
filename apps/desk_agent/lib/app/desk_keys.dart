@@ -9,6 +9,7 @@ import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 
@@ -49,6 +50,16 @@ class DeskCommands {
     if (_dialogOpen) return false;
     if (intent.yieldsToText && focusInText()) return false;
     final command = intent.command;
+    final size = _ref.read(textSizeProvider.notifier);
+    switch (command) {
+      case DeskCommand.textBigger:
+        return size.canGrow;
+      case DeskCommand.textSmaller:
+        return size.canShrink;
+      case DeskCommand.textNormal:
+        return _ref.read(textSizeProvider) != TextSizeController.normal;
+      default:
+    }
     if (_popover) {
       return switch (command) {
         DeskCommand.section ||
@@ -76,6 +87,9 @@ class DeskCommands {
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
       DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
       DeskCommand.delete => _listWrite((r) => r.onDelete),
+      DeskCommand.textBigger ||
+      DeskCommand.textSmaller ||
+      DeskCommand.textNormal => true,
     };
   }
 
@@ -100,6 +114,18 @@ class DeskCommands {
   /// Runs [intent] when it applies; true when it did.
   bool run(DeskIntent intent) {
     if (!allowed(intent)) return false;
+    switch (intent.command) {
+      case DeskCommand.textBigger:
+        _ref.read(textSizeProvider.notifier).grow();
+        return true;
+      case DeskCommand.textSmaller:
+        _ref.read(textSizeProvider.notifier).shrink();
+        return true;
+      case DeskCommand.textNormal:
+        _ref.read(textSizeProvider.notifier).reset();
+        return true;
+      default:
+    }
     if (_popover) {
       _runInPopover(intent);
       return true;
@@ -135,6 +161,10 @@ class DeskCommands {
       case DeskCommand.delete:
         final list = _targets.list;
         list?.act(list.current?.row.onDelete);
+      case DeskCommand.textBigger:
+      case DeskCommand.textSmaller:
+      case DeskCommand.textNormal:
+      // Run above, in the popover too.
     }
     return true;
   }

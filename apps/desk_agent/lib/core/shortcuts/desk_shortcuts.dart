@@ -47,6 +47,11 @@ enum DeskCommand {
 
   /// The list of shortcuts.
   shortcuts,
+
+  /// The window's text one step bigger, smaller, or back to normal (A28 D2).
+  textBigger,
+  textSmaller,
+  textNormal,
 }
 
 /// The intent every desk shortcut sends: [command], and for a section switch
@@ -90,6 +95,7 @@ enum DeskShortcutGroup {
   section('W sekcji'),
   list('Lista'),
   answer('Odpowiedź agenta'),
+  view('Widok'),
   window('Okno');
 
   const DeskShortcutGroup(this.label);
@@ -224,6 +230,24 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.answer,
   ),
   const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.equal, meta: true),
+    DeskIntent(DeskCommand.textBigger),
+    'Większy tekst',
+    DeskShortcutGroup.view,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.minus, meta: true),
+    DeskIntent(DeskCommand.textSmaller),
+    'Mniejszy tekst',
+    DeskShortcutGroup.view,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.digit0, meta: true),
+    DeskIntent(DeskCommand.textNormal),
+    'Zwykły rozmiar tekstu',
+    DeskShortcutGroup.view,
+  ),
+  const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.comma, meta: true),
     DeskIntent(DeskCommand.settings),
     'Ustawienia…',
@@ -237,9 +261,22 @@ final List<DeskShortcut> deskShortcuts = [
   ),
 ];
 
-/// The window's key bindings: every shortcut of [deskShortcuts].
+/// Other keys for a shortcut of the table, not listed: ⌘+ typed with Shift
+/// (⌘⇧=) and the keypad's + and − (A28 D2).
+const Map<SingleActivator, DeskIntent> _aliases = {
+  SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
+      DeskIntent(DeskCommand.textBigger),
+  SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true):
+      DeskIntent(DeskCommand.textBigger),
+  SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
+      DeskIntent(DeskCommand.textSmaller),
+};
+
+/// The window's key bindings: every shortcut of [deskShortcuts], and the
+/// aliases.
 Map<ShortcutActivator, Intent> get deskKeyBindings => {
   for (final s in deskShortcuts) s.activator: s.intent,
+  ..._aliases,
 };
 
 /// The shortcut that sends [intent], for a menu item or a tooltip.
@@ -267,5 +304,7 @@ String _keyName(LogicalKeyboardKey k) {
   if (k == LogicalKeyboardKey.bracketLeft) return '[';
   if (k == LogicalKeyboardKey.comma) return ',';
   if (k == LogicalKeyboardKey.slash) return '/';
+  if (k == LogicalKeyboardKey.equal) return '+';
+  if (k == LogicalKeyboardKey.minus) return '−';
   return k.keyLabel.toUpperCase();
 }

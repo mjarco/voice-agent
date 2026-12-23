@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
@@ -76,6 +78,32 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyS, control: true);
     expect(container.read(selectedSectionProvider), DeskSection.sprawy);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('⌘+ ⌘− ⌘0 change the text size and keep it (A28 D2)', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = await pumpApp(tester);
+    double scale() => MediaQuery.of(tester.element(find.byType(HomeShell)))
+        .textScaler
+        .scale(1);
+    expect(scale(), 1.0);
+
+    await press(tester, LogicalKeyboardKey.equal, meta: true);
+    expect(scale(), 1.1);
+    await press(tester, LogicalKeyboardKey.equal, meta: true, shift: true);
+    expect(scale(), 1.2);
+    await press(tester, LogicalKeyboardKey.minus, meta: true);
+    expect(scale(), 1.1);
+    expect(
+      (await SharedPreferences.getInstance())
+          .getDouble(TextSizeController.prefsKey),
+      1.1,
+    );
+    await press(tester, LogicalKeyboardKey.digit0, meta: true);
+    expect(scale(), 1.0);
+    expect(container.read(textSizeProvider), 1.0);
+  });
 
   testWidgets('⌘, opens Settings beside the rail, once', (tester) async {
     await pumpApp(tester);
@@ -175,7 +203,7 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 13);
+    expect(deskShortcuts.length, 8 + 8 + 16);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
