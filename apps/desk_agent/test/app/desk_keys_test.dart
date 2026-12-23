@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
@@ -52,8 +54,8 @@ void main() {
     );
   });
 
-  testWidgets('in a text field Ctrl + letter is the field\'s own key, ⌘1 still '
-      'switches', (tester) async {
+  testWidgets('in a text field Ctrl + a section letter switches too (A28 D1), '
+      'other Ctrl keys stay the field\'s', (tester) async {
     final container = await pumpApp(tester);
     final field = TextEditingController(text: 'ala ma kota');
     addTearDown(field.dispose);
@@ -67,19 +69,141 @@ void main() {
     field.selection = const TextSelection.collapsed(offset: 7);
     await tester.pump();
 
-    // ⌃A: on macOS the cursor goes to the line's start; the section stays.
-    await press(tester, LogicalKeyboardKey.keyA, control: true);
+    // ⌃E is no section's letter: on macOS the cursor goes to the line's end.
+    await press(tester, LogicalKeyboardKey.keyE, control: true);
     expect(container.read(selectedSectionProvider), DeskSection.dzis);
-    expect(field.selection, const TextSelection.collapsed(offset: 0));
+    expect(field.selection.baseOffset, 11);
 
-    // ⌃S has no use in the field, and still does not switch (the rule is
-    // the focus, not the key).
+    // ⌃S is Sprawy's letter: it switches, the field's focus or not.
     await press(tester, LogicalKeyboardKey.keyS, control: true);
-    expect(container.read(selectedSectionProvider), DeskSection.dzis);
-
-    await press(tester, LogicalKeyboardKey.digit2, meta: true);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(container.read(selectedSectionProvider), DeskSection.sprawy);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('⌘+ ⌘− ⌘0 change the text size and keep it (A28 D2)', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = await pumpApp(tester);
+    double scale() => MediaQuery.of(tester.element(find.byType(HomeShell)))
+        .textScaler
+        .scale(1);
+    expect(scale(), 1.0);
+
+    await press(tester, LogicalKeyboardKey.equal, meta: true);
+    expect(scale(), 1.1);
+    await press(tester, LogicalKeyboardKey.equal, meta: true, shift: true);
+    expect(scale(), 1.2);
+    await press(tester, LogicalKeyboardKey.minus, meta: true);
+    expect(scale(), 1.1);
+    expect(
+      (await SharedPreferences.getInstance())
+          .getDouble(TextSizeController.prefsKey),
+      1.1,
+    );
+    await press(tester, LogicalKeyboardKey.digit0, meta: true);
+    expect(scale(), 1.0);
+    expect(container.read(textSizeProvider), 1.0);
+  });
+
+  testWidgets('⌘[ goes back to the page under, then to the section shown '
+      'before (A28 D3)', (tester) async {
+    final container = await pumpApp(tester);
+    DeskSection shown() => container.read(selectedSectionProvider);
+
+    await press(tester, LogicalKeyboardKey.digit3, meta: true);
+    await press(tester, LogicalKeyboardKey.comma, meta: true);
+    await press(tester, LogicalKeyboardKey.digit5, meta: true);
+    expect(shown(), DeskSection.rozmowy);
+
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.sprawy);
+    // A section comes back on its first screen (A18 D1): Settings, opened
+    // over Sprawy, was dropped by the switch.
+    expect(find.byType(SettingsScreen), findsNothing);
+    await press(tester, LogicalKeyboardKey.comma, meta: true);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(shown(), DeskSection.sprawy);
+
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.dzis);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.dzis);
+  });
+
+  testWidgets('Tab goes round the reactions of the row under the cursor '
+      'only; ↓ and Esc give the focus back (A28 D4)', (tester) async {
+    await pumpApp(tester);
+    final pressed = <String>[];
+    Widget row(int i) => KeyRow(
+          index: i,
+          id: 'r$i',
+          child: Row(children: [
+            Text('wiersz $i'),
+            TextButton(
+              onPressed: () => pressed.add('a$i'),
+              child: Text('a$i'),
+            ),
+            TextButton(
+              onPressed: () => pressed.add('b$i'),
+              child: Text('b$i'),
+            ),
+          ]),
+        );
+    Navigator.of(tester.element(find.byType(TodayScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShortcutScope(
+          child: Scaffold(
+            body: Column(children: [
+              TextButton(onPressed: () {}, child: const Text('nagłówek')),
+              row(0),
+              row(1),
+            ]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String? focused() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      if (c == null) return null;
+      final t = find
+          .descendant(of: find.byWidget(c.widget), matching: find.byType(Text))
+          .evaluate();
+      return t.isEmpty ? null : (t.first.widget as Text).data;
+    }
+
+    // No cursor: Tab walks the page, never into a row.
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'nagłówek');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), isNot(anyOf('a0', 'b0', 'a1', 'b1')));
+    // The cursor on row 1: Tab goes a1, b1, a1; ⇧Tab back to b1.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a1');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'b1');
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a1');
+    await press(tester, LogicalKeyboardKey.tab, shift: true);
+    expect(focused(), 'b1');
+    // Space presses the reaction, not the row's done.
+    await press(tester, LogicalKeyboardKey.space);
+    expect(pressed, ['b1']);
+
+    // ↑ moves the cursor and takes the focus off the button.
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(), isNot('b1'));
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(focused(), 'a0');
+    // Esc gives the focus back and stays on the page.
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(focused(), isNot('a0'));
+    expect(find.text('nagłówek'), findsOneWidget);
+  });
 
   testWidgets('⌘, opens Settings beside the rail, once', (tester) async {
     await pumpApp(tester);
@@ -176,14 +300,13 @@ void main() {
     expect(find.byType(ShortcutList), findsNothing);
   });
 
-  test('the table: each key once, the Ctrl family yields to text', () {
+  test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 13);
+    expect(deskShortcuts.length, 8 + 8 + 18);
     for (final s in deskShortcuts) {
-      final ctrl = s.group == DeskShortcutGroup.sectionsByControl;
       final list = s.group == DeskShortcutGroup.list;
-      expect(s.intent.yieldsToText, ctrl || list, reason: s.keys);
+      expect(s.intent.yieldsToText, list, reason: s.keys);
       // A held Enter, Space or ⌘⌫ acts once; the arrows may repeat (D6).
       final once = const {
         DeskCommand.open,

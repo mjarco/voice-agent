@@ -22,7 +22,8 @@ enum DeskCommand {
   /// Read the section again.
   refresh,
 
-  /// Back from a page (⌘[).
+  /// Back to the previous view (⌘[): the page under, else the section
+  /// shown before (A28 D3).
   back,
 
   /// Esc: stop an answer being written, else back from a page, else leave
@@ -42,16 +43,28 @@ enum DeskCommand {
   /// Delete or remove the row under the cursor, with undo.
   delete,
 
+  /// Tab and ⇧Tab: the focus to the next or previous reaction (button, link)
+  /// of the row under the cursor (A28 D4).
+  nextReaction,
+  previousReaction,
+
   /// Copy the agent's last answer.
   copyAnswer,
 
   /// The list of shortcuts.
   shortcuts,
+
+  /// The window's text one step bigger, smaller, or back to normal (A28 D2).
+  textBigger,
+  textSmaller,
+  textNormal,
 }
 
 /// The intent every desk shortcut sends: [command], and for a section switch
-/// the [section]. [byControl] marks the Ctrl+letter family, which gives way to
-/// a text field's own Ctrl editing keys (A24 D1).
+/// the [section]. [byControl] marks the Ctrl+letter family. It no longer gives
+/// way to a text field's own Ctrl editing keys (A24 D1): the owner wants it in
+/// a thread's field too (A28 D1), so ⌃A, ⌃D, ⌃J, ⌃M, ⌃P, ⌃R, ⌃S and ⌃Z switch
+/// sections there and the rest (⌃E, ⌃K, ⌃F, ⌃B, ⌃N…) stay the field's.
 @immutable
 class DeskIntent extends Intent {
   const DeskIntent(this.command, {this.section, this.byControl = false});
@@ -60,15 +73,17 @@ class DeskIntent extends Intent {
   final DeskSection? section;
   final bool byControl;
 
-  /// Keys a text field uses itself: the Ctrl+letter family and the list
-  /// keys. Off while the focus is in an editable text field (A24 D1).
+  /// Keys a text field uses itself: the list keys. Off while the focus is in
+  /// an editable text field (A24 D1; the Ctrl+letter family left this list
+  /// in A28 D1).
   bool get yieldsToText =>
-      byControl ||
       command == DeskCommand.up ||
       command == DeskCommand.down ||
       command == DeskCommand.open ||
       command == DeskCommand.done ||
-      command == DeskCommand.delete;
+      command == DeskCommand.delete ||
+      command == DeskCommand.nextReaction ||
+      command == DeskCommand.previousReaction;
 
   @override
   bool operator ==(Object other) =>
@@ -88,6 +103,7 @@ enum DeskShortcutGroup {
   section('W sekcji'),
   list('Lista'),
   answer('Odpowiedź agenta'),
+  view('Widok'),
   window('Okno');
 
   const DeskShortcutGroup(this.label);
@@ -172,7 +188,7 @@ final List<DeskShortcut> deskShortcuts = [
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true),
     DeskIntent(DeskCommand.back),
-    'Wstecz',
+    'Wstecz (poprzedni widok)',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(
@@ -216,10 +232,40 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.tab),
+    DeskIntent(DeskCommand.nextReaction),
+    'Następna reakcja wiersza',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.tab, shift: true),
+    DeskIntent(DeskCommand.previousReaction),
+    'Poprzednia reakcja wiersza',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true),
     DeskIntent(DeskCommand.copyAnswer),
     'Kopiuj ostatnią odpowiedź',
     DeskShortcutGroup.answer,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.equal, meta: true),
+    DeskIntent(DeskCommand.textBigger),
+    'Większy tekst',
+    DeskShortcutGroup.view,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.minus, meta: true),
+    DeskIntent(DeskCommand.textSmaller),
+    'Mniejszy tekst',
+    DeskShortcutGroup.view,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.digit0, meta: true),
+    DeskIntent(DeskCommand.textNormal),
+    'Zwykły rozmiar tekstu',
+    DeskShortcutGroup.view,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.comma, meta: true),
@@ -235,9 +281,22 @@ final List<DeskShortcut> deskShortcuts = [
   ),
 ];
 
-/// The window's key bindings: every shortcut of [deskShortcuts].
+/// Other keys for a shortcut of the table, not listed: ⌘+ typed with Shift
+/// (⌘⇧=) and the keypad's + and − (A28 D2).
+const Map<SingleActivator, DeskIntent> _aliases = {
+  SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
+      DeskIntent(DeskCommand.textBigger),
+  SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true):
+      DeskIntent(DeskCommand.textBigger),
+  SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
+      DeskIntent(DeskCommand.textSmaller),
+};
+
+/// The window's key bindings: every shortcut of [deskShortcuts], and the
+/// aliases.
 Map<ShortcutActivator, Intent> get deskKeyBindings => {
   for (final s in deskShortcuts) s.activator: s.intent,
+  ..._aliases,
 };
 
 /// The shortcut that sends [intent], for a menu item or a tooltip.
@@ -257,6 +316,7 @@ String describeKeys(SingleActivator a) {
 
 String _keyName(LogicalKeyboardKey k) {
   if (k == LogicalKeyboardKey.escape) return 'Esc';
+  if (k == LogicalKeyboardKey.tab) return 'Tab';
   if (k == LogicalKeyboardKey.arrowUp) return '↑';
   if (k == LogicalKeyboardKey.arrowDown) return '↓';
   if (k == LogicalKeyboardKey.enter) return '↩';
@@ -265,5 +325,7 @@ String _keyName(LogicalKeyboardKey k) {
   if (k == LogicalKeyboardKey.bracketLeft) return '[';
   if (k == LogicalKeyboardKey.comma) return ',';
   if (k == LogicalKeyboardKey.slash) return '/';
+  if (k == LogicalKeyboardKey.equal) return '+';
+  if (k == LogicalKeyboardKey.minus) return '−';
   return k.keyLabel.toUpperCase();
 }

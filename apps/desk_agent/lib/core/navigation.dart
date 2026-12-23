@@ -54,6 +54,65 @@ void selectSection(WidgetRef ref, DeskSection section) {
   ref.read(selectedSectionProvider.notifier).state = section;
 }
 
+/// The sections shown before the one shown now, newest last (A28 D3): ⌘[ on
+/// a section's first screen goes back to the section left, as a browser's
+/// Back does. Fed by every change of [selectedSectionProvider], whoever makes
+/// it (the rail, a key, a notification, a talk opened elsewhere).
+class SectionHistory {
+  final List<DeskSection> _back = [];
+  bool _returning = false;
+
+  static const _limit = 30;
+
+  void _changed(DeskSection? from, DeskSection to) {
+    if (from == null || from == to) return;
+    if (_returning) {
+      _returning = false;
+      return;
+    }
+    _back.add(from);
+    if (_back.length > _limit) _back.removeAt(0);
+  }
+
+  /// The section to go back to from [shown], taken off the list; null when
+  /// there is none.
+  DeskSection? _takeBack(DeskSection shown) {
+    while (_back.isNotEmpty) {
+      final s = _back.removeLast();
+      if (s != shown) return s;
+    }
+    return null;
+  }
+
+  bool canGoBack(DeskSection shown) => _back.any((s) => s != shown);
+}
+
+final sectionHistoryProvider = Provider<SectionHistory>((ref) {
+  final history = SectionHistory();
+  ref.listen<DeskSection>(
+    selectedSectionProvider,
+    (from, to) => history._changed(from, to),
+  );
+  return history;
+});
+
+/// Back to the previous view (⌘[, the mouse's back button; A28 D3): the page
+/// under the one shown in the section, else the section shown before. True
+/// when there was somewhere to go.
+bool goBack(WidgetRef ref) {
+  final navigator = currentSectionNavigator(ref);
+  if (navigator != null && navigator.canPop()) {
+    navigator.maybePop();
+    return true;
+  }
+  final history = ref.read(sectionHistoryProvider);
+  final previous = history._takeBack(ref.read(selectedSectionProvider));
+  if (previous == null) return false;
+  history._returning = true;
+  ref.read(selectedSectionProvider.notifier).state = previous;
+  return true;
+}
+
 /// The app's root navigator, where dialogs open over the whole window. The
 /// shortcuts read it to know a dialog is open (A24).
 final rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(

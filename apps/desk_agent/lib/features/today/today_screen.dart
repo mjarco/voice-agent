@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:pa_core/core/models/triage.dart';
 
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -40,25 +41,25 @@ class TodayScreen extends ConsumerWidget {
     return ShortcutScope(
       onRefresh: refresh,
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          title: 'Dziś',
-          onRefresh: refresh,
-          busy: today.isLoading,
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: today.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => SectionError(
-              message: '$e',
-              onRetry: () => ref.invalidate(todayProvider),
-            ),
-            data: (view) => _TodayBody(view: view),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Dziś',
+            onRefresh: refresh,
+            busy: today.isLoading,
           ),
-        ),
-      ],
+          const Divider(height: 1),
+          Expanded(
+            child: today.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => SectionError(
+                message: '$e',
+                onRetry: () => ref.invalidate(todayProvider),
+              ),
+              data: (view) => _TodayBody(view: view),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -74,7 +75,18 @@ class _TodayBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final pending =
-        ref.watch(eveningPendingProvider).valueOrNull ?? const <PendingUtterance>[];
+        ref.watch(eveningPendingProvider).valueOrNull ??
+        const <PendingUtterance>[];
+    // One sequence for the list keys, in the order the blocks stand (A28
+    // D5): the agenda, the next step, the words for the evening, the
+    // matters. A row's buttons are its reactions, reached by Tab on the row
+    // under the cursor (D4); an open triage's two buttons belong to its
+    // commitment's row.
+    final agenda = view.agenda.items;
+    final step = view.nextStep;
+    final stepIndex = agenda.length;
+    final pendingStart = stepIndex + (step == null ? 0 : 1);
+    final mattersStart = pendingStart + pending.length;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
@@ -88,23 +100,24 @@ class _TodayBody extends ConsumerWidget {
           title: 'Agenda',
           line: view.agenda.line,
           children: [
-            for (final (i, item) in view.agenda.items.indexed) ...[
-              _AgendaTile(index: i, item: item),
-              if (triages[item.routineId] case final t?)
-                TriageButtons(
-                  triage: t,
-                  onChanged: () => ref.invalidate(todayProvider),
-                ),
-            ],
+            for (final (i, item) in agenda.indexed)
+              _AgendaTile(
+                index: i,
+                item: item,
+                triage: triages[item.routineId],
+              ),
           ],
         ),
-        if (view.nextStep case final step?) _NextStepCard(step: step),
+        if (step != null) _NextStepCard(index: stepIndex, step: step),
         if (pending.isNotEmpty)
           SectionCard(
             icon: Icons.nightlight_outlined,
             title: 'Na wieczór',
             line: 'Agent nie wiedział, co z tym zrobić. Wybierz albo „Nic”.',
-            children: [for (final p in pending) _PendingTile(item: p)],
+            children: [
+              for (final (i, p) in pending.indexed)
+                _PendingTile(index: pendingStart + i, item: p),
+            ],
           ),
         SectionCard(
           icon: Icons.restaurant_outlined,
@@ -115,15 +128,16 @@ class _TodayBody extends ConsumerWidget {
           icon: Icons.topic_outlined,
           title: 'Sprawy',
           children: [
-            // Enter on a matter opens its page (A24 D4); the rows go on
-            // after the agenda's.
+            // Enter on a matter opens its page (A24 D4).
             for (final (i, m) in view.matters.items.indexed)
               KeyRow(
-                index: view.agenda.items.length + i,
+                index: mattersStart + i,
                 id: 'matter-${m.id}',
                 onOpen: () {
-                  final container =
-                      ProviderScope.containerOf(context, listen: false);
+                  final container = ProviderScope.containerOf(
+                    context,
+                    listen: false,
+                  );
                   requestPage(
                     ref,
                     MatterPageRequest(
@@ -151,11 +165,14 @@ class _TodayBody extends ConsumerWidget {
 }
 
 class _AgendaTile extends ConsumerStatefulWidget {
-  const _AgendaTile({required this.index, required this.item});
+  const _AgendaTile({required this.index, required this.item, this.triage});
 
   /// The row's place for the list keys (A24 D4).
   final int index;
   final TodayItem item;
+
+  /// The open triage of the row's commitment: its buttons under the row.
+  final Triage? triage;
 
   @override
   ConsumerState<_AgendaTile> createState() => _AgendaTileState();
@@ -176,23 +193,26 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
     final container = ProviderScope.containerOf(context, listen: false);
     try {
       await repo.run(action);
-      messenger?.showSnackBar(SnackBar(
-        content: Text('$done: ${widget.item.title}'),
-        action: undo == null
-            ? null
-            : SnackBarAction(
-                label: 'Cofnij',
-                onPressed: () async {
-                  try {
-                    await repo.run(undo);
-                  } on Object catch (e) {
-                    messenger.showSnackBar(
-                        SnackBar(content: Text('Nie cofnięto: $e')));
-                  }
-                  container.invalidate(todayProvider);
-                },
-              ),
-      ));
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text('$done: ${widget.item.title}'),
+          action: undo == null
+              ? null
+              : SnackBarAction(
+                  label: 'Cofnij',
+                  onPressed: () async {
+                    try {
+                      await repo.run(undo);
+                    } on Object catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Nie cofnięto: $e')),
+                      );
+                    }
+                    container.invalidate(todayProvider);
+                  },
+                ),
+        ),
+      );
     } on Object catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('$failed: $e')));
     } finally {
@@ -225,70 +245,81 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       id: 'item-${item.key}',
       onOpen: item.isTask && item.routineId.isNotEmpty
           ? () => requestPage(
-                ref,
-                RoutinePageRequest(item.routineId, onClosed: reread),
-              )
+              ref,
+              RoutinePageRequest(item.routineId, onClosed: reread),
+            )
           : null,
       onDone: done == null || _busy
           ? null
           : () => _run(done, 'Zrobione', 'Nie odhaczono'),
-      child: ListTile(
-      dense: true,
-      leading: Icon(
-        item.isTask ? Icons.check_circle_outline : Icons.schedule,
-        color: item.overdue ? theme.colorScheme.error : null,
-      ),
-      title: Text(item.title),
-      subtitle: CommitmentSubtitle.maybe(
-        note: item.note,
-        matter: matterId == null
-            ? null
-            : CommitmentMatterLink(
-                key: Key('today-matter-${item.key}'),
-                matterId: matterId,
-                matterTitle: matter?.matterTitle ?? '',
-                onClosed: reread,
-              ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (item.time.isNotEmpty) Text(item.time),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else ...[
-            if (done != null)
-              IconButton(
-                key: Key('today-done-${item.key}'),
-                tooltip: 'Zrobione',
-                icon: const Icon(Icons.check),
-                onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
-              ),
-            if (skip != null)
-              IconButton(
-                key: Key('today-skip-${item.key}'),
-                tooltip: 'Pomiń',
-                icon: const Icon(Icons.redo),
-                onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
-              ),
-          ],
-          // A task only: a meeting is not a commitment to talk through.
-          if (item.isTask)
-            TalkAboutButton(
-              key: Key('today-talk-${item.key}'),
-              name: item.title,
-              matterId: matterId,
-              matterTitle: matter?.matterTitle,
-              onClosed: reread,
+          ListTile(
+            dense: true,
+            leading: Icon(
+              item.isTask ? Icons.check_circle_outline : Icons.schedule,
+              color: item.overdue ? theme.colorScheme.error : null,
+            ),
+            title: Text(item.title),
+            subtitle: CommitmentSubtitle.maybe(
+              note: item.note,
+              matter: matterId == null
+                  ? null
+                  : CommitmentMatterLink(
+                      key: Key('today-matter-${item.key}'),
+                      matterId: matterId,
+                      matterTitle: matter?.matterTitle ?? '',
+                      onClosed: reread,
+                    ),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (item.time.isNotEmpty) Text(item.time),
+                if (_busy)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else ...[
+                  if (done != null)
+                    IconButton(
+                      key: Key('today-done-${item.key}'),
+                      tooltip: 'Zrobione',
+                      icon: const Icon(Icons.check),
+                      onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
+                    ),
+                  if (skip != null)
+                    IconButton(
+                      key: Key('today-skip-${item.key}'),
+                      tooltip: 'Pomiń',
+                      icon: const Icon(Icons.redo),
+                      onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
+                    ),
+                ],
+                // A task only: a meeting is not a commitment to talk through.
+                if (item.isTask)
+                  TalkAboutButton(
+                    key: Key('today-talk-${item.key}'),
+                    name: item.title,
+                    matterId: matterId,
+                    matterTitle: matter?.matterTitle,
+                    onClosed: reread,
+                  ),
+              ],
+            ),
+          ),
+          if (widget.triage case final t?)
+            TriageButtons(
+              triage: t,
+              onChanged: () => ref.invalidate(todayProvider),
             ),
         ],
-      ),
       ),
     );
   }
@@ -301,8 +332,10 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
 /// "Porozmawiaj" opens a talk in that matter. A hint only: it is ticked off
 /// in its matter.
 class _NextStepCard extends ConsumerWidget {
-  const _NextStepCard({required this.step});
+  const _NextStepCard({required this.index, required this.step});
 
+  /// The row's place for the list keys (A28 D5): Enter opens the matter.
+  final int index;
   final TodayNextStep step;
 
   @override
@@ -314,27 +347,35 @@ class _NextStepCard extends ConsumerWidget {
       icon: Icons.lightbulb_outline,
       title: 'Następny krok',
       children: [
-        ListTile(
-          key: const Key('today-next-step'),
-          dense: true,
-          leading: const Icon(Icons.subdirectory_arrow_right),
-          title: Text(step.title),
-          subtitle: CommitmentSubtitle.maybe(
-            note: due == null ? null : 'na ${_shortDay(due)}',
-            matter: CommitmentMatterLink(
-              key: const Key('today-next-step-matter'),
+        KeyRow(
+          index: index,
+          id: 'next-step-${step.matterId}',
+          onOpen: () => requestPage(
+            ref,
+            MatterPageRequest(step.matterId, onClosed: reread),
+          ),
+          child: ListTile(
+            key: const Key('today-next-step'),
+            dense: true,
+            leading: const Icon(Icons.subdirectory_arrow_right),
+            title: Text(step.title),
+            subtitle: CommitmentSubtitle.maybe(
+              note: due == null ? null : 'na ${_shortDay(due)}',
+              matter: CommitmentMatterLink(
+                key: const Key('today-next-step-matter'),
+                matterId: step.matterId,
+                matterTitle: step.matterTitle,
+                path: step.path,
+                onClosed: reread,
+              ),
+            ),
+            trailing: TalkAboutButton(
+              key: const Key('today-next-step-talk'),
+              name: step.title,
               matterId: step.matterId,
               matterTitle: step.matterTitle,
-              path: step.path,
               onClosed: reread,
             ),
-          ),
-          trailing: TalkAboutButton(
-            key: const Key('today-next-step-talk'),
-            name: step.title,
-            matterId: step.matterId,
-            matterTitle: step.matterTitle,
-            onClosed: reread,
           ),
         ),
       ],
@@ -351,8 +392,10 @@ class _NextStepCard extends ConsumerWidget {
 
 /// Words put aside for the evening: one button per PA's guess, plus "Nic".
 class _PendingTile extends ConsumerStatefulWidget {
-  const _PendingTile({required this.item});
+  const _PendingTile({required this.index, required this.item});
 
+  /// The row's place for the list keys (A28 D5): Tab goes round its guesses.
+  final int index;
   final PendingUtterance item;
 
   @override
@@ -380,32 +423,36 @@ class _PendingTileState extends ConsumerState<_PendingTile> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 8, 0, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('„${item.said}”', style: theme.textTheme.bodyMedium),
-          Text('${item.day} ${item.at}', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (var i = 0; i < item.guesses.length; i++)
-                OutlinedButton(
-                  key: Key('pending-${item.id}-$i'),
-                  onPressed: _busy ? null : () => _settle(i),
-                  child: Text(item.guesses[i]),
+    return KeyRow(
+      index: widget.index,
+      id: 'pending-${item.id}',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 8, 0, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('„${item.said}”', style: theme.textTheme.bodyMedium),
+            Text('${item.day} ${item.at}', style: theme.textTheme.bodySmall),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < item.guesses.length; i++)
+                  OutlinedButton(
+                    key: Key('pending-${item.id}-$i'),
+                    onPressed: _busy ? null : () => _settle(i),
+                    child: Text(item.guesses[i]),
+                  ),
+                TextButton(
+                  key: Key('pending-${item.id}-none'),
+                  onPressed: _busy ? null : () => _settle(null),
+                  child: const Text('Nic'),
                 ),
-              TextButton(
-                key: Key('pending-${item.id}-none'),
-                onPressed: _busy ? null : () => _settle(null),
-                child: const Text('Nic'),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

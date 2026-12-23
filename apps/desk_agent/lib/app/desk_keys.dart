@@ -9,12 +9,13 @@ import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 
 /// Whether the keyboard focus is in an editable text field. Its own keys win
-/// there: the Ctrl+letter family (⌃A line start, ⌃D delete, ⌃P line up…)
-/// and the list keys (A24 D1).
+/// there: the list keys (A24 D1). The Ctrl+letter family switches sections
+/// there too (A28 D1).
 bool focusInText() {
   final context = FocusManager.instance.primaryFocus?.context;
   if (context == null) return false;
@@ -49,6 +50,16 @@ class DeskCommands {
     if (_dialogOpen) return false;
     if (intent.yieldsToText && focusInText()) return false;
     final command = intent.command;
+    final size = _ref.read(textSizeProvider.notifier);
+    switch (command) {
+      case DeskCommand.textBigger:
+        return size.canGrow;
+      case DeskCommand.textSmaller:
+        return size.canShrink;
+      case DeskCommand.textNormal:
+        return _ref.read(textSizeProvider) != TextSizeController.normal;
+      default:
+    }
     if (_popover) {
       return switch (command) {
         DeskCommand.section ||
@@ -76,6 +87,11 @@ class DeskCommands {
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
       DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
       DeskCommand.delete => _listWrite((r) => r.onDelete),
+      DeskCommand.nextReaction ||
+      DeskCommand.previousReaction => _reactions.isNotEmpty,
+      DeskCommand.textBigger ||
+      DeskCommand.textSmaller ||
+      DeskCommand.textNormal => true,
     };
   }
 
@@ -89,6 +105,34 @@ class DeskCommands {
     return !identical(focus, _window);
   }
 
+  /// The reactions of the row under the cursor (A28 D4).
+  List<FocusNode> get _reactions =>
+      _targets.list?.current?.reactions ?? const [];
+
+  /// Tab (+1) or ⇧Tab (−1): the focus to the next or previous reaction of the
+  /// row under the cursor, round and round.
+  void _cycleReaction(int delta) {
+    final nodes = _reactions;
+    if (nodes.isEmpty) return;
+    final at = nodes.indexWhere(
+      (n) => identical(n, FocusManager.instance.primaryFocus),
+    );
+    final next = at < 0
+        ? (delta > 0 ? 0 : nodes.length - 1)
+        : (at + delta) % nodes.length;
+    nodes[next].requestFocus();
+  }
+
+  /// The focus back to the window's own node, so the list keys work again.
+  void _focusWindow() {
+    final window = _window;
+    if (window != null && window.canRequestFocus) {
+      window.requestFocus();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
   /// Space or ⌘⌫ applies when the row under the cursor has that act and no
   /// write of the list is on its way (D6).
   bool _listWrite(Future<void> Function()? Function(KeyRow r) act) {
@@ -100,6 +144,18 @@ class DeskCommands {
   /// Runs [intent] when it applies; true when it did.
   bool run(DeskIntent intent) {
     if (!allowed(intent)) return false;
+    switch (intent.command) {
+      case DeskCommand.textBigger:
+        _ref.read(textSizeProvider.notifier).grow();
+        return true;
+      case DeskCommand.textSmaller:
+        _ref.read(textSizeProvider.notifier).shrink();
+        return true;
+      case DeskCommand.textNormal:
+        _ref.read(textSizeProvider.notifier).reset();
+        return true;
+      default:
+    }
     if (_popover) {
       _runInPopover(intent);
       return true;
@@ -118,15 +174,22 @@ class DeskCommands {
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
       case DeskCommand.back:
-        currentSectionNavigator(_ref)?.maybePop();
+        goBack(_ref);
       case DeskCommand.escape:
         _escape();
       case DeskCommand.copyAnswer:
         _copy(_lastAnswer);
       case DeskCommand.up:
+        // A reaction picked by Tab gives the focus back (A28 D4).
+        if (_focusOnControl()) _focusWindow();
         _targets.list?.move(-1);
       case DeskCommand.down:
+        if (_focusOnControl()) _focusWindow();
         _targets.list?.move(1);
+      case DeskCommand.nextReaction:
+        _cycleReaction(1);
+      case DeskCommand.previousReaction:
+        _cycleReaction(-1);
       case DeskCommand.open:
         _targets.list?.current?.row.onOpen?.call();
       case DeskCommand.done:
@@ -135,12 +198,17 @@ class DeskCommands {
       case DeskCommand.delete:
         final list = _targets.list;
         list?.act(list.current?.row.onDelete);
+      case DeskCommand.textBigger:
+      case DeskCommand.textSmaller:
+      case DeskCommand.textNormal:
+      // Run above, in the popover too.
     }
     return true;
   }
 
   /// Esc: an answer being written stops first; then the cursor leaves its
-  /// text field, so the list keys work again; then a page goes back. A page
+  /// text field or the button it is on, so the list keys work again; then a
+  /// page goes back. A page
   /// with text being typed (a thread's draft, Settings) is left only by a
   /// second Esc, so one press never throws the text away (A24 D9).
   void _escape() {
@@ -150,13 +218,10 @@ class DeskCommands {
         false) {
       return;
     }
-    if (focusInText()) {
-      final window = _window;
-      if (window != null && window.canRequestFocus) {
-        window.requestFocus();
-      } else {
-        FocusManager.instance.primaryFocus?.unfocus();
-      }
+    // The cursor leaves a text field, or a button Tab put it on (A28 D4),
+    // before the page is left.
+    if (focusInText() || _focusOnControl()) {
+      _focusWindow();
       return;
     }
     currentSectionNavigator(_ref)?.maybePop();
@@ -284,8 +349,8 @@ class ShortcutList extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-                'Ctrl + litera, strzałki, Enter, Spacja i ⌘⌫ działają w polu. '
-                'Esc wychodzi z pola.',
+                'strzałki, Enter, Spacja i ⌘⌫ działają w polu. Ctrl + litera '
+                'sekcji przełącza sekcję także w polu. Esc wychodzi z pola.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
                 ),
@@ -316,7 +381,9 @@ class DeskKeys extends ConsumerStatefulWidget {
 }
 
 class _DeskKeysState extends ConsumerState<DeskKeys> {
-  final _window = FocusNode(debugLabel: 'desk window');
+  /// Never a stop of Tab: an invisible place the focus seemed lost in
+  /// (A28 D4).
+  final _window = FocusNode(debugLabel: 'desk window', skipTraversal: true);
 
   @override
   void dispose() {

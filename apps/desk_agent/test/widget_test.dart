@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -352,6 +354,27 @@ void main() {
         const MatterPageRequest('m1');
     await tester.pumpAndSettle();
 
+    // The page has its chat box, a talk in the matter (A28 D7); Tab puts
+    // the cursor in its field first, not into the page's buttons.
+    expect(find.byKey(const Key('chat-panel')), findsOneWidget);
+    expect(find.text('Rozmowa o sprawie'), findsOneWidget);
+    expect(find.text('Sprawa: Prezenty'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('chat-panel')),
+        matching: find.byWidget(focused.widget),
+      ),
+      findsOneWidget,
+    );
+    expect(focusInText(), isTrue);
+    // Esc leaves the field; the page stays.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(MatterPage).hitTestable(), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('matter-story-expand-l1')));
     await tester.pumpAndSettle();
     expect(find.text('Wybrano książkę.'), findsOneWidget);
@@ -359,14 +382,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // The thread, held on the matter, over the page, beside the rail.
-    expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
+    final thread = find.byWidgetPredicate(
+        (w) => w is ConversationDetailScreen && !w.embedded);
+    expect(thread.hitTestable(), findsOneWidget);
     expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
     expect(container.read(selectedSectionProvider), DeskSection.agenda);
     expect(find.textContaining('Książka o ogrodach'), findsOneWidget);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byType(ConversationDetailScreen), findsNothing);
+    expect(thread, findsNothing);
     expect(find.byType(MatterPage).hitTestable(), findsOneWidget);
   });
 }

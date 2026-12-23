@@ -8,6 +8,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
@@ -33,16 +34,31 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
   const ConversationDetailScreen({
     super.key,
     required Conversation this.conversation,
-  }) : draft = null;
+  }) : draft = null,
+       panel = null;
 
   /// A new conversation on [draft]'s subject, started by its first message.
   const ConversationDetailScreen.draft({
     super.key,
     required ConversationDraft this.draft,
-  }) : conversation = null;
+  }) : conversation = null,
+       panel = null;
+
+  /// The thread as a box inside a page (A28 D7): a new conversation on
+  /// [panel]'s subject, with a small header instead of the page's bar; the
+  /// field does not take the cursor when the page opens.
+  ConversationDetailScreen.panel({super.key, required ChatPanelSpec this.panel})
+    : conversation = null,
+      draft = ConversationDraft(
+        subject: panel.subject,
+        matterTitle: panel.matterTitle,
+      );
 
   final Conversation? conversation;
   final ConversationDraft? draft;
+  final ChatPanelSpec? panel;
+
+  bool get embedded => panel != null;
 
   @override
   ConsumerState<ConversationDetailScreen> createState() =>
@@ -135,14 +151,16 @@ class _ConversationDetailScreenState
 
   void _stop() {
     _focus.requestFocus();
-    ref.read(conversationChatControllerProvider(_key).notifier).stop(
-      onStopped: () {
-        final id = _id;
-        if (mounted && id != null) {
-          ref.invalidate(conversationEventsProvider(id));
-        }
-      },
-    );
+    ref
+        .read(conversationChatControllerProvider(_key).notifier)
+        .stop(
+          onStopped: () {
+            final id = _id;
+            if (mounted && id != null) {
+              ref.invalidate(conversationEventsProvider(id));
+            }
+          },
+        );
   }
 
   bool _centredTitle(ThemeData theme) =>
@@ -159,7 +177,10 @@ class _ConversationDetailScreenState
   String get _subjectLine {
     final c = widget.conversation;
     if (c != null) return conversationSubjectLine(c);
-    return subjectLine(subject: _subject, matterTitle: widget.draft!.matterTitle);
+    return subjectLine(
+      subject: _subject,
+      matterTitle: widget.draft!.matterTitle,
+    );
   }
 
   /// Pins an agent's message: PA proposes a name, the owner confirms it, PA
@@ -181,8 +202,10 @@ class _ConversationDetailScreenState
     final messenger = ScaffoldMessenger.of(context);
     var proposal = '';
     try {
-      proposal =
-          (await writer.suggestPin(event.conversationId, event.eventId)).name;
+      proposal = (await writer.suggestPin(
+        event.conversationId,
+        event.eventId,
+      )).name;
     } catch (_) {
       // No proposal: the owner types the name.
     }
@@ -195,11 +218,13 @@ class _ConversationDetailScreenState
     if (!mounted || name == null) return;
     setState(() => _pinning.add(event.eventId));
     try {
-      final created = await writer.createPin(PinCreateRequest(
-        conversationId: event.conversationId,
-        eventId: event.eventId,
-        name: name,
-      ));
+      final created = await writer.createPin(
+        PinCreateRequest(
+          conversationId: event.conversationId,
+          eventId: event.eventId,
+          name: name,
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _pinning.remove(event.eventId);
@@ -208,18 +233,20 @@ class _ConversationDetailScreenState
       final navigator = Navigator.of(context);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text('Przypięto jako „${created.pin.pinName}”'),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Pinezki',
-            onPressed: () {
-              ref.read(selectedSectionProvider.notifier).state =
-                  DeskSection.pinezki;
-              navigator.popUntil((route) => route.isFirst);
-            },
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Przypięto jako „${created.pin.pinName}”'),
+            persist: false,
+            action: SnackBarAction(
+              label: 'Pinezki',
+              onPressed: () {
+                ref.read(selectedSectionProvider.notifier).state =
+                    DeskSection.pinezki;
+                navigator.popUntil((route) => route.isFirst);
+              },
+            ),
           ),
-        ));
+        );
     } catch (e) {
       if (!mounted) return;
       setState(() => _pinning.remove(event.eventId));
@@ -246,14 +273,19 @@ class _ConversationDetailScreenState
       ref.listen(conversationEventsProvider(id), (_, _) => _scrollToBottom());
     }
     ref.listen(conversationChatControllerProvider(_key), (prev, next) {
+      // A box in a page: the page reads what the answer may have changed.
+      if (prev is ChatSending && next is ChatIdle) {
+        widget.panel?.onAnswered?.call();
+      }
       // A reply that logged a meal changed the diet: Jedzenie and Dziś read
       // it again (A13 D6).
       if (prev is ChatSending &&
           next is ChatIdle &&
-          mealsLogged(ref
-                  .read(conversationChatControllerProvider(_key).notifier)
-                  .lastActions)
-              .isNotEmpty) {
+          mealsLogged(
+            ref
+                .read(conversationChatControllerProvider(_key).notifier)
+                .lastActions,
+          ).isNotEmpty) {
         ref.read(dietWritesProvider.notifier).state++;
       }
       // A draft's first answer names the conversation: read its turns now.
@@ -269,8 +301,11 @@ class _ConversationDetailScreenState
         _input.text = next.pending;
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
-          ..showSnackBar(const SnackBar(
-              content: Text('Zatrzymane. Wiadomość wróciła do pola.')));
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Zatrzymane. Wiadomość wróciła do pola.'),
+            ),
+          );
       }
       if (next is ChatSendError) {
         _input.text = next.pending;
@@ -288,6 +323,101 @@ class _ConversationDetailScreenState
       ref.read(conversationProposalsControllerProvider(id).notifier).load();
     }
 
+    final body = Column(
+      children: [
+        Expanded(
+          child: events.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => SectionError(
+              message: '$e',
+              onRetry: () {
+                if (id != null) {
+                  ref.invalidate(conversationEventsProvider(id));
+                }
+              },
+            ),
+            data: (turns) => _Turns(
+              turns: turns,
+              send: send,
+              controller: _scroll,
+              fresh: id == null,
+              hint: widget.panel?.hint,
+              compact: widget.embedded,
+              proposals: proposals,
+              onAnswer: id == null
+                  ? null
+                  : (pid, {required accept}) => ref
+                        .read(
+                          conversationProposalsControllerProvider(id).notifier,
+                        )
+                        .answer(pid, accept: accept),
+              actionsOf: ref
+                  .read(conversationChatControllerProvider(_key).notifier)
+                  .actionsOf,
+              pinned: _pinned,
+              pinning: _pinning,
+              onPin: _pin,
+            ),
+          ),
+        ),
+        _Composer(
+          controller: _input,
+          focus: _focus,
+          sending: sending,
+          onSend: _send,
+          onStop: _stop,
+          autofocus: !widget.embedded,
+        ),
+      ],
+    );
+    String? lastAnswer() {
+      final turns = events.valueOrNull ?? const <ConversationEvent>[];
+      for (final t in turns.reversed) {
+        if (t.role == EventRole.agent) {
+          return messageForCopy(t.content, markdown: true);
+        }
+      }
+      return null;
+    }
+
+    final panel = widget.panel;
+    if (panel != null) {
+      // A box in a page (A28 D7): Esc stops its answer, ⌘⇧C copies it, ⌘L
+      // puts the cursor in its field where the page has no field of its
+      // own; ⌘R and ⌘N stay the page's.
+      return ShortcutScope(
+        stopAnswer: () {
+          if (!sending) return false;
+          _stop();
+          return true;
+        },
+        onFocusField: panel.takesFocusKey ? _focus.requestFocus : null,
+        lastAnswer: lastAnswer,
+        child: Card(
+          key: const Key('chat-panel'),
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.forum_outlined),
+                title: Text(panel.title),
+                subtitle: Text(
+                  _first == null ? _subjectLine : '$_subjectLine · $_title',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ShortcutScope(
       // Esc stops an answer in flight, as the stop button does; with none,
       // Esc goes back from the thread (A24 D1).
@@ -300,89 +430,40 @@ class _ConversationDetailScreenState
       // answer as its copy button gives it (A24 D3).
       onFocusField: _focus.requestFocus,
       onRefresh: id == null ? null : refresh,
-      lastAnswer: () {
-        final turns = events.valueOrNull ?? const <ConversationEvent>[];
-        for (final t in turns.reversed) {
-          if (t.role == EventRole.agent) {
-            return messageForCopy(t.content, markdown: true);
-          }
-        }
-        return null;
-      },
+      lastAnswer: lastAnswer,
       child: Scaffold(
-      appBar: AppBar(
-        title: Column(
-          // Under a centred title (macOS) the subject line is centred too.
-          crossAxisAlignment: _centredTitle(theme)
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          children: [
-            Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              _subjectLine,
-              key: const Key('conversation-subject'),
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.outline),
+        appBar: AppBar(
+          title: Column(
+            // Under a centred title (macOS) the subject line is centred too.
+            crossAxisAlignment: _centredTitle(theme)
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
+              Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                _subjectLine,
+                key: const Key('conversation-subject'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Odśwież',
+              icon: events.isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              onPressed: events.isLoading || id == null ? null : refresh,
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Odśwież',
-            icon: events.isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-            onPressed: events.isLoading || id == null ? null : refresh,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: events.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => SectionError(
-                message: '$e',
-                onRetry: () {
-                  if (id != null) {
-                    ref.invalidate(conversationEventsProvider(id));
-                  }
-                },
-              ),
-              data: (turns) => _Turns(
-                turns: turns,
-                send: send,
-                controller: _scroll,
-                fresh: id == null,
-                proposals: proposals,
-                onAnswer: id == null
-                    ? null
-                    : (pid, {required accept}) => ref
-                        .read(conversationProposalsControllerProvider(id)
-                            .notifier)
-                        .answer(pid, accept: accept),
-                actionsOf: ref
-                    .read(conversationChatControllerProvider(_key).notifier)
-                    .actionsOf,
-                pinned: _pinned,
-                pinning: _pinning,
-                onPin: _pin,
-              ),
-            ),
-          ),
-          _Composer(
-            controller: _input,
-            focus: _focus,
-            sending: sending,
-            onSend: _send,
-            onStop: _stop,
-          ),
-        ],
-      ),
+        body: body,
       ),
     );
   }
@@ -394,6 +475,8 @@ class _Turns extends StatelessWidget {
     required this.send,
     required this.controller,
     this.fresh = false,
+    this.hint,
+    this.compact = false,
     this.proposals = const [],
     this.onAnswer,
     this.actionsOf,
@@ -413,6 +496,12 @@ class _Turns extends StatelessWidget {
 
   /// A conversation not started yet: the empty list invites a first message.
   final bool fresh;
+
+  /// The invitation of a box in a page, instead of the plain one.
+  final String? hint;
+
+  /// A box in a page: narrower margins.
+  final bool compact;
   final Set<String> pinned;
   final Set<String> pinning;
   final void Function(ConversationEvent event)? onPin;
@@ -423,15 +512,24 @@ class _Turns extends StatelessWidget {
     final current = send;
     if (turns.isEmpty && current is! ChatSending) {
       return Center(
-        child: Text(fresh ? 'Napisz pierwszą wiadomość.' : 'Brak wiadomości.',
-            style: theme.textTheme.bodyLarge
-                ?.copyWith(color: theme.colorScheme.outline)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            fresh ? hint ?? 'Napisz pierwszą wiadomość.' : 'Brak wiadomości.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.outline,
+            ),
+          ),
+        ),
       );
     }
     final cards = proposalsByAnchor(turns, proposals);
     return ListView(
       controller: controller,
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
+          : const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
         for (final t in turns) ...[
           _Bubble(
@@ -532,8 +630,9 @@ class _Bubble extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
-            crossAxisAlignment:
-                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            crossAxisAlignment: mine
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
             children: [
               // The mouse selects the message's text; the agent's renders
               // as markdown (A18 D2).
@@ -545,9 +644,12 @@ class _Bubble extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(time!,
-                        style: theme.textTheme.labelSmall
-                            ?.copyWith(color: onColor.withValues(alpha: 0.7))),
+                    Text(
+                      time!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: onColor.withValues(alpha: 0.7),
+                      ),
+                    ),
                     const SizedBox(width: 4),
                     CopyMessageButton(
                       key: copyKey,
@@ -587,9 +689,10 @@ class _ProgressBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2)),
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
             const SizedBox(width: 10),
             Text(label, style: theme.textTheme.bodyMedium),
           ],
@@ -606,7 +709,12 @@ class _Composer extends StatelessWidget {
     required this.sending,
     required this.onSend,
     required this.onStop,
+    this.autofocus = true,
   });
+
+  /// The field takes the cursor when the thread opens; not in a box inside a
+  /// page, where the page's list keys come first (A28 D7).
+  final bool autofocus;
 
   final TextEditingController controller;
   final FocusNode focus;
@@ -632,21 +740,26 @@ class _Composer extends StatelessWidget {
               container: true,
               // Its own semantics node: without it the field took the whole
               // page as its node, hiding the turns from VoiceOver (A18 D6).
-              child: TextField(
-                key: const Key('conversation-input'),
-                controller: controller,
-                focusNode: focus,
-                autofocus: true,
-                minLines: 1,
-                maxLines: 5,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => onSend(),
-                // Enter sends without dropping the cursor (A15 D5).
-                onEditingComplete: () {},
-                decoration: const InputDecoration(
-                  hintText: 'Napisz wiadomość…',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              // First in Tab's order where the page orders it (a matter's
+              // page, A28 D7); no effect elsewhere.
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: TextField(
+                  key: const Key('conversation-input'),
+                  controller: controller,
+                  focusNode: focus,
+                  autofocus: autofocus,
+                  minLines: 1,
+                  maxLines: 5,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => onSend(),
+                  // Enter sends without dropping the cursor (A15 D5).
+                  onEditingComplete: () {},
+                  decoration: const InputDecoration(
+                    hintText: 'Napisz wiadomość…',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
               ),
             ),

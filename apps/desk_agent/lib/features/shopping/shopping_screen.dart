@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -46,6 +48,9 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   final Set<String> _newTypes = {};
   final Set<String> _busyIds = {};
   bool _saving = false;
+
+  /// The chat box keeps its talk when the layout changes (A28 D8).
+  final _chatKey = GlobalKey(debugLabel: 'shopping chat');
 
   @override
   void initState() {
@@ -255,23 +260,86 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
           busy: state is ShoppingLoading || (loaded?.reading ?? false),
         ),
         const Divider(height: 1),
-        _addField(loaded?.catalogue),
         Expanded(
-          child: switch (state) {
-            ShoppingLoading() => const Center(
-              child: CircularProgressIndicator(),
-            ),
-            ShoppingError(message: final m) => SectionError(
-              message: m,
-              onRetry: () => _controller.retry(),
-            ),
-            ShoppingLoaded() => _loaded(state),
-          },
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final list = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _addField(loaded?.catalogue),
+                  Expanded(
+                    child: switch (state) {
+                      ShoppingLoading() => const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                      ShoppingError(message: final m) => SectionError(
+                        message: m,
+                        onRetry: () => _controller.retry(),
+                      ),
+                      ShoppingLoaded() => _loaded(state),
+                    },
+                  ),
+                ],
+              );
+              final chat = _chat();
+              if (chat == null) return list;
+              if (box.maxWidth >= 900) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: list),
+                    SizedBox(
+                      width: 380,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 16, 24, 16),
+                        child: chat,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: list),
+                  SizedBox(
+                    height: 300,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                      child: chat,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ],
       ),
     );
   }
+
+  /// A chat box beside the list (A28 D8; the owner's "ciągle nie mam pomocy
+  /// w dodawaniu elementów do listy zakupów, tutaj także mogło by być
+  /// okienko z chatem"): a general talk, whose agent has the shopping tools:
+  /// it adds what is plain, and proposes what is not (a card to accept, in
+  /// the box and above the list). The list is read again after each answer. ⌘L stays the add
+  /// field's. Null where the app gave no box (tests).
+  Widget? _chat() => ChatPanelHost.panel(
+    context,
+    ChatPanelSpec(
+      subject: UtteranceSubject.day,
+      title: 'Pomoc w zakupach',
+      hint: 'Napisz, czego potrzebujesz, np. „składniki na pierogi dla '
+          'czterech osób” albo „co kupić na śniadania na tydzień”. Agent '
+          'dopisze to do listy albo zapyta, czy dopisać.',
+      onAnswered: () {
+        if (mounted) _controller.load();
+      },
+      takesFocusKey: false,
+    ),
+    key: _chatKey,
+  );
 
   Widget _addField(ShoppingCatalogue? catalogue) {
     final typing = _text.text.trim().isNotEmpty;

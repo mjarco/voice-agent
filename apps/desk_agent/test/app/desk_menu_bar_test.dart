@@ -28,7 +28,7 @@ void main() {
     final menus = deskMenus(sent.add);
     expect(
       [for (final m in menus) (m as PlatformMenu).label],
-      ['desk-agent', 'Edycja', 'Sekcja', 'Idź', 'Lista', 'Okno', 'Pomoc'],
+      ['desk-agent', 'Edycja', 'Sekcja', 'Idź', 'Lista', 'Widok', 'Okno', 'Pomoc'],
     );
     final items = leaves(menus);
     for (final s in deskShortcuts) {
@@ -44,6 +44,7 @@ void main() {
     expect(paths['Sprawy'], anyOf('/Idź', '/Idź/Ctrl + pierwsza litera'));
     expect(paths['Skróty klawiszowe'], '/Pomoc');
     expect(paths['Kopiuj ostatnią odpowiedź'], '/Edycja');
+    expect(paths['Większy tekst'], '/Widok');
   });
 
   test('the menus serialise for macOS, stock items included', () {
@@ -57,7 +58,7 @@ void main() {
       for (final m in deskMenus((_) {}))
         ...m.toChannelRepresentation(delegate, getId: (_) => ++id),
     ];
-    expect(out, hasLength(7));
+    expect(out, hasLength(8));
     expect(out.first['label'], 'desk-agent');
   });
 }
