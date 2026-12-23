@@ -120,6 +120,44 @@ void main() {
       expect(d.links[1].label, '');
     });
 
+    test('a conversation link reads its kept summary (ADR-CORE-140)', () {
+      final d = MatterDetail.fromMap({
+        'id': 'm1',
+        'title': 'T',
+        'links': [
+          {
+            'id': 'l1',
+            'kind': 'conversation',
+            'target_id': 'c1',
+            'summary': {
+              'text': ' Ustalono wymianę obu akumulatorów. ',
+              'made_at': '2026-12-23T10:00:00Z',
+              'turns': 10,
+              'current': false,
+            },
+          },
+          {'id': 'l2', 'kind': 'conversation', 'target_id': 'c2'},
+          {
+            'id': 'l3',
+            'kind': 'conversation',
+            'target_id': 'c3',
+            'summary': {'text': '', 'current': true},
+          },
+          {'id': 'l4', 'kind': 'conversation', 'target_id': 'c4', 'summary': 'x'},
+        ],
+      });
+
+      final s = d.links[0].summary!;
+      expect(s.text, 'Ustalono wymianę obu akumulatorów.');
+      expect(s.madeAt, DateTime.utc(2026, 12, 23, 10));
+      expect(s.turns, 10);
+      expect(s.current, isFalse);
+      // None, an empty text, not a map: no summary.
+      expect(d.links[1].summary, isNull);
+      expect(d.links[2].summary, isNull);
+      expect(d.links[3].summary, isNull);
+    });
+
     test('a detail without timeline or links has empty ones', () {
       final d = MatterDetail.fromMap({'id': 'm1', 'title': 'T'});
       expect(d.timeline, isEmpty);

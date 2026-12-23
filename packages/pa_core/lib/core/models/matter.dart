@@ -214,6 +214,7 @@ class MatterLink {
     this.missing = false,
     this.createdAt,
     this.lastAt,
+    this.summary,
   });
 
   final String id;
@@ -233,6 +234,11 @@ class MatterLink {
   /// for a routine or a pin, or from an older server.
   final DateTime? lastAt;
 
+  /// The summary personal-agent keeps for a joined conversation's span
+  /// (its ADR-CORE-140); null when none was written yet, for a routine or a
+  /// pin, or from an older server. Reading a matter never writes one.
+  final LinkSummary? summary;
+
   factory MatterLink.fromMap(Map<String, dynamic> map) => MatterLink(
         id: map['id'] as String,
         kind: MatterLinkKind.fromJson(map['kind']),
@@ -245,7 +251,42 @@ class MatterLink {
         missing: map['missing'] == true,
         createdAt: _time(map['created_at']),
         lastAt: _time(map['last_at']),
+        summary: LinkSummary.fromJson(map['summary']),
       );
+}
+
+/// A kept summary of a joined conversation (or of its joined part), as a
+/// matter's link carries it.
+class LinkSummary {
+  const LinkSummary({
+    required this.text,
+    this.madeAt,
+    this.turns = 0,
+    this.current = false,
+  });
+
+  final String text;
+  final DateTime? madeAt;
+
+  /// How many turns it was written from.
+  final int turns;
+
+  /// False when the conversation went on since it was written: shown, but a
+  /// fresh one should be asked for.
+  final bool current;
+
+  /// Null for anything but a map with a non-empty text.
+  static LinkSummary? fromJson(dynamic value) {
+    if (value is! Map<String, dynamic>) return null;
+    final text = _string(value['text']).trim();
+    if (text.isEmpty) return null;
+    return LinkSummary(
+      text: text,
+      madeAt: _time(value['made_at']),
+      turns: value['turns'] is int ? value['turns'] as int : 0,
+      current: value['current'] == true,
+    );
+  }
 }
 
 class MatterDetail {

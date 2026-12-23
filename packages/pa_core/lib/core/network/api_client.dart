@@ -31,8 +31,16 @@ class ApiPermanentFailure extends ApiResult {
 }
 
 class ApiTransientFailure extends ApiResult {
-  const ApiTransientFailure({required this.reason});
+  const ApiTransientFailure({required this.reason, this.statusCode, this.body});
   final String reason;
+
+  /// The HTTP status of a server error (408, 429, 5xx); null for a timeout or
+  /// a connection error.
+  final int? statusCode;
+
+  /// The response body of a server error, when there was one: its error
+  /// envelope may say why (e.g. `503 summary_unavailable`).
+  final String? body;
 }
 
 class ApiNotConfigured extends ApiResult {
@@ -191,6 +199,8 @@ class ApiClient {
     if (statusCode == 408 || statusCode == 429 || statusCode >= 500) {
       return ApiTransientFailure(
         reason: 'Server error: $statusCode ${message ?? ''}',
+        statusCode: statusCode,
+        body: body,
       );
     }
     return ApiPermanentFailure(
