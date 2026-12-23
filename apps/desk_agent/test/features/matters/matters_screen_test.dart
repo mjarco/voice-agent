@@ -12,6 +12,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -606,6 +607,51 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a task turns into a mini matter in a talk of its matter', (
+      t,
+    ) async {
+      final repo = await open(t, 'c1');
+      await t.tap(find.byKey(const Key('matter-task-split-r1')));
+      await t.pump();
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(MatterPage)),
+      );
+      final talk = container.read(pageRequestProvider)! as TalkPageRequest;
+      expect(talk.text, 'Rozbij zadanie „Wybrać prezent” na kroki: ');
+      expect(talk.matterId, 'c1');
+      expect(talk.matterTitle, 'Prezent dla mamy');
+      expect(talk.onClosed, isNotNull);
+      // Nothing is written until the owner sends it in the talk.
+      expect(repo.calls, isEmpty);
+      final before = repo.taskFetches;
+      talk.onClosed!();
+      await t.pumpAndSettle();
+      expect(repo.taskFetches, greaterThan(before));
+    });
+
+    testWidgets('a recurring routine is not split', (t) async {
+      await _wide(t);
+      final repo = treePage();
+      repo.tasks['c1'] = [
+        Routine(
+          id: 'rr',
+          name: 'Podlać kwiaty',
+          kind: RoutineKind.recurring,
+          rrule: 'FREQ=DAILY',
+          nextDue: '2026-12-22',
+          status: RoutineStatus.active,
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      ];
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'c1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-task-rr')), findsOneWidget);
+      expect(find.byKey(const Key('matter-task-split-rr')), findsNothing);
     });
 
     testWidgets('a closed matter offers no new mini matter', (t) async {

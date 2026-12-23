@@ -45,6 +45,13 @@ class CommitmentMatterLink extends ConsumerWidget {
 /// split it, find something out) before sending.
 String talkLine(String name) => 'O zadaniu „${name.trim()}”: ';
 
+/// The first line of a talk that turns the task [name] into a mini matter
+/// (A27): the matter's agent splits a task when asked to (personal-agent's
+/// `split_task`, A26), opening a mini matter of the task's name with its
+/// steps. The owner names the steps after the colon, or leaves them to the
+/// agent.
+String splitLine(String name) => 'Rozbij zadanie „${name.trim()}” na kroki: ';
+
 /// "Porozmawiaj" on a commitment (A23; the exploration's 07 §2 point 1): a new
 /// conversation beside the rail, in the commitment's matter when it has one
 /// ([matterId]), else general ("Ogólna"), with [talkLine] in its field.

@@ -6,6 +6,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -406,12 +407,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   title: Text('Brak zadań. Dodaj albo dołącz istniejące.'),
                 ),
               ]
-            : [for (final t in list) _taskRow(t, routineLinks[t.id])],
+            : [
+                for (final t in list)
+                  _taskRow(t, routineLinks[t.id], matterTitle: d.matter.title),
+              ],
       ),
     );
   }
 
-  Widget _taskRow(MatterTask t, MatterLink? link) {
+  Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       key: Key('matter-task-${t.id}'),
@@ -436,6 +440,14 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
             ),
+          // A27: a task becomes a mini matter in a talk of this matter.
+          if (!t.routine.isRecurring)
+            IconButton(
+              key: Key('matter-task-split-${t.id}'),
+              tooltip: 'Zamień w mini sprawę…',
+              icon: const Icon(Icons.call_split),
+              onPressed: () => _split(t, matterTitle),
+            ),
           if (link != null)
             IconButton(
               key: Key('matter-task-unlink-${t.id}'),
@@ -450,6 +462,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             onPressed: () => _archive(t),
           ),
         ],
+      ),
+    );
+  }
+
+  /// "Zamień w mini sprawę…" (A27): a new talk in this matter, beside the
+  /// rail, with "Rozbij zadanie „…” na kroki: " in its field. The matter's
+  /// agent splits the task when the owner sends it (A26's `split_task`): the
+  /// task turns into a mini matter of its name with its steps, as the owner
+  /// asked ("zamienia się w mini sprawę"). PA has no route for a split, and
+  /// the agent picks the first steps when the owner names none. The page is
+  /// read again after Back.
+  void _split(MatterTask t, String matterTitle) {
+    requestPage(
+      ref,
+      TalkPageRequest(
+        text: splitLine(t.routine.name),
+        matterId: _id,
+        matterTitle: matterTitle,
+        onClosed: () {
+          if (mounted) _reload();
+        },
       ),
     );
   }
