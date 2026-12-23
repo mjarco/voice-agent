@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +56,23 @@ Widget _host() => ProviderScope(
   child: MaterialApp(home: ConversationDetailScreen(conversation: _conversation)),
 );
 
+/// Records what goes to the clipboard.
+List<String> mockClipboard(WidgetTester t) {
+  final copied = <String>[];
+  t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    },
+  );
+  addTearDown(() => t.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(SystemChannels.platform, null));
+  return copied;
+}
+
 void main() {
   testWidgets('the agent answer renders as markdown, the owner text as typed '
       '(A18 D2)', (t) async {
@@ -99,5 +117,24 @@ void main() {
       'Hej **ty**',
     );
     expect(messageForCopy('<b>moje</b>', markdown: false), '<b>moje</b>');
+  });
+
+  testWidgets('each bubble copies its whole message (A18 D3)', (t) async {
+    final copied = mockClipboard(t);
+    await t.pumpWidget(_host());
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('copy-message-e2')));
+    await t.pump();
+    expect(copied, ['Na obiad kup:\n\n- **kurczaka**\n- ryż\n\nSmacznego.']);
+    // The icon says it worked, then turns back.
+    expect(find.byTooltip('Skopiowano'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    expect(find.byTooltip('Skopiowano'), findsNothing);
+
+    await t.tap(find.byKey(const Key('copy-message-e1')));
+    await t.pump();
+    expect(copied.last, 'Co kupić na **obiad**?');
+    await t.pump(const Duration(seconds: 2));
   });
 }

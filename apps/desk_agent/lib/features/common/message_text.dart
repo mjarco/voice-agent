@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 /// The text of one message in a conversation (A18 D2): the owner's as plain
@@ -104,3 +107,56 @@ MarkdownStyleSheet agentMarkdownStyle(ThemeData theme, {Color? color}) {
   );
 }
 
+/// Copies a whole message to the clipboard (A18 D3): the agent's answer as
+/// its markdown source, the owner's as typed. The icon turns into a tick for
+/// a moment, so it says it worked without a message over the window.
+class CopyMessageButton extends StatefulWidget {
+  const CopyMessageButton({
+    super.key,
+    required this.text,
+    required this.markdown,
+    this.color,
+  });
+
+  final String text;
+  final bool markdown;
+  final Color? color;
+
+  @override
+  State<CopyMessageButton> createState() => _CopyMessageButtonState();
+}
+
+class _CopyMessageButtonState extends State<CopyMessageButton> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(
+      ClipboardData(text: messageForCopy(widget.text, markdown: widget.markdown)),
+    );
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: _copied ? 'Skopiowano' : 'Kopiuj',
+      visualDensity: VisualDensity.compact,
+      iconSize: 16,
+      color: widget.color ?? Theme.of(context).colorScheme.outline,
+      icon: Icon(_copied ? Icons.check : Icons.copy_outlined),
+      onPressed: _copy,
+    );
+  }
+}

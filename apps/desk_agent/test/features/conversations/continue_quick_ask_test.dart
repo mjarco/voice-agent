@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -141,6 +142,24 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.send);
     await t.pumpAndSettle();
     expect(find.text('Masz dziś dwa spotkania.'), findsOneWidget);
+
+    // The answer copies whole (A18 D3).
+    final copied = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(() => t.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    await t.tap(find.byKey(const Key('quick-copy')));
+    await t.pump();
+    expect(copied, ['Masz dziś dwa spotkania.']);
+    await t.pump(const Duration(seconds: 2));
 
     await t.tap(find.byKey(const Key('quick-continue')));
     await t.pumpAndSettle();

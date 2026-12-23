@@ -235,14 +235,22 @@ class _Answer extends StatelessWidget {
                 ),
               ),
             ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('quick-continue'),
-                onPressed: () => onContinue(answer),
-                icon: const Icon(Icons.forum_outlined, size: 16),
-                label: const Text('Rozmawiaj dalej'),
-              ),
+            Row(
+              children: [
+                TextButton.icon(
+                  key: const Key('quick-continue'),
+                  onPressed: () => onContinue(answer),
+                  icon: const Icon(Icons.forum_outlined, size: 16),
+                  label: const Text('Rozmawiaj dalej'),
+                ),
+                const Spacer(),
+                // Copies the answer (A18 D3).
+                CopyMessageButton(
+                  key: const Key('quick-copy'),
+                  text: reply,
+                  markdown: true,
+                ),
+              ],
             ),
           ],
         );

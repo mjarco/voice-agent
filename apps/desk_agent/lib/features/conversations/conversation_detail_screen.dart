@@ -412,6 +412,7 @@ class _Turns extends StatelessWidget {
             mine: t.role == EventRole.user,
             text: t.content,
             time: _time(t.occurredAt ?? t.receivedAt),
+            copyKey: Key('copy-message-${t.eventId}'),
             pin: t.role == EventRole.agent && onPin != null
                 ? _PinAction(
                     eventId: t.eventId,
@@ -469,7 +470,11 @@ class _Bubble extends StatelessWidget {
     required this.time,
     this.faded = false,
     this.pin,
+    this.copyKey,
   });
+
+  /// The copy button's key, for tests and the a11y tree.
+  final Key? copyKey;
 
   final bool mine;
   final String text;
@@ -509,13 +514,24 @@ class _Bubble extends StatelessWidget {
               SelectionArea(
                 child: MessageText(text: text, markdown: !mine, color: onColor),
               ),
-              if (time != null) ...[
-                const SizedBox(height: 4),
-                Text(time!,
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: onColor.withValues(alpha: 0.7))),
-              ],
-              ?pin,
+              if (time != null)
+                // The time, then copy (A18 D3) and the agent's pin.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(time!,
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: onColor.withValues(alpha: 0.7))),
+                    const SizedBox(width: 4),
+                    CopyMessageButton(
+                      key: copyKey,
+                      text: text,
+                      markdown: !mine,
+                      color: onColor.withValues(alpha: 0.7),
+                    ),
+                    ?pin,
+                  ],
+                ),
             ],
           ),
         ),
