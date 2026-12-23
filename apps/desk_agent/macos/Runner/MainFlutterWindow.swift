@@ -31,5 +31,23 @@ class MainFlutterWindow: NSWindow {
     if ProcessInfo.processInfo.environment["DESK_AGENT_AT_LOGIN"] == "1" {
       hiddenWindowAtLaunch()
     }
+    if place == .out { leftScreen() }
+  }
+
+  override func close() {
+    super.close()
+    leftScreen()
+  }
+
+  // The window went away (closed, or hidden by the menu bar) while desk-agent
+  // was the active app (A17): hide the app, as a menu-bar app does, so the
+  // previous app gets the focus back and the next activation (a launcher,
+  // Cmd-Tab, the Dock) is one AppDelegate sees and answers with the window.
+  // Checked a turn later, so a swap between the popover and the full window
+  // is not taken for leaving.
+  private func leftScreen() {
+    DispatchQueue.main.async {
+      if !self.isVisible && NSApp.isActive { NSApp.hide(nil) }
+    }
   }
 }
