@@ -14,6 +14,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:desk_agent/app/command_palette.dart';
 
 /// Whether the keyboard focus is in an editable text field. Its own keys win
 /// there: the list keys (A24 D1). The Ctrl+letter family switches sections
@@ -77,6 +78,7 @@ class DeskCommands {
       DeskCommand.section ||
       DeskCommand.settings ||
       DeskCommand.shortcuts ||
+      DeskCommand.palette ||
       DeskCommand.escape ||
       DeskCommand.back => true,
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
@@ -222,6 +224,8 @@ class DeskCommands {
         openSettings(_ref);
       case DeskCommand.shortcuts:
         showShortcutList(_ref, here: hereKeys());
+      case DeskCommand.palette:
+        showCommandPalette(_ref, here: _hereActions());
       case DeskCommand.newItem:
         _targets.resolve((s) => s.scope.onNew)?.call();
       case DeskCommand.focusField:
@@ -281,6 +285,24 @@ class DeskCommands {
       }
     }
     focusNextField(_pageFields);
+  }
+
+  /// The view's actions for the palette (A32): its ⌘N and ⌘R by their
+  /// names, then the page's buttons outside the rows.
+  List<PaletteEntry> _hereActions() {
+    final onNew = _targets.resolve((s) => s.scope.onNew);
+    final newLabel = _targets.resolve((s) => s.scope.newLabel) ?? 'Nowe';
+    final onRefresh = _targets.resolve((s) => s.scope.onRefresh);
+    final own = [
+      if (onNew != null) PaletteEntry(newLabel, 'Tutaj · ⌘N', onNew),
+      if (onRefresh != null) PaletteEntry('Odśwież', 'Tutaj · ⌘R', onRefresh),
+    ];
+    final navigator = currentSectionNavigator(_ref);
+    final buttons = navigator == null
+        ? const <PaletteEntry>[]
+        : pageActions(topRoute(navigator));
+    final names = {for (final e in own) e.label};
+    return [...own, ...buttons.where((b) => !names.contains(b.label))];
   }
 
   /// The keys of the view shown, for the "Tutaj" group of ⌘/ (A29).

@@ -148,6 +148,8 @@ List<PlatformMenuItem> deskMenus(void Function(DeskIntent intent) run) {
     PlatformMenu(
       label: 'Idź',
       menus: [
+        // ⌘K finds any place by name (A32).
+        PlatformMenuItemGroup(members: [item(of(DeskCommand.palette))]),
         PlatformMenuItemGroup(members: group(DeskShortcutGroup.sections)),
         PlatformMenuItemGroup(
           members: [

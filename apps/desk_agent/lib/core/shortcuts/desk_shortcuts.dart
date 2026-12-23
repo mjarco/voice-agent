@@ -61,6 +61,10 @@ enum DeskCommand {
   /// The list of shortcuts.
   shortcuts,
 
+  /// ⌘K: the command palette, finding a section, an action of the view, a
+  /// matter, a recipe or a conversation by name (A32).
+  palette,
+
   /// The window's text one step bigger, smaller, or back to normal (A28 D2).
   textBigger,
   textSmaller,
@@ -302,6 +306,12 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.comma, meta: true),
     DeskIntent(DeskCommand.settings),
     'Ustawienia…',
+    DeskShortcutGroup.window,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyK, meta: true),
+    DeskIntent(DeskCommand.palette),
+    'Szukaj: sekcja, akcja, sprawa, przepis, rozmowa',
     DeskShortcutGroup.window,
   ),
   const DeskShortcut(

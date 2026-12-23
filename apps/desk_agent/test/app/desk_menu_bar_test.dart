@@ -54,6 +54,7 @@ void main() {
     expect(paths['Ustawienia…'], '/desk-agent');
     expect(paths['Sprawy'], anyOf('/Idź', '/Idź/Ctrl + pierwsza litera'));
     expect(paths['Skróty klawiszowe'], '/Pomoc');
+    expect(paths['Szukaj: sekcja, akcja, sprawa, przepis, rozmowa'], '/Idź');
     expect(paths['Kopiuj ostatnią odpowiedź'], '/Edycja');
     expect(paths['Większy tekst'], '/Widok');
   });
