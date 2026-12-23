@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
+import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
@@ -260,4 +264,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ogólna'), findsOneWidget);
   });
+
+  testWidgets('a conversation another section asks to go on with opens '
+      'beside the rail in the shown section (A19 D3)', (tester) async {
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(overrides: [
+      chatRepositoryProvider.overrideWithValue(_DietThread()),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const DeskAgentApp(),
+    ));
+    await tester.tap(find.text('Jedzenie').first);
+    await tester.pumpAndSettle();
+
+    var closed = 0;
+    final now = DateTime(2026, 12, 23, 10);
+    container.read(pageRequestProvider.notifier).state =
+        ConversationPageRequest(
+      Conversation(
+        conversationId: 'c-diet',
+        sessionId: 's-diet',
+        status: ConversationStatus.open,
+        createdAt: now,
+        lastEventAt: now,
+        eventCount: 2,
+        firstMessagePreview: 'zjadłem jabłko',
+        subject: 'diet',
+      ),
+      onClosed: () => closed++,
+    );
+    await tester.pumpAndSettle();
+
+    // The thread, held on the diet, beside the rail; Jedzenie stays selected.
+    expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+    expect(container.read(selectedSectionProvider), DeskSection.jedzenie);
+    expect(find.text('zjadłem jabłko'), findsWidgets);
+    expect(find.text('Jedzenie'), findsWidgets);
+    expect(find.textContaining('Zapisałem jabłko'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(DietScreen), findsOneWidget);
+    expect(closed, 1);
+  });
+}
+
+/// The turns of the diet conversation the A19 test goes on with.
+class _DietThread implements ChatRepository {
+  @override
+  Future<List<ConversationEvent>> getEvents(String conversationId) async => [
+        for (final (i, (role, content)) in [
+          ('user', 'zjadłem jabłko'),
+          ('agent', 'Zapisałem jabłko.'),
+        ].indexed)
+          ConversationEvent.fromMap({
+            'event_id': 'e$i',
+            'conversation_id': conversationId,
+            'sequence': i + 1,
+            'role': role,
+            'content': content,
+            'received_at': '2026-12-23T10:00:0${i}Z',
+          }),
+      ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('not used in this test');
 }
