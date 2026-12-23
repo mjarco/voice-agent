@@ -78,12 +78,30 @@ class _ConversationDetailScreenState
   /// The thread's shortcut scope, whose list is the history (A33).
   final _scopeKey = GlobalKey<ShortcutScopeState>();
 
-  /// ↑ in the empty field: the cursor to the newest message (A33).
-  void _intoHistory() {
+  /// ↑ in the empty field: the cursor to the newest message (A33). The
+  /// thread scrolls to its end first, where the newest message is built.
+  /// False when there is no message yet.
+  bool _intoHistory() {
     final list = _scopeKey.currentState?.list;
-    if (list == null || !list.hasRows) return;
+    if (list == null || !list.hasRows) return false;
     _focus.unfocus();
-    list.move(-1);
+    list.clearCursor();
+    if (_scroll.hasClients &&
+        _scroll.position.pixels < _scroll.position.maxScrollExtent) {
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) list.move(-1);
+      });
+    } else {
+      list.move(-1);
+    }
+    return true;
+  }
+
+  /// The field back (a click, ⌘L, a stop): the cursor leaves the history,
+  /// so no message stays framed and ↑ starts again at the newest (A33).
+  void _onFieldFocus() {
+    if (_focus.hasFocus) _scopeKey.currentState?.list.clearCursor();
   }
 
   /// The session the turns go into: the conversation's, or a fresh one.
@@ -118,6 +136,7 @@ class _ConversationDetailScreenState
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_onFieldFocus);
     // A draft may come with its first line written (A23): the cursor after
     // it, so the owner types on.
     final text = widget.draft?.text ?? '';
@@ -296,7 +315,10 @@ class _ConversationDetailScreenState
 
     // New turns or a change in the send state scroll the list to the newest.
     if (id != null) {
-      ref.listen(conversationEventsProvider(id), (_, _) => _scrollToBottom());
+      // Not while the cursor reads the history (A33): the place stays.
+      ref.listen(conversationEventsProvider(id), (_, _) {
+        if (_scopeKey.currentState?.list.current == null) _scrollToBottom();
+      });
     }
     ref.listen(conversationChatControllerProvider(_key), (prev, next) {
       // A box in a page: the page reads what the answer may have changed.
@@ -786,8 +808,9 @@ class _Composer extends StatelessWidget {
     this.onUpWhenEmpty,
   });
 
-  /// ↑ in the empty field: into the history (A33).
-  final VoidCallback? onUpWhenEmpty;
+  /// ↑ in the empty field: into the history (A33); false when there is
+  /// none yet.
+  final bool Function()? onUpWhenEmpty;
 
   /// The field takes the cursor when the thread opens; not in a box inside a
   /// page, where the page's list keys come first (A28 D7).
@@ -826,14 +849,20 @@ class _Composer extends StatelessWidget {
                   skipTraversal: true,
                   onKeyEvent: (_, event) {
                     final up = onUpWhenEmpty;
+                    final keys = HardwareKeyboard.instance;
                     if (up == null ||
                         event is KeyUpEvent ||
                         event.logicalKey != LogicalKeyboardKey.arrowUp ||
-                        controller.text.isNotEmpty) {
+                        controller.text.isNotEmpty ||
+                        keys.isShiftPressed ||
+                        keys.isAltPressed ||
+                        keys.isMetaPressed ||
+                        keys.isControlPressed) {
                       return KeyEventResult.ignored;
                     }
-                    up();
-                    return KeyEventResult.handled;
+                    return up()
+                        ? KeyEventResult.handled
+                        : KeyEventResult.ignored;
                   },
                   child: TextField(
                   key: const Key('conversation-input'),

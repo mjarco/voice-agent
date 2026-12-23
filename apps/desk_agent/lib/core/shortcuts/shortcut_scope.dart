@@ -159,10 +159,17 @@ class KeyListController extends ChangeNotifier {
 
   /// Takes the cursor off the list, as [ShortcutScope.leaveList] does.
   void leave() {
+    clearCursor();
+    onPastEnd?.call();
+  }
+
+  /// Takes the cursor off the list, going nowhere: the place it was is
+  /// forgotten, so the next ↑ ↓ enter the list again (A33).
+  void clearCursor() {
+    if (_cursorId == null && _cursorIndex == null) return;
     _cursorId = null;
     _cursorIndex = null;
     notifyListeners();
-    onPastEnd?.call();
   }
   bool _busy = false;
 

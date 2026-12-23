@@ -97,7 +97,11 @@ List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
               'Cofnij',
               const SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
               const UndoTextIntent(SelectionChangedCause.keyboard),
-              otherwise: () => run(const DeskIntent(DeskCommand.undo)),
+              // Outside a text field Cofnij is the desk's alone.
+              otherwise: () {
+                run(const DeskIntent(DeskCommand.undo));
+                return true;
+              },
             ),
             _textItem(
               'Ponów',

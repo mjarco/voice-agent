@@ -43,7 +43,7 @@ ConversationEvent _event(int n, String role, String content) =>
       'sequence': n,
       'role': role,
       'content': content,
-      'received_at': '2026-12-23T09:00:0${n}Z',
+      'received_at': '2026-12-23T09:00:${n.toString().padLeft(2, '0')}Z',
     });
 
 final _short = [
@@ -89,7 +89,7 @@ Future<void> _open(WidgetTester t, List<ConversationEvent> events) async {
 }
 
 KeyListController _list(WidgetTester t) =>
-    KeyListScope.maybeOf(t.element(find.text('Pytanie').first))!;
+    KeyListScope.maybeOf(t.element(find.byType(KeyRow).first))!;
 
 String? _at(WidgetTester t) => _list(t).current?.widget.id;
 
@@ -118,6 +118,46 @@ void main() {
     await press(t, LogicalKeyboardKey.arrowDown);
     expect(_at(t), isNull);
     expect(_field(t).hasFocus, isTrue);
+  });
+
+  testWidgets('back in the field (⌘L) the cursor leaves the history: ↑ '
+      'starts again at the newest message (review of A33)', (t) async {
+    await _open(t, _short);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    expect(_at(t), 'turn-e1');
+    await press(t, LogicalKeyboardKey.keyL, meta: true);
+    expect(_field(t).hasFocus, isTrue);
+    expect(_at(t), isNull);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    expect(_at(t), 'turn-e3');
+  });
+
+  testWidgets('scrolled up by hand, ↑ in the field still goes to the '
+      'newest message', (t) async {
+    t.view.physicalSize = const Size(900, 500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final events = [
+      for (var i = 1; i <= 30; i++)
+        _event(i, i.isOdd ? 'user' : 'agent', 'Wiadomość $i\n\nciąg dalszy'),
+    ];
+    await _open(t, events);
+    final scroll = Scrollable.of(t.element(find.text('Wiadomość 30'))).position;
+    scroll.jumpTo(0);
+    await t.pumpAndSettle();
+    _field(t).requestFocus();
+    await t.pump();
+    await press(t, LogicalKeyboardKey.arrowUp);
+    await t.pumpAndSettle();
+    expect(_list(t).current?.widget.id, 'turn-e30');
+  });
+
+  testWidgets('⇧↑ in the empty field is not a way into the history', (t) async {
+    await _open(t, _short);
+    await press(t, LogicalKeyboardKey.arrowUp, shift: true);
+    expect(_at(t), isNull);
   });
 
   testWidgets('↑ in a field with text stays the field\'s own', (t) async {
