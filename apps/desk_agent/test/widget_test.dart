@@ -137,4 +137,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
   });
+
+  testWidgets('the rail stays in the accessibility tree beside a section '
+      '(A18 D5)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: DeskAgentApp()));
+    await tester.pumpAndSettle();
+
+    // A section's route must not block the rail's semantics.
+    expect(find.bySemanticsLabel(RegExp('^Agenda')), findsOneWidget);
+    expect(find.bySemanticsLabel('Ustawienia'), findsOneWidget);
+
+    // Nor a page the section opens.
+    Navigator.of(tester.element(find.byType(TodayScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Strona sekcji')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Agenda')), findsOneWidget);
+    expect(find.bySemanticsLabel('Strona sekcji'), findsOneWidget);
+    semantics.dispose();
+  });
 }

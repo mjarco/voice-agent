@@ -193,14 +193,23 @@ class HomeShell extends ConsumerWidget {
           ),
           const VerticalDivider(width: 1),
           Expanded(
-            // Its own key per section: a switch drops the pages of the
-            // section left and builds the new one fresh.
-            child: Navigator(
-              key: ref.watch(sectionNavigatorKeysProvider)[selected],
-              onGenerateRoute: (_) => PageRouteBuilder<void>(
-                transitionDuration: Duration.zero,
-                reverseTransitionDuration: Duration.zero,
-                pageBuilder: (_, _, _) => _sectionBody(selected, openSettings),
+            // A semantics container of its own: a route's modal barrier
+            // blocks the semantics of what was painted before it in the same
+            // container, which would drop the rail from the accessibility
+            // tree (A18 D5).
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              // Its own key per section: a switch drops the pages of the
+              // section left and builds the new one fresh.
+              child: Navigator(
+                key: ref.watch(sectionNavigatorKeysProvider)[selected],
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  transitionDuration: Duration.zero,
+                  reverseTransitionDuration: Duration.zero,
+                  pageBuilder: (_, _, _) =>
+                      _sectionBody(selected, openSettings),
+                ),
               ),
             ),
           ),
