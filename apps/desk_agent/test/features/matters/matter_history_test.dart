@@ -175,7 +175,7 @@ void main() {
     await t.pumpWidget(await _host(_repo()));
     await t.pumpAndSettle();
 
-    final own = find.byKey(const Key('matter-story-conversation-c1'));
+    final own = find.byKey(const Key('matter-story-conversation-l1'));
     final mini = find.byKey(const Key('matter-story-mini-conversation-l9'));
     expect(own, findsOneWidget);
     expect(mini, findsOneWidget);
@@ -427,5 +427,60 @@ void main() {
     expect(summary.label, contains('Wybrano książkę.'));
     expect(summary.label, isNot(contains('Historia')));
     semantics.dispose();
+  });
+
+  testWidgets('two parts of one conversation and two ticks with the same '
+      'text each get a row of their own', (t) async {
+    await _wide(t);
+    final m = MatterSummary.fromMap({
+      'id': 'm1',
+      'title': 'Prezenty',
+      'status': 'active',
+    });
+    final repo = FakeMattersRepository(
+      matters: [m],
+      details: {
+        'm1': MatterDetail(
+          matter: m,
+          timeline: [
+            for (final days in [1, 8])
+              MatterEntry(
+                kind: MatterEntryKind.tick,
+                text: 'done: Podlać kwiaty',
+                createdAt: _today.subtract(Duration(days: days)),
+              ),
+          ],
+          links: [
+            for (final (id, from, to) in [
+              ('l1', 'e1', 'e4'),
+              ('l2', 'e9', 'e12'),
+            ])
+              MatterLink(
+                id: id,
+                kind: MatterLinkKind.conversation,
+                targetId: 'c1',
+                fromEventId: from,
+                toEventId: to,
+                label: 'Co kupić na święta',
+                turns: 4,
+                lastAt: _today.subtract(const Duration(days: 2)),
+              ),
+          ],
+        ),
+      },
+    );
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(
+      find.byKey(const Key('matter-story-conversation-l1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('matter-story-conversation-l2')),
+      findsOneWidget,
+    );
+    expect(find.text('Rozmowa: Co kupić na święta (4)'), findsNWidgets(2));
+    expect(find.textContaining('Podlać kwiaty'), findsNWidgets(2));
   });
 }

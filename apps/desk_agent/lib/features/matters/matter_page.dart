@@ -508,7 +508,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
-        for (final s in story) _storyRow(s, conversationIndex: index[s]),
+        for (final (i, s) in story.indexed)
+          _storyRow(s, position: i, conversationIndex: index[s]),
       ],
     );
   }
@@ -520,17 +521,22 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           _StoryLine(at: e.createdAt, day: e.day, text: storyText(e), entry: e),
       // Its own conversations, then those of the matters below it
       // (personal-agent's ADR-CORE-141), which name their matter.
-      for (final l in [...d.links, ...d.miniConversations])
-        if (l.kind == MatterLinkKind.conversation && !l.missing)
-          _StoryLine(
-            at: l.lastAt ?? l.createdAt,
-            day: l.day ?? '',
-            text:
-                '${l.matterTitle == null ? 'Rozmowa' : 'Rozmowa w „${l.matterTitle}”'}'
-                ': ${l.label.isEmpty ? '…' : l.label}'
-                '${l.turns > 0 ? ' (${l.turns})' : ''}',
-            conversation: l,
-          ),
+      for (final (mini, list) in [
+        (false, d.links),
+        (true, d.miniConversations),
+      ])
+        for (final l in list)
+          if (l.kind == MatterLinkKind.conversation && !l.missing)
+            _StoryLine(
+              at: l.lastAt ?? l.createdAt,
+              day: l.day ?? '',
+              text:
+                  '${l.matterTitle == null ? 'Rozmowa' : 'Rozmowa w „${l.matterTitle}”'}'
+                  ': ${l.label.isEmpty ? '…' : l.label}'
+                  '${l.turns > 0 ? ' (${l.turns})' : ''}',
+              conversation: l,
+              mini: mini,
+            ),
     ];
     lines.sort((a, b) {
       final ta = a.at, tb = b.at;
@@ -540,12 +546,18 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return lines;
   }
 
-  Widget _storyRow(_StoryLine s, {int? conversationIndex}) {
+  /// [position] keys a line with no id of its own (a tick): two ticks of a
+  /// routine read the same, so their text cannot key them (D15).
+  Widget _storyRow(
+    _StoryLine s, {
+    required int position,
+    int? conversationIndex,
+  }) {
     final c = s.conversation;
     if (c != null) return _conversationRow(s, c, conversationIndex ?? 0);
     final e = s.entry;
     return ListTile(
-      key: Key('matter-story-${e?.id ?? s.text.hashCode}'),
+      key: Key('matter-story-${e?.id ?? 'line-$position'}'),
       dense: true,
       leading: _day(s),
       title: Text(s.text),
@@ -576,9 +588,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         setState(() => open ? _open.remove(c.id) : _open.add(c.id));
     return Column(
       key: Key(
-        c.matterId == null
-            ? 'matter-story-conversation-${c.targetId}'
-            : 'matter-story-mini-conversation-${c.id}',
+        // By the link: one conversation may be joined in several parts.
+        s.mini
+            ? 'matter-story-mini-conversation-${c.id}'
+            : 'matter-story-conversation-${c.id}',
       ),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,7 +615,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 ),
                 // A conversation of a matter below is unlinked on that
                 // matter's page.
-                if (c.matterId == null)
+                if (!s.mini)
                   IconButton(
                     key: Key('matter-link-remove-${c.id}'),
                     icon: const Icon(Icons.link_off),
@@ -727,12 +740,17 @@ class _StoryLine {
     required this.text,
     this.entry,
     this.conversation,
+    this.mini = false,
   });
   final DateTime? at;
   final String day;
   final String text;
   final MatterEntry? entry;
   final MatterLink? conversation;
+
+  /// A conversation of a matter below (`mini_matter_conversations`): named
+  /// by its matter, unlinked on that matter's page.
+  final bool mini;
 }
 
 /// A titled card of the page with its buttons on the title row.
