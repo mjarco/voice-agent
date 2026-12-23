@@ -142,6 +142,21 @@ void main() {
     expect(repo.calls, ['resolve r1 done 2026-12-22', 'undo r1 2026-12-22']);
   });
 
+  testWidgets('with a button focused (Tab), Space presses the button, not '
+      'the row under the cursor (D11)', (t) async {
+    final repo = _Agenda();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    Focus.of(t.element(find.descendant(
+      of: find.byKey(const Key('agenda-done-r2')),
+      matching: find.byType(Icon),
+    ))).requestFocus();
+    await t.pump();
+    await press(t, LogicalKeyboardKey.space);
+    expect(repo.calls, ['resolve r2 done null']);
+  });
+
   testWidgets('a second Space while a tick is on its way is refused (D6)',
       (t) async {
     final repo = _Agenda()..gate = Completer<void>();
