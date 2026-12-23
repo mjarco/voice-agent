@@ -33,8 +33,9 @@ class AgendaScreen extends ConsumerWidget {
     // ⌘N a new routine, ⌘R read again (A24 D3).
     return ShortcutScope(
       onNew: () async {
+        final container = ProviderScope.containerOf(context, listen: false);
         if (await openRoutineForm(context, ref) != null) {
-          ref.invalidate(agendaProvider);
+          container.invalidate(agendaProvider);
         }
       },
       onRefresh: () {
@@ -147,10 +148,12 @@ class _AgendaBody extends ConsumerWidget {
                   index: i,
                   id: '${r.routineId}@${r.scheduledFor}',
                   onOpen: () async {
+                    final container =
+                        ProviderScope.containerOf(context, listen: false);
                     await Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) =>
                             RoutineDetailScreen(routineId: r.routineId)));
-                    ref.invalidate(agendaProvider);
+                    container.invalidate(agendaProvider);
                   },
                   onDone: () => _doneByKey(context, ref, r),
                   child: _RoutineTile(item: r),

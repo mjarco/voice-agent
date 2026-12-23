@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
+import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -9,6 +10,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/shopping/shopping_controller.dart';
+import 'package:desk_agent/features/shopping/shopping_providers.dart';
 
 /// Zakupy — the owner's shopping list in personal-agent, written from the
 /// desk (A12 D1): an add field with store types on top; "Do kupienia" and
@@ -101,12 +103,33 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     if (!ok) _say(_controller.lastActionError ?? 'Nie udało się.');
   }
 
-  void _sayUndo(String message, VoidCallback undo) {
-    ScaffoldMessenger.of(context)
+  /// The message of a key's write, with Cofnij. The message lives on the
+  /// window's messenger and may outlive this page (the owner switches
+  /// sections), so Cofnij runs on what is taken here: PA's repository and the
+  /// messenger, never this page's state; it reads the list again only while
+  /// the page is still shown (A24 D7).
+  void _sayUndo(
+    String message,
+    Future<void> Function(ShoppingRepository repo) undo,
+  ) {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(shoppingRepositoryProvider);
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(message),
-        action: SnackBarAction(label: 'Cofnij', onPressed: undo),
+        action: SnackBarAction(
+          label: 'Cofnij',
+          onPressed: () async {
+            try {
+              await undo(repo);
+            } on Object catch (e) {
+              messenger.showSnackBar(
+                  SnackBar(content: Text('Nie cofnięto: $e')));
+            }
+            if (mounted) await _controller.load();
+          },
+        ),
       ));
   }
 
@@ -126,18 +149,18 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     }
     _sayUndo(
       toBuy ? 'Kupione: ${item.text}' : 'Z powrotem na liście: ${item.text}',
-      () => _act(
-        item.id,
-        () => toBuy
-            ? controller.restore(item.id)
-            : controller.markBought(item.id),
-      ),
+      (repo) async {
+        if (toBuy) {
+          await repo.restore(item.id);
+        } else {
+          await repo.markBought(item.id);
+        }
+      },
     );
   }
 
   /// ⌘⌫ on the row under the cursor: removed at once, with Cofnij that adds
-  /// the same text and kinds of shop again (a new item: PA has no
-  /// "un-remove") (A24 D4).
+  /// the same text again (a new item: PA has no "un-remove") (A24 D4).
   Future<void> _removeByKey(ShoppingItem item) async {
     final controller = _controller;
     setState(() => _busyIds.add(item.id));
@@ -148,13 +171,10 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       _say(controller.lastActionError ?? 'Nie udało się.');
       return;
     }
-    _sayUndo('Usunięte: ${item.text}', () async {
-      final outcome =
-          await controller.add(item.text, storeTypes: item.storeTypes);
-      if (outcome == ShoppingAddOutcome.failed && mounted) {
-        _say('Nie przywrócono. ${controller.lastActionError ?? ''}'.trim());
-      }
-    });
+    _sayUndo(
+      'Usunięte: ${item.text}',
+      (repo) => repo.addItem(item.text, storeTypes: item.storeTypes),
+    );
   }
 
   Future<void> _openItem(ShoppingItem item, ShoppingCatalogue catalogue) async {

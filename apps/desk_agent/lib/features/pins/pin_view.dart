@@ -116,6 +116,8 @@ class _Loaded extends ConsumerWidget {
 Future<void> unpinPin(BuildContext context, WidgetRef ref, String recordId,
     String name) async {
   final messenger = ScaffoldMessenger.of(context);
+  // The row that asked may be rebuilt while the question is open (A24 D7).
+  final container = ProviderScope.containerOf(context, listen: false);
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -136,7 +138,7 @@ Future<void> unpinPin(BuildContext context, WidgetRef ref, String recordId,
   );
   if (ok != true) return;
   try {
-    await ref.read(pinsRepositoryProvider).unpin(recordId);
+    await container.read(pinsRepositoryProvider).unpin(recordId);
   } on PinNotFoundException {
     // Already gone: the list is read again below, as after a success.
   } catch (e) {
@@ -146,8 +148,8 @@ Future<void> unpinPin(BuildContext context, WidgetRef ref, String recordId,
       ..showSnackBar(SnackBar(content: Text('Nie odpięto: $reason')));
     return;
   }
-  ref.read(pinPaneProvider.notifier).state = const PinPaneEmpty();
-  ref.invalidate(pinsProvider);
+  container.read(pinPaneProvider.notifier).state = const PinPaneEmpty();
+  container.invalidate(pinsProvider);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text('Odpięto „$name”')));

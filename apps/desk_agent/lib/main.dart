@@ -184,12 +184,15 @@ class HomeShell extends ConsumerWidget {
     final selected = ref.watch(selectedSectionProvider);
     // Settings opens beside the rail too, in the section's area (A18 D1).
     void showSettings() => openSettings(ref);
+    // Taken from the container, not the widget's ref: the microtask may
+    // run after the shell is gone (A24 D7).
+    final container = ProviderScope.containerOf(context, listen: false);
     ref.listen<PageRequest?>(pageRequestProvider, (_, request) {
       if (request == null) return;
       _openRequested(ref, request);
       // Taken: drop it, so the callback it holds is not kept.
       Future.microtask(
-          () => ref.read(pageRequestProvider.notifier).state = null);
+          () => container.read(pageRequestProvider.notifier).state = null);
     });
     return Scaffold(
       body: Row(
