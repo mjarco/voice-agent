@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
@@ -207,5 +208,56 @@ void main() {
     expect(find.byType(MatterPage), findsNothing);
     expect(find.byType(AgendaScreen), findsOneWidget);
     expect(closed, 1);
+  });
+
+  testWidgets('a talk about a commitment opens a new thread beside the rail '
+      'with its line in the field, sending nothing (A23)', (tester) async {
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const DeskAgentApp(),
+    ));
+    await tester.tap(find.text('Agenda').first);
+    await tester.pumpAndSettle();
+
+    var closed = 0;
+    container.read(pageRequestProvider.notifier).state = TalkPageRequest(
+      text: 'O zadaniu „Znaleźć notariusza”: ',
+      matterId: 'm1',
+      matterTitle: 'Notariusz',
+      onClosed: () => closed++,
+    );
+    await tester.pumpAndSettle();
+
+    // A draft in the matter, beside the rail, in Agenda's area.
+    expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(find.text('Sprawa: Notariusz'), findsOneWidget);
+    // Nothing sent: the empty thread invites a first message, no answer is
+    // being written.
+    expect(find.text('Napisz pierwszą wiadomość.'), findsOneWidget);
+    expect(find.byKey(const Key('conversation-stop')), findsNothing);
+    // The line waits in the field, the cursor after it.
+    final field = tester.widget<TextField>(
+        find.byKey(const Key('conversation-input')));
+    expect(field.controller!.text, 'O zadaniu „Znaleźć notariusza”: ');
+    expect(field.controller!.selection,
+        const TextSelection.collapsed(offset: 32));
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(AgendaScreen), findsOneWidget);
+    expect(closed, 1);
+
+    // No matter: a general thread.
+    container.read(pageRequestProvider.notifier).state =
+        const TalkPageRequest(text: 'O zadaniu „Leki”: ');
+    await tester.pumpAndSettle();
+    expect(find.text('Ogólna'), findsOneWidget);
   });
 }

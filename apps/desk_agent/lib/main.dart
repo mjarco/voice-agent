@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/core/login_item/login_item.dart';
@@ -12,6 +13,8 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
+import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
@@ -152,6 +155,16 @@ class HomeShell extends ConsumerWidget {
   void _openRequested(WidgetRef ref, PageRequest request) {
     final page = switch (request) {
       MatterPageRequest(:final matterId) => MatterPage(matterId: matterId),
+      TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
+        ConversationDetailScreen.draft(
+          draft: ConversationDraft(
+            subject: matterId == null
+                ? UtteranceSubject.day
+                : UtteranceSubject.matter(matterId),
+            matterTitle: matterTitle,
+            text: text,
+          ),
+        ),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))

@@ -88,6 +88,20 @@ class _ConversationDetailScreenState
   final Set<String> _pinning = {};
 
   @override
+  void initState() {
+    super.initState();
+    // A draft may come with its first line written (A23): the cursor after
+    // it, so the owner types on.
+    final text = widget.draft?.text ?? '';
+    if (text.isNotEmpty) {
+      _input.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _input.dispose();
     _scroll.dispose();

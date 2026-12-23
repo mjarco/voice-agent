@@ -280,6 +280,13 @@ class _RoutineTile extends ConsumerWidget {
             icon: const Icon(Icons.redo),
             onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
           ),
+          TalkAboutButton(
+            key: Key('agenda-talk-${item.routineId}'),
+            name: item.routineName,
+            matterId: matterId,
+            matterTitle: item.matterTitle,
+            onClosed: reread,
+          ),
         ],
       ),
     );

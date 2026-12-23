@@ -10,13 +10,21 @@ import 'package:desk_agent/core/api_client_provider.dart';
 /// will be held in, and the matter's title for its header. Its first message
 /// starts it in personal-agent, as on the phone (`/conversation/new`).
 class ConversationDraft {
-  const ConversationDraft({required this.subject, this.matterTitle});
+  const ConversationDraft({
+    required this.subject,
+    this.matterTitle,
+    this.text = '',
+  });
 
   /// General (PA's day subject), Jedzenie or a matter (ADR-NET-008).
   final UtteranceSubject subject;
 
   /// The matter's title, when [subject] is a matter.
   final String? matterTitle;
+
+  /// What the field holds when the thread opens, for the owner to complete
+  /// and send (A23: the line naming a commitment). Nothing is sent by itself.
+  final String text;
 
   static const day = ConversationDraft(subject: UtteranceSubject.day);
   static const diet = ConversationDraft(subject: UtteranceSubject.diet);
