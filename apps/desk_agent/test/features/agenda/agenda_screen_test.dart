@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 
@@ -68,6 +69,7 @@ final _sample = AgendaResponse.fromMap({
       'scheduled_for': '2026-12-20',
       'due_window': 'day',
       'overdue': true,
+      'matter': {'id': 'm1', 'title': 'Rachunki domowe'},
     },
   ],
   'calendar_items': [
@@ -136,6 +138,31 @@ void main() {
     expect(find.text('Zapłacić rachunek'), findsOneWidget);
     expect(find.text('zaległe'), findsOneWidget);
     expect(find.text('Śniadanie'), findsOneWidget);
+  });
+
+  testWidgets('a row in a matter shows its title; a click asks for its page '
+      '(A23)', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeAgendaRepository(response: _sample),
+    ));
+    await t.pumpAndSettle();
+
+    // Beside the overdue row, after "zaległe"; the row with no matter has
+    // no link.
+    expect(find.byKey(const Key('agenda-matter-r2')), findsOneWidget);
+    expect(find.text('Rachunki domowe'), findsOneWidget);
+    expect(find.byKey(const Key('agenda-matter-r1')), findsNothing);
+    expect(find.byTooltip('Otwórz sprawę'), findsOneWidget);
+
+    await t.tap(find.text('Rachunki domowe'));
+    await t.pump();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(AgendaScreen)));
+    final request = container.read(pageRequestProvider);
+    expect(request, isA<MatterPageRequest>());
+    expect((request! as MatterPageRequest).matterId, 'm1');
+    expect(request.onClosed, isNotNull);
   });
 
   testWidgets('empty agenda shows the nothing-today state', (t) async {

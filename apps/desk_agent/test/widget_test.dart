@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
@@ -161,5 +167,45 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Agenda')), findsOneWidget);
     expect(find.bySemanticsLabel('Strona sekcji'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('a page another section asks for opens beside the rail in the '
+      'shown section (A23)', (tester) async {
+    tester.view.physicalSize = const Size(1180, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The matter is still being read: the page shows, without PA.
+    final container = ProviderContainer(overrides: [
+      matterDetailProvider.overrideWith((ref, id) => Completer<Never>().future),
+      matterTasksProvider.overrideWith((ref, id) => Completer<Never>().future),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const DeskAgentApp(),
+    ));
+    await tester.tap(find.text('Agenda').first);
+    await tester.pumpAndSettle();
+
+    var closed = 0;
+    container.read(pageRequestProvider.notifier).state =
+        MatterPageRequest('m1', onClosed: () => closed++);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // The matter's page, in Agenda's area: the rail stays, Agenda stays
+    // selected, and the request is taken.
+    expect(find.byType(MatterPage).hitTestable(), findsOneWidget);
+    expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
+    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(container.read(pageRequestProvider), isNull);
+
+    // Back returns to Agenda and lets it read itself again.
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MatterPage), findsNothing);
+    expect(find.byType(AgendaScreen), findsOneWidget);
+    expect(closed, 1);
   });
 }
