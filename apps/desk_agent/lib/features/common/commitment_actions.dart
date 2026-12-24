@@ -17,11 +17,21 @@ class CommitmentMatterLink extends ConsumerWidget {
     required this.matterTitle,
     this.onClosed,
     this.path,
+    this.taskId,
+    this.onOpen,
   });
 
   final String matterId;
   final String matterTitle;
   final VoidCallback? onClosed;
+
+  /// The commitment beside the link: the matter opens with the cursor on it
+  /// (A34 D3).
+  final String? taskId;
+
+  /// What a click does instead of opening the matter's page: a commitment
+  /// opened from that page goes back to it (A34 D3).
+  final VoidCallback? onOpen;
 
   /// The titles from the top-level matter down to this one, when the caller
   /// has them (Dziś's next step carries its path); else read from
@@ -47,8 +57,12 @@ class CommitmentMatterLink extends ConsumerWidget {
           visualDensity: VisualDensity.compact,
           textStyle: Theme.of(context).textTheme.bodySmall,
         ),
-        onPressed: () =>
-            requestPage(ref, MatterPageRequest(matterId, onClosed: onClosed)),
+        onPressed:
+            onOpen ??
+            () => requestPage(
+              ref,
+              MatterPageRequest(matterId, taskId: taskId, onClosed: onClosed),
+            ),
         icon: const Icon(Icons.topic_outlined, size: 14),
         label: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),

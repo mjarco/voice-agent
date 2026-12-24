@@ -46,14 +46,17 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
        panel = null;
 
   /// The thread as a box inside a page (A28 D7): a new conversation on
-  /// [panel]'s subject, with a small header instead of the page's bar; the
-  /// field does not take the cursor when the page opens.
+  /// [panel]'s subject, or the conversation it names to go on with (A34
+  /// D2), with a small header instead of the page's bar; the field does not
+  /// take the cursor when the page opens.
   ConversationDetailScreen.panel({super.key, required ChatPanelSpec this.panel})
-    : conversation = null,
-      draft = ConversationDraft(
-        subject: panel.subject,
-        matterTitle: panel.matterTitle,
-      );
+    : conversation = panel.conversation,
+      draft = panel.conversation != null
+          ? null
+          : ConversationDraft(
+              subject: panel.subject,
+              matterTitle: panel.matterTitle,
+            );
 
   final Conversation? conversation;
   final ConversationDraft? draft;
@@ -146,6 +149,17 @@ class _ConversationDetailScreenState
         selection: TextSelection.collapsed(offset: text.length),
       );
     }
+    // A box that opens with its first line (A34 D2: a triage's talk) sends
+    // it at once, as the owner would.
+    final first = widget.panel?.firstMessage;
+    if (first != null && first.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _input.text = first;
+        _send();
+        widget.panel?.onFirstSent?.call();
+      });
+    }
   }
 
   @override
@@ -173,7 +187,9 @@ class _ConversationDetailScreenState
     if (text.trim().isEmpty) return;
     _input.clear();
     // The page's lead-in goes before the first message only (A31).
-    final leadIn = _first == null ? widget.panel?.leadIn : null;
+    final leadIn = _first == null && widget.conversation == null
+        ? widget.panel?.leadIn
+        : null;
     _first ??= text.trim();
     ref
         .read(conversationChatControllerProvider(_key).notifier)
@@ -460,10 +476,21 @@ class _ConversationDetailScreenState
                 leading: const Icon(Icons.forum_outlined),
                 title: Text(panel.title),
                 subtitle: Text(
-                  _first == null ? _subjectLine : '$_subjectLine · $_title',
+                  _first == null && widget.conversation == null
+                      ? _subjectLine
+                      : '$_subjectLine · $_title',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                // A past talk shown in the box (A34 D2): back to a new one.
+                trailing: widget.conversation != null && panel.onNewTalk != null
+                    ? TextButton.icon(
+                        key: const Key('chat-panel-new'),
+                        onPressed: panel.onNewTalk,
+                        icon: const Icon(Icons.add_comment_outlined, size: 18),
+                        label: const Text('Nowa rozmowa'),
+                      )
+                    : null,
               ),
               const Divider(height: 1),
               Expanded(child: body),

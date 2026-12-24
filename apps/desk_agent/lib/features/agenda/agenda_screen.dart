@@ -351,6 +351,7 @@ class _RoutineTile extends ConsumerWidget {
                 matterId: matterId,
                 matterTitle: item.matterTitle ?? '',
                 onClosed: reread,
+                taskId: item.routineId,
               ),
       ),
       trailing: Row(

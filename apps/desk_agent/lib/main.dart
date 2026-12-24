@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
+import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
@@ -81,6 +82,7 @@ class DeskAgentApp extends ConsumerWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B5BDB)),
         useMaterial3: true,
+        pageTransitionsTheme: deskPageTransitionsTheme,
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -88,6 +90,7 @@ class DeskAgentApp extends ConsumerWidget {
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
+        pageTransitionsTheme: deskPageTransitionsTheme,
       ),
       // ⌘+ ⌘− ⌘0: the text's size over the system's (A28 D2).
       builder: (context, child) {
@@ -104,7 +107,12 @@ class DeskAgentApp extends ConsumerWidget {
           ),
         );
       },
-      home: const RootWindow(),
+      // Not `home`: a home route is a MaterialPageRoute, built through the
+      // theme's page transitions, which give each page its selection area
+      // (A34 D1). One around the whole window would sit above DeskKeys and
+      // the rail, and a click held on a page's text would take the keys.
+      onGenerateRoute: (_) =>
+          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const RootWindow()),
     );
   }
 }
@@ -158,8 +166,11 @@ class _ShellNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Navigator(
-      onGenerateRoute: (_) =>
-          MaterialPageRoute<void>(builder: (_) => const HomeShell()),
+      // Not a MaterialPageRoute: the rail is not a page whose text selects
+      // (A34 D1, DeskPageTransitions); the first route never animates.
+      onGenerateRoute: (_) => PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const HomeShell(),
+      ),
     );
   }
 }
@@ -174,7 +185,8 @@ class HomeShell extends ConsumerWidget {
   /// the section's row.
   void _openRequested(WidgetRef ref, PageRequest request) {
     final page = switch (request) {
-      MatterPageRequest(:final matterId) => MatterPage(matterId: matterId),
+      MatterPageRequest(:final matterId, :final startTalk, :final taskId) =>
+        MatterPage(matterId: matterId, startTalk: startTalk, taskId: taskId),
       TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
         ConversationDetailScreen.draft(
           draft: ConversationDraft(
@@ -188,9 +200,8 @@ class HomeShell extends ConsumerWidget {
       ConversationPageRequest(:final conversation) => ConversationDetailScreen(
         conversation: conversation,
       ),
-      RoutinePageRequest(:final routineId) => RoutineDetailScreen(
-        routineId: routineId,
-      ),
+      RoutinePageRequest(:final routineId, :final fromMatterId) =>
+        RoutineDetailScreen(routineId: routineId, fromMatterId: fromMatterId),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))
@@ -290,8 +301,11 @@ class HomeShell extends ConsumerWidget {
                     onGenerateRoute: (_) => PageRouteBuilder<void>(
                       transitionDuration: Duration.zero,
                       reverseTransitionDuration: Duration.zero,
-                      pageBuilder: (_, _, _) =>
-                          _sectionBody(selected, showSettings),
+                      // Any text of the section selects with the mouse, as
+                      // on the pages it opens (A34 D1).
+                      pageBuilder: (_, _, _) => DeskSelectionArea(
+                        child: _sectionBody(selected, showSettings),
+                      ),
                     ),
                   ),
                 ),

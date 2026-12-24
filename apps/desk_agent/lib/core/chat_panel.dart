@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
 /// What a chat box embedded in a page talks about (A28 D7): a matter's page
@@ -16,6 +17,10 @@ class ChatPanelSpec {
     this.onAnswered,
     this.takesFocusKey = true,
     this.leadIn,
+    this.conversation,
+    this.firstMessage,
+    this.onFirstSent,
+    this.onNewTalk,
   });
 
   final UtteranceSubject subject;
@@ -40,6 +45,22 @@ class ChatPanelSpec {
   /// Put before the first message, so the agent knows what the page shows,
   /// e.g. "Przepis „Leczo”:" on a recipe's page (A31). Null adds nothing.
   final String? leadIn;
+
+  /// A conversation PA holds, to go on with in the box (A34 D2: a matter's
+  /// past talk shown in its page); null starts a new one.
+  final Conversation? conversation;
+
+  /// Sent as the first message as soon as the box opens (A34 D2: the
+  /// triage's opening line); null waits for the owner.
+  final String? firstMessage;
+
+  /// Told once [firstMessage] is sent, so the page stops handing it to a
+  /// box built again.
+  final VoidCallback? onFirstSent;
+
+  /// Shown as "Nowa rozmowa" in the box's header while it holds
+  /// [conversation]: back to a fresh talk.
+  final VoidCallback? onNewTalk;
 }
 
 /// A page's content with its chat box (A28 D8, A31): the box beside it from

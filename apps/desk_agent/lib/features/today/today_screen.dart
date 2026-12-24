@@ -276,6 +276,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                       matterId: matterId,
                       matterTitle: matter?.matterTitle ?? '',
                       onClosed: reread,
+                      taskId: item.routineId,
                     ),
             ),
             trailing: Row(

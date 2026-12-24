@@ -9,13 +9,12 @@ import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
-import 'package:desk_agent/features/conversations/conversation_starter.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/core/shortcuts/picker_search.dart';
 
 /// Rozmowy — the owner's recent conversations with the agent, read from
-/// personal-agent (A3 D9); opening one continues it (A3 D16). A9: it also
-/// starts a conversation another section asks for ([conversationRequestProvider]).
+/// personal-agent (A3 D9); opening one continues it (A3 D16). A triage's
+/// talk, started here since A9, is held in the matter's page since A34 D2.
 class ConversationsScreen extends ConsumerWidget {
   const ConversationsScreen({super.key, this.onOpenSettings});
 
@@ -28,15 +27,6 @@ class ConversationsScreen extends ConsumerWidget {
       return NotConnected(onOpenSettings: onOpenSettings);
     }
 
-    // A request from another section (A9: a triage's "Porozmawiaj"): start
-    // the conversation here, then open it.
-    final request = ref.watch(conversationRequestProvider);
-    if (request != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(conversationRequestProvider.notifier).state = null;
-        ref.read(conversationStarterProvider.notifier).start(request);
-      });
-    }
     // A conversation another part asks to open (A15 D3: the popover's
     // answer, to go on with it here).
     final open = ref.watch(openConversationProvider);
@@ -51,23 +41,6 @@ class ConversationsScreen extends ConsumerWidget {
         ));
       });
     }
-    ref.listen<StartState>(conversationStarterProvider, (_, next) {
-      switch (next) {
-        case Started(:final conversation):
-          ref.read(conversationStarterProvider.notifier).reset();
-          ref.invalidate(conversationsProvider);
-          Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => ConversationDetailScreen(conversation: conversation),
-          ));
-        case StartFailed(:final message):
-          ref.read(conversationStarterProvider.notifier).reset();
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text(message)));
-        default:
-      }
-    });
-    final starting = ref.watch(conversationStarterProvider) is Starting;
-
     final conversations = ref.watch(conversationsProvider);
     // ⌘N a new general conversation ("Ogólna"), the cursor in its field;
     // ⌘R read again (A24 D3). The other subjects stay in "Nowa".
@@ -92,13 +65,6 @@ class ConversationsScreen extends ConsumerWidget {
           actions: const [_NewConversationButton()],
         ),
         const Divider(height: 1),
-        if (starting) ...[
-          const LinearProgressIndicator(),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 12, 24, 4),
-            child: Text('Zaczynam rozmowę o sprawie…'),
-          ),
-        ],
         Expanded(
           child: conversations.when(
             loading: () => const Center(child: CircularProgressIndicator()),

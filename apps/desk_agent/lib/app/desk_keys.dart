@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
@@ -112,10 +113,13 @@ class DeskCommands {
   /// A button, a chip or selectable text has the keyboard focus (after Tab,
   /// or a click into an answer's text): Enter and Space are its own, not the
   /// list cursor's (A24 D11). The window's own node and a page's scope (what
-  /// has the focus when nothing in particular does) are not controls.
+  /// has the focus when nothing in particular does) are not controls, nor
+  /// is the section's selection area after a click with nothing selected
+  /// (A34 D1).
   bool _focusOnControl() {
     final focus = FocusManager.instance.primaryFocus;
     if (focus == null || focus is FocusScopeNode) return false;
+    if (_ref.read(deskSelectionProvider).idle(focus)) return false;
     return !identical(focus, _window);
   }
 

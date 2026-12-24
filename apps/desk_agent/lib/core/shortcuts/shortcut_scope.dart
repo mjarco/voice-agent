@@ -171,6 +171,16 @@ class KeyListController extends ChangeNotifier {
     _cursorIndex = null;
     notifyListeners();
   }
+  /// Puts the cursor on the row [id], built now or later (A34 D3: a matter
+  /// opened with one of its tasks chosen); the row scrolls into view as it
+  /// does under the arrows.
+  void select(String id) {
+    _cursorId = id;
+    _cursorIndex = null;
+    _movedDown = true;
+    notifyListeners();
+  }
+
   bool _busy = false;
 
   /// The id of the row under the cursor.

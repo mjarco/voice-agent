@@ -3,29 +3,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 
-import 'package:desk_agent/core/conversation_request.dart';
-import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 
 /// The owner's first line of a triage talk, as the phone sends it: PA's first
 /// question answers it.
 const triageStarter = 'Triaż: zajmijmy się tą sprawą.';
 
-/// "Porozmawiaj": PA names the matter (a loose task gets one now), then
-/// Rozmowy starts a conversation about it with [triageStarter] (A9).
+/// "Porozmawiaj": PA names the matter (a loose task gets one now), then the
+/// matter's page opens beside the rail with the talk in its own chat box,
+/// begun by [triageStarter] (A34 D2; Rozmowy held it since A9). Back
+/// returns to the row, and its triage is read again.
 Future<void> openTriageTalk(
   BuildContext context,
   WidgetRef ref,
   Triage triage,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // The row may be gone when the page closes: the container outlives it.
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
     var t = triage;
     if (t.matterId.isEmpty) t = await ref.read(deskTriagePortProvider).talk(t.id);
     if (t.matterId.isEmpty) throw TriageException('PA nie podało sprawy');
-    ref.read(conversationRequestProvider.notifier).state =
-        ConversationRequest(matterId: t.matterId, starter: triageStarter);
-    ref.read(selectedSectionProvider.notifier).state = DeskSection.rozmowy;
+    requestPage(
+      ref,
+      MatterPageRequest(
+        t.matterId,
+        startTalk: triageStarter,
+        onClosed: () => container.invalidate(openTriagesProvider),
+      ),
+    );
   } on Object catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(_triageError(e))));
     ref.invalidate(openTriagesProvider);

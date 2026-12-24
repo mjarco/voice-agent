@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
@@ -22,9 +23,22 @@ import 'package:desk_agent/features/matters/matters_providers.dart';
 /// a routine or a pin. Pushed over the Sprawy section; Back returns to the
 /// list.
 class MatterPage extends ConsumerStatefulWidget {
-  const MatterPage({super.key, required this.matterId});
+  const MatterPage({
+    super.key,
+    required this.matterId,
+    this.startTalk,
+    this.taskId,
+  });
 
   final String matterId;
+
+  /// A first message the chat box sends as the page opens (A34 D2: a
+  /// triage's talk, held in the matter's own chat).
+  final String? startTalk;
+
+  /// The routine whose row the cursor stands on as the page opens (A34 D3:
+  /// the matter of a commitment, shown with that task chosen).
+  final String? taskId;
 
   @override
   ConsumerState<MatterPage> createState() => _MatterPageState();
@@ -39,8 +53,40 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// Links whose thread is being looked up for "Przejdź do wątku".
   final Set<String> _finding = {};
 
-  /// The chat box keeps its talk when the page's layout changes (A28 D7).
-  final _chatKey = GlobalKey(debugLabel: 'matter chat');
+  /// The chat box keeps its talk when the page's layout changes (A28 D7);
+  /// a new key gives it a fresh one (A34 D2).
+  var _chatKey = GlobalKey(debugLabel: 'matter chat');
+
+  /// The past talk the box shows, to go on with (A34 D2); null for a new
+  /// talk.
+  Conversation? _boxConversation;
+
+  /// The box's first message, sent once as it opens (A34 D2).
+  late String? _boxStart = widget.startTalk;
+
+  /// The page's key scope, whose list holds the tasks' rows (A34 D3).
+  final _scopeKey = GlobalKey<ShortcutScopeState>();
+
+  @override
+  void initState() {
+    super.initState();
+    final task = widget.taskId;
+    if (task != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _choose(task));
+    }
+  }
+
+  /// The cursor on the task [routineId]'s row, once it is built.
+  void _choose(String routineId) {
+    if (mounted) _scopeKey.currentState?.list.select('task-$routineId');
+  }
+
+  /// The box shows [conversation], or a new talk when null.
+  void _showInBox(Conversation? conversation) => setState(() {
+    _boxConversation = conversation;
+    _boxStart = null;
+    _chatKey = GlobalKey(debugLabel: 'matter chat');
+  });
 
   DateTime _now() => ref.read(mattersClockProvider)();
 
@@ -88,6 +134,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         d.matter.hasTree &&
         d.matter.status != MatterStatus.closed;
     return ShortcutScope(
+      key: _scopeKey,
       onRefresh: _reload,
       onNew: canNewMini ? () => _newMini(d.matter.title) : null,
       newLabel: 'Nowa mini sprawa',
@@ -169,6 +216,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         onAnswered: () {
           if (mounted) _reload();
         },
+        conversation: _boxConversation,
+        firstMessage: _boxStart,
+        // Once sent, a box built again (a refresh) does not send it again.
+        onFirstSent: () => _boxStart = null,
+        onNewTalk: () => _showInBox(null),
       ),
       key: _chatKey,
     );
@@ -197,7 +249,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       if (!proposed) ...[_miniMatters(d), _agenda(d), _joined(d)],
     ];
     final chat = _chat(d);
-    final right = <Widget>[?chat, _history(d)];
+    final right = <Widget>[
+      // Kept while scrolled away, so a talk in progress stays (A34 D2).
+      if (chat != null) _KeptAlive(child: chat),
+      _history(d, talkHere: chat != null),
+    ];
     return LayoutBuilder(
       builder: (context, box) {
         if (box.maxWidth < 900) {
@@ -481,15 +537,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   KeyRow(
                     index: _miniKeyRows(d) + i,
                     id: 'task-${t.id}',
-                    onOpen: () => requestPage(
-                      ref,
-                      RoutinePageRequest(
-                        t.routine.id,
-                        onClosed: () {
-                          if (mounted) _reload();
-                        },
-                      ),
-                    ),
+                    onOpen: () => _openTask(t),
                     onDone: t.canTick ? () => _done(t) : null,
                     child: _taskRow(
                       t,
@@ -502,11 +550,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     );
   }
 
+  /// The task's own page beside the rail, by Enter or a click (A34 D3);
+  /// back here, the task stays chosen.
+  void _openTask(MatterTask t) => requestPage(
+    ref,
+    RoutinePageRequest(
+      t.routine.id,
+      fromMatterId: _id,
+      onClosed: () {
+        if (!mounted) return;
+        _reload();
+        _choose(t.routine.id);
+      },
+    ),
+  );
+
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       key: Key('matter-task-${t.id}'),
       dense: true,
+      onTap: () => _openTask(t),
       leading: SizedBox(
         width: 110,
         child: Text(
@@ -704,7 +768,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   // ── The history ──────────────────────────────────────────────────────────
 
-  Widget _history(MatterDetail d) {
+  Widget _history(MatterDetail d, {bool talkHere = false}) {
     final story = _story(d);
     // The conversations' places in the key list, top to bottom, after the
     // mini matters' rows (A27) and the tasks' (A29).
@@ -730,7 +794,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
         for (final (i, s) in story.indexed)
-          _storyRow(s, position: i, conversationIndex: index[s]),
+          _storyRow(
+            s,
+            position: i,
+            conversationIndex: index[s],
+            talkHere: talkHere,
+          ),
       ],
     );
   }
@@ -777,9 +846,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     _StoryLine s, {
     required int position,
     int? conversationIndex,
+    bool talkHere = false,
   }) {
     final c = s.conversation;
-    if (c != null) return _conversationRow(s, c, conversationIndex ?? 0);
+    if (c != null) {
+      return _conversationRow(
+        s,
+        c,
+        conversationIndex ?? 0,
+        talkHere: talkHere,
+      );
+    }
     final e = s.entry;
     return ListTile(
       key: Key('matter-story-${e?.id ?? 'line-$position'}'),
@@ -807,8 +884,16 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// A conversation of the history (A22): a click opens it into the summary
   /// of its joined span, and a second one closes it.
-  Widget _conversationRow(_StoryLine s, MatterLink c, int index) {
+  Widget _conversationRow(
+    _StoryLine s,
+    MatterLink c,
+    int index, {
+    bool talkHere = false,
+  }) {
     final open = _open.contains(c.id);
+    // One lookup of the conversation at a time, its own button spinning.
+    final busy =
+        _finding.contains('open:${c.id}') || _finding.contains('here:${c.id}');
     void toggle() =>
         setState(() => open ? _open.remove(c.id) : _open.add(c.id));
     return Column(
@@ -858,18 +943,26 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             actions: [
               TextButton.icon(
                 key: Key('matter-story-open-${c.id}'),
-                icon: _finding.contains(c.id)
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.forum_outlined, size: 18),
+                icon: _spinnerOr(
+                  _finding.contains('open:${c.id}'),
+                  Icons.forum_outlined,
+                ),
                 label: const Text('Przejdź do wątku'),
-                onPressed: _finding.contains(c.id)
-                    ? null
-                    : () => _openThread(c),
+                onPressed: busy ? null : () => _openThread(c),
               ),
+              // The talk in this page's own box, to go on with it here
+              // (A34 D2, the owner's "historyczne chaty powinny się tam
+              // właśnie wyświetlać"); only where the page has a box.
+              if (talkHere)
+                TextButton.icon(
+                  key: Key('matter-story-here-${c.id}'),
+                  icon: _spinnerOr(
+                    _finding.contains('here:${c.id}'),
+                    Icons.chat_outlined,
+                  ),
+                  label: const Text('Rozmawiaj tutaj'),
+                  onPressed: busy ? null : () => _talkHere(c),
+                ),
             ],
           ),
       ],
@@ -881,8 +974,33 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// matter is read again, since the talk may have gone on. A link carries
   /// no session, which a thread needs to go on, so the conversation is found
   /// in PA's list first.
-  Future<void> _openThread(MatterLink c) async {
-    setState(() => _finding.add(c.id));
+  Future<void> _openThread(MatterLink c) => _findThen(
+    c,
+    'open',
+    (conversation) => requestPage(
+      ref,
+      ConversationPageRequest(
+        conversation,
+        onClosed: () {
+          if (mounted) _reload();
+        },
+      ),
+    ),
+  );
+
+  /// The talk of [c] in the page's box, to go on with it here (A34 D2).
+  Future<void> _talkHere(MatterLink c) => _findThen(c, 'here', _showInBox);
+
+  /// Finds the conversation of [c] in PA's list, which a thread needs to go
+  /// on (a link carries no session), then [then] it; [what] names the
+  /// button that spins meanwhile.
+  Future<void> _findThen(
+    MatterLink c,
+    String what,
+    void Function(Conversation conversation) then,
+  ) async {
+    final tag = '$what:${c.id}';
+    setState(() => _finding.add(tag));
     try {
       final all = await ref.read(chatRepositoryProvider).listConversations();
       if (!mounted) return;
@@ -893,21 +1011,21 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         showMatterError(context, 'otworzyć wątku', 'tej rozmowy już nie ma');
         return;
       }
-      requestPage(
-        ref,
-        ConversationPageRequest(
-          conversation,
-          onClosed: () {
-            if (mounted) _reload();
-          },
-        ),
-      );
+      then(conversation);
     } catch (e) {
       if (mounted) showMatterError(context, 'otworzyć wątku', '$e');
     } finally {
-      if (mounted) setState(() => _finding.remove(c.id));
+      if (mounted) setState(() => _finding.remove(tag));
     }
   }
+
+  static Widget _spinnerOr(bool spinning, IconData icon) => spinning
+      ? const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+      : Icon(icon, size: 18);
 
   Future<void> _addEntry() async {
     final text = await askMatterText(
@@ -1017,5 +1135,28 @@ class _Block extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A child of a lazy list kept alive while scrolled away: the matter's chat
+/// box, whose talk would otherwise start again (A34 D2).
+class _KeptAlive extends StatefulWidget {
+  const _KeptAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeptAlive> createState() => _KeptAliveState();
+}
+
+class _KeptAliveState extends State<_KeptAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
