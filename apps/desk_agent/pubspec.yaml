@@ -30,6 +30,8 @@ dependencies:
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   dio: ^5.11.1
+  file_selector: ^1.1.0
+  desktop_drop: ^0.8.4
 
 dev_dependencies:
   flutter_test:
