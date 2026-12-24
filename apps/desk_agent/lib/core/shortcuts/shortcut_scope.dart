@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What a section, a page or a part of one does for the desk's shortcuts
@@ -22,8 +23,20 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.lastAnswer,
     this.newLabel,
     this.tabEntersList = true,
+    this.listFromEnd = false,
+    this.leaveList,
     required this.child,
   });
+
+  /// Whether the cursor enters the list at its last row (A33): a
+  /// conversation, read from the newest message up. Otherwise ↓ and Tab
+  /// enter at the first row, ↑ at the last.
+  final bool listFromEnd;
+
+  /// Where the cursor goes when it leaves the list (A33): ↓ past the last
+  /// row and Esc on a row call it, with the cursor taken off the list. A
+  /// conversation goes back to its field.
+  final VoidCallback? leaveList;
 
   /// What ⌘N makes here, for the "Tutaj" group of ⌘/ (A29): "Nowa
   /// rutyna", "Dodaj posiłek"…
@@ -86,8 +99,12 @@ class ShortcutScopeState extends ConsumerState<ShortcutScope> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      KeyListScope(controller: list, child: widget.child);
+  Widget build(BuildContext context) {
+    list
+      ..fromEnd = widget.listFromEnd
+      ..onPastEnd = widget.leaveList;
+    return KeyListScope(controller: list, child: widget.child);
+  }
 }
 
 /// The scopes alive in the window, oldest first. One per [ProviderScope].
@@ -133,6 +150,27 @@ class KeyListController extends ChangeNotifier {
   String? _cursorId;
   int? _cursorIndex;
   bool _movedDown = true;
+
+  /// The cursor enters at the last row (A33, [ShortcutScope.listFromEnd]).
+  bool fromEnd = false;
+
+  /// ↓ past the last row (A33, [ShortcutScope.leaveList]).
+  VoidCallback? onPastEnd;
+
+  /// Takes the cursor off the list, as [ShortcutScope.leaveList] does.
+  void leave() {
+    clearCursor();
+    onPastEnd?.call();
+  }
+
+  /// Takes the cursor off the list, going nowhere: the place it was is
+  /// forgotten, so the next ↑ ↓ enter the list again (A33).
+  void clearCursor() {
+    if (_cursorId == null && _cursorIndex == null) return;
+    _cursorId = null;
+    _cursorIndex = null;
+    notifyListeners();
+  }
   bool _busy = false;
 
   /// The id of the row under the cursor.
@@ -169,14 +207,23 @@ class KeyListController extends ChangeNotifier {
   /// the first row (down) or the last built one (up). When the row under
   /// the cursor has left the list, ↓ goes to the row now in its place and ↑
   /// to the one above it.
+  ///
+  /// A row taller than the view (a long answer) is read first (A33): ↓
+  /// scrolls down through it until its end shows, ↑ up until its top does,
+  /// and only then the cursor goes on.
   void move(int delta) {
     if (_rows.isEmpty) return;
     final keys = _rows.keys.toList()..sort();
     final shown = current;
+    if (shown != null && shown.scrollWithin(delta)) return;
     final at = shown?.row.index ?? _cursorIndex;
+    if (delta > 0 && shown != null && at == keys.last && onPastEnd != null) {
+      leave();
+      return;
+    }
     int next;
     if (at == null) {
-      next = delta > 0 ? keys.first : keys.last;
+      next = delta > 0 && !fromEnd ? keys.first : keys.last;
     } else if (delta > 0) {
       next = shown == null
           ? keys.firstWhere((k) => k >= at, orElse: () => keys.last)
@@ -232,8 +279,24 @@ class KeyRow extends StatefulWidget {
     this.onOpen,
     this.onDone,
     this.onDelete,
+    this.copyText,
+    this.frame = true,
     required this.child,
   });
+
+  /// Whether the row draws the cursor's frame around itself. A row whose
+  /// part shows the cursor (a conversation's bubble, A33) turns it off and
+  /// asks [isCurrent].
+  final bool frame;
+
+  /// Whether the row around [context] is under the cursor.
+  static bool isCurrent(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CurrentRow>()?.current ??
+      false;
+
+  /// What ⌘C copies with the cursor on the row and no text selected (A33):
+  /// a message of a conversation. Null leaves ⌘C to the rest.
+  final String? copyText;
 
   /// The row's place in its section's list, from 0.
   final int index;
@@ -284,6 +347,48 @@ class KeyRowState extends State<KeyRow> {
     return nodes;
   }
 
+  /// The row's top and bottom in its scroll view's offsets, with the view's
+  /// position, when the row is in one.
+  ({double top, double bottom, ScrollPosition position})? _extent() {
+    final box = context.findRenderObject();
+    final scrollable = Scrollable.maybeOf(context);
+    if (box is! RenderBox || !box.hasSize || scrollable == null) return null;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return null;
+    final top = viewport.getOffsetToReveal(box, 0).offset;
+    return (
+      top: top,
+      bottom: top + box.size.height,
+      position: scrollable.position,
+    );
+  }
+
+  /// Scrolls through the row when it is taller than the view and the way
+  /// [delta] points still hides part of it (A33). True when it scrolled.
+  bool scrollWithin(int delta) {
+    final e = _extent();
+    if (e == null) return false;
+    final p = e.position;
+    final view = p.viewportDimension;
+    final shownTop = p.pixels, shownBottom = p.pixels + view;
+    // Only a row on screen: one scrolled away is gone to, not read.
+    if (e.bottom <= shownTop || e.top >= shownBottom) return false;
+    final step = view * 0.6;
+    double? to;
+    if (delta > 0 && e.bottom > shownBottom + 1) {
+      to = (p.pixels + step).clamp(p.pixels, e.bottom - view);
+    } else if (delta < 0 && e.top < shownTop - 1) {
+      to = (p.pixels - step).clamp(e.top, p.pixels);
+    }
+    if (to == null) return false;
+    p.animateTo(
+      to.clamp(p.minScrollExtent, p.maxScrollExtent),
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+    );
+    return true;
+  }
+
   /// Whether the focus is on one of the row's reactions.
   bool get hasFocus => _node.hasFocus;
 
@@ -321,6 +426,18 @@ class KeyRowState extends State<KeyRow> {
       final down = _list?.movedDown ?? true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        // A row taller than the view shows its top when the cursor comes
+        // down to it and its end when it comes up, so the arrows go on
+        // reading through it (A33).
+        final e = _extent();
+        if (e != null && e.bottom - e.top > e.position.viewportDimension) {
+          Scrollable.ensureVisible(
+            context,
+            duration: const Duration(milliseconds: 120),
+            alignment: down ? 0 : 1,
+          );
+          return;
+        }
         Scrollable.ensureVisible(
           context,
           duration: const Duration(milliseconds: 120),
@@ -340,15 +457,25 @@ class KeyRowState extends State<KeyRow> {
       child: Semantics(
         selected: current,
         child: Container(
-          foregroundDecoration: current
+          foregroundDecoration: current && widget.frame
               ? BoxDecoration(
                   border: Border.all(color: scheme.primary, width: 2),
                   borderRadius: BorderRadius.circular(10),
                 )
               : null,
-          child: widget.child,
+          child: _CurrentRow(current: current, child: widget.child),
         ),
       ),
     );
   }
+}
+
+/// Tells a row's parts whether the row is under the cursor.
+class _CurrentRow extends InheritedWidget {
+  const _CurrentRow({required this.current, required super.child});
+
+  final bool current;
+
+  @override
+  bool updateShouldNotify(_CurrentRow old) => old.current != current;
 }

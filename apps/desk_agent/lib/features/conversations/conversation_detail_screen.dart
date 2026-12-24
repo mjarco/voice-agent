@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -74,6 +75,35 @@ class _ConversationDetailScreenState
   /// (A15 D5).
   final _focus = FocusNode();
 
+  /// The thread's shortcut scope, whose list is the history (A33).
+  final _scopeKey = GlobalKey<ShortcutScopeState>();
+
+  /// ↑ in the empty field: the cursor to the newest message (A33). The
+  /// thread scrolls to its end first, where the newest message is built.
+  /// False when there is no message yet.
+  bool _intoHistory() {
+    final list = _scopeKey.currentState?.list;
+    if (list == null || !list.hasRows) return false;
+    _focus.unfocus();
+    list.clearCursor();
+    if (_scroll.hasClients &&
+        _scroll.position.pixels < _scroll.position.maxScrollExtent) {
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) list.move(-1);
+      });
+    } else {
+      list.move(-1);
+    }
+    return true;
+  }
+
+  /// The field back (a click, ⌘L, a stop): the cursor leaves the history,
+  /// so no message stays framed and ↑ starts again at the newest (A33).
+  void _onFieldFocus() {
+    if (_focus.hasFocus) _scopeKey.currentState?.list.clearCursor();
+  }
+
   /// The session the turns go into: the conversation's, or a fresh one.
   late final String _sessionId =
       widget.conversation?.sessionId ?? const Uuid().v4();
@@ -106,6 +136,7 @@ class _ConversationDetailScreenState
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_onFieldFocus);
     // A draft may come with its first line written (A23): the cursor after
     // it, so the owner types on.
     final text = widget.draft?.text ?? '';
@@ -284,7 +315,10 @@ class _ConversationDetailScreenState
 
     // New turns or a change in the send state scroll the list to the newest.
     if (id != null) {
-      ref.listen(conversationEventsProvider(id), (_, _) => _scrollToBottom());
+      // Not while the cursor reads the history (A33): the place stays.
+      ref.listen(conversationEventsProvider(id), (_, _) {
+        if (_scopeKey.currentState?.list.current == null) _scrollToBottom();
+      });
     }
     ref.listen(conversationChatControllerProvider(_key), (prev, next) {
       // A box in a page: the page reads what the answer may have changed.
@@ -374,6 +408,9 @@ class _ConversationDetailScreenState
               pinned: _pinned,
               pinning: _pinning,
               onPin: _pin,
+              // The history is a list for the keys in the thread's own
+              // page; a box in a page leaves the arrows to the page (A33).
+              keys: !widget.embedded,
             ),
           ),
         ),
@@ -384,6 +421,7 @@ class _ConversationDetailScreenState
           onSend: _send,
           onStop: _stop,
           autofocus: !widget.embedded,
+          onUpWhenEmpty: widget.embedded ? null : _intoHistory,
         ),
       ],
     );
@@ -436,6 +474,11 @@ class _ConversationDetailScreenState
     }
 
     return ShortcutScope(
+      key: _scopeKey,
+      // The history by keys (A33): the cursor enters at the newest message,
+      // and ↓ past it or Esc gives the field back.
+      listFromEnd: true,
+      leaveList: _focus.requestFocus,
       // Esc stops an answer in flight, as the stop button does; with none,
       // Esc goes back from the thread (A24 D1).
       stopAnswer: () {
@@ -500,7 +543,12 @@ class _Turns extends StatelessWidget {
     this.pinned = const {},
     this.pinning = const {},
     this.onPin,
+    this.keys = false,
   });
+
+  /// Each message is a row of the list keys (A33): ↑ ↓ go through the
+  /// history, ⌘C copies the message, Tab its buttons.
+  final bool keys;
 
   final List<ConversationEvent> turns;
   final ChatSendState send;
@@ -548,7 +596,11 @@ class _Turns extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
           : const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
-        for (final t in turns) ...[
+        for (final (i, t) in turns.indexed)
+          _row(
+            i,
+            t,
+            [
           _Bubble(
             mine: t.role == EventRole.user,
             text: t.content,
@@ -584,12 +636,31 @@ class _Turns extends StatelessWidget {
                   child: MealActionCard(action: a),
                 ),
               ),
-        ],
+            ],
+          ),
         if (current is ChatSending) ...[
           _Bubble(mine: true, text: current.pending, time: null, faded: true),
           _ProgressBubble(label: current.progress ?? 'Agent odpowiada…'),
         ],
       ],
+    );
+  }
+
+  /// A message with its cards, as one row of the list keys when [keys].
+  Widget _row(int index, ConversationEvent t, List<Widget> parts) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: parts,
+    );
+    if (!keys) return body;
+    final agent = t.role == EventRole.agent;
+    return KeyRow(
+      index: index,
+      id: 'turn-${t.eventId}',
+      copyText: messageForCopy(t.content, markdown: agent),
+      // The bubble shows the cursor, not the row's full width.
+      frame: false,
+      child: body,
     );
   }
 
@@ -646,6 +717,13 @@ class _Bubble extends StatelessWidget {
             color: color,
             borderRadius: BorderRadius.circular(14),
           ),
+          // The list cursor on this message (A33).
+          foregroundDecoration: KeyRow.isCurrent(context)
+              ? BoxDecoration(
+                  border: Border.all(color: theme.colorScheme.primary, width: 2),
+                  borderRadius: BorderRadius.circular(14),
+                )
+              : null,
           child: Column(
             crossAxisAlignment: mine
                 ? CrossAxisAlignment.end
@@ -727,7 +805,12 @@ class _Composer extends StatelessWidget {
     required this.onSend,
     required this.onStop,
     this.autofocus = true,
+    this.onUpWhenEmpty,
   });
+
+  /// ↑ in the empty field: into the history (A33); false when there is
+  /// none yet.
+  final bool Function()? onUpWhenEmpty;
 
   /// The field takes the cursor when the thread opens; not in a box inside a
   /// page, where the page's list keys come first (A28 D7).
@@ -761,7 +844,27 @@ class _Composer extends StatelessWidget {
               // page, A28 D7); no effect elsewhere.
               child: FocusTraversalOrder(
                 order: const NumericFocusOrder(0),
-                child: TextField(
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: (_, event) {
+                    final up = onUpWhenEmpty;
+                    final keys = HardwareKeyboard.instance;
+                    if (up == null ||
+                        event is KeyUpEvent ||
+                        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+                        controller.text.isNotEmpty ||
+                        keys.isShiftPressed ||
+                        keys.isAltPressed ||
+                        keys.isMetaPressed ||
+                        keys.isControlPressed) {
+                      return KeyEventResult.ignored;
+                    }
+                    return up()
+                        ? KeyEventResult.handled
+                        : KeyEventResult.ignored;
+                  },
+                  child: TextField(
                   key: const Key('conversation-input'),
                   controller: controller,
                   focusNode: focus,
@@ -773,10 +876,11 @@ class _Composer extends StatelessWidget {
                   // Enter sends without dropping the cursor (A15 D5).
                   onEditingComplete: () {},
                   decoration: const InputDecoration(
-                    hintText: 'Napisz wiadomość…  (⌘L)',
+                    hintText: 'Napisz wiadomość…  (⌘L, ↑ historia)',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
+                ),
                 ),
               ),
             ),

@@ -51,6 +51,10 @@ enum DeskCommand {
   /// Copy the agent's last answer.
   copyAnswer,
 
+  /// ⌘C with no text selected: the row under the cursor, a conversation's
+  /// message (A33).
+  copyItem,
+
   /// ⌘↩: save the form or the dialog the cursor is in (A29).
   submit,
 
@@ -95,7 +99,8 @@ class DeskIntent extends Intent {
       command == DeskCommand.delete ||
       command == DeskCommand.nextReaction ||
       command == DeskCommand.previousReaction ||
-      command == DeskCommand.undo;
+      command == DeskCommand.undo ||
+      command == DeskCommand.copyItem;
 
   @override
   bool operator ==(Object other) =>
@@ -139,7 +144,8 @@ class DeskShortcut {
   final DeskShortcutGroup group;
 
   /// Whether the menu bar lists it in its group. ⌘Z is not: Edycja's
-  /// "Cofnij" already holds the key and does both (A29).
+  /// "Cofnij" already holds the key and does both (A29); nor is ⌘C, which
+  /// is Edycja's "Kopiuj" (A33).
   final bool inMenu;
 
   /// The keys as macOS writes them in a menu: ⌃⌥⇧⌘ then the key.
@@ -267,6 +273,17 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
     DeskIntent(DeskCommand.undo),
     'Cofnij ostatnią akcję',
+    DeskShortcutGroup.list,
+    inMenu: false,
+  ),
+  const DeskShortcut(
+    SingleActivator(
+      LogicalKeyboardKey.keyC,
+      meta: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.copyItem),
+    'Kopiuj wiadomość pod kursorem',
     DeskShortcutGroup.list,
     inMenu: false,
   ),

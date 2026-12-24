@@ -44,8 +44,16 @@ void main() {
       final found = items.where((e) => e.$2.shortcut == s.activator).toList();
       expect(found, hasLength(1), reason: s.keys);
       // ⌘Z is Edycja's Cofnij, which does the desk's undo outside a text
-      // field (A29).
-      expect(found.single.$2.label, s.inMenu ? s.label : 'Cofnij');
+      // field (A29); ⌘C its Kopiuj, which copies the message under the
+      // cursor when no text is selected (A33).
+      expect(
+        found.single.$2.label,
+        s.inMenu
+            ? s.label
+            : s.intent.command == DeskCommand.copyItem
+            ? 'Kopiuj'
+            : 'Cofnij',
+      );
       // A click sends what the key sends.
       found.single.$2.onSelected!();
       expect(sent.last, s.intent);
@@ -67,7 +75,7 @@ void main() {
     );
     var id = 0;
     final out = [
-      for (final m in deskMenus((_) {}))
+      for (final m in deskMenus((_) => null))
         ...m.toChannelRepresentation(delegate, getId: (_) => ++id),
     ];
     expect(out, hasLength(8));
