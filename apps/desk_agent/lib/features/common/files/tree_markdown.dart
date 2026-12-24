@@ -35,6 +35,14 @@ class TreeMarkdown extends ConsumerWidget {
       selectable: true,
       softLineBreak: true,
       styleSheet: MarkdownStyleSheet.fromTheme(theme),
+      // A task item as a box, read-only here (it is edited as text).
+      checkboxBuilder: (done) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Icon(
+          done ? Icons.check_box_outlined : Icons.check_box_outline_blank,
+          size: 18,
+        ),
+      ),
       onTapLink: (_, href, _) {
         if (href == null) return;
         final target = resolveTreeLink(path, href);

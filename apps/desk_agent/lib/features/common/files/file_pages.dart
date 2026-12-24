@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/files/file_actions.dart';
 import 'package:desk_agent/features/common/files/tree_markdown.dart';
@@ -118,30 +119,28 @@ class FileEntryRow extends ConsumerWidget {
         leading: Icon(_icon(e)),
         title: Text(e.name),
         subtitle: Text(
-          [
-            ?anchor,
-            if (!e.isDir) _size(e.size),
-            _when(e.modified),
-          ].join(' · '),
+          [?anchor, if (!e.isDir) _size(e.size), _when(e.modified)].join(' · '),
         ),
         onTap: open,
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Więcej',
-          icon: const Icon(Icons.more_horiz),
-          onSelected: (v) {
-            if (v == 'system') openInSystemApp(context, ref, path);
-            if (v == 'delete') deleteEntry(context, ref, folder, e);
-          },
-          itemBuilder: (_) => [
-            if (!e.isDir)
-              const PopupMenuItem(
-                value: 'system',
-                child: Text('Otwórz w aplikacji systemu'),
+        trailing: e.isDir && !writable
+            ? null
+            : PopupMenuButton<String>(
+                tooltip: 'Więcej',
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (v) {
+                  if (v == 'system') openInSystemApp(context, ref, path);
+                  if (v == 'delete') deleteEntry(context, ref, folder, e);
+                },
+                itemBuilder: (_) => [
+                  if (!e.isDir)
+                    const PopupMenuItem(
+                      value: 'system',
+                      child: Text('Otwórz w aplikacji systemu'),
+                    ),
+                  if (writable)
+                    const PopupMenuItem(value: 'delete', child: Text('Usuń')),
+                ],
               ),
-            if (writable)
-              const PopupMenuItem(value: 'delete', child: Text('Usuń')),
-          ],
-        ),
       ),
     );
   }
@@ -386,14 +385,36 @@ class _FilePageState extends ConsumerState<FilePage> {
   void initState() {
     super.initState();
     _editing = widget.edit;
+    _guard = ref.read(unsavedEditProvider.notifier);
     _text.addListener(() {
       if (mounted) setState(() {});
+      _markUnsaved();
     });
     _load();
   }
 
+  late final StateController<String?> _guard;
+  bool _marked = false;
+
+  /// Tells the shell this page holds unsaved text, so a section switch does
+  /// not drop it (Back asks through the PopScope).
+  void _markUnsaved() {
+    final dirty = _dirty;
+    if (dirty == _marked) return;
+    _marked = dirty;
+    // Not during a build or a dispose: a provider is not changed there.
+    Future.microtask(() => _guard.state = dirty ? _name : null);
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _markUnsaved();
+  }
+
   @override
   void dispose() {
+    if (_marked) Future.microtask(() => _guard.state = null);
     _text.dispose();
     super.dispose();
   }
