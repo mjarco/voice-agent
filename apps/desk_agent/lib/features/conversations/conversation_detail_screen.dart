@@ -157,6 +157,7 @@ class _ConversationDetailScreenState
         if (!mounted) return;
         _input.text = first;
         _send();
+        widget.panel?.onFirstSent?.call();
       });
     }
   }
@@ -186,7 +187,9 @@ class _ConversationDetailScreenState
     if (text.trim().isEmpty) return;
     _input.clear();
     // The page's lead-in goes before the first message only (A31).
-    final leadIn = _first == null ? widget.panel?.leadIn : null;
+    final leadIn = _first == null && widget.conversation == null
+        ? widget.panel?.leadIn
+        : null;
     _first ??= text.trim();
     ref
         .read(conversationChatControllerProvider(_key).notifier)

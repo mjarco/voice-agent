@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -8,10 +9,13 @@ import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/main.dart';
+
+import '../../app/keys.dart';
 
 /// A34 D2: a matter's triage is held in the chat box of the matter's page,
 /// and its past talks show in that box ("triaż sprawy powinien się odbywać
@@ -82,7 +86,10 @@ class _Chat implements ChatRepository {
       throw UnimplementedError('not used in this test');
 }
 
-Future<(ProviderContainer, _Chat)> _app(WidgetTester t) async {
+Future<(ProviderContainer, _Chat)> _app(
+  WidgetTester t, {
+  int moreLinks = 0,
+}) async {
   t.view.physicalSize = const Size(1400, 900);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -111,6 +118,15 @@ Future<(ProviderContainer, _Chat)> _app(WidgetTester t) async {
                 current: true,
               ),
             ),
+            for (var i = 0; i < moreLinks; i++)
+              MatterLink(
+                id: 'x$i',
+                kind: MatterLinkKind.conversation,
+                targetId: 'cx$i',
+                label: 'Rozmowa $i',
+                turns: 1,
+                lastAt: DateTime.utc(2026, 12, 1, 10, i),
+              ),
           ],
         ),
       ),
@@ -179,5 +195,56 @@ void main() {
     expect(_inBox(find.text('Książka o ogrodach.')), findsNothing);
     expect(find.byKey(const Key('chat-panel-new')), findsNothing);
     expect(chat.sent, isEmpty);
+  });
+
+  testWidgets('the triage\'s line goes once, also when the box is scrolled '
+      'away and back (review of D2)', (t) async {
+    final (container, chat) = await _app(t, moreLinks: 60);
+    container.read(pageRequestProvider.notifier).state =
+        const MatterPageRequest('m1', startTalk: triageStarter);
+    await t.pumpAndSettle();
+    expect(chat.sent, hasLength(1));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    // The right column, its box at the top and the long history under it.
+    final column = t.state<ScrollableState>(
+      find
+          .ancestor(
+            of: find.byKey(const Key('chat-panel')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    column.position.jumpTo(column.position.maxScrollExtent);
+    await t.pumpAndSettle();
+    expect(
+      column.position.pixels,
+      greaterThan(2000),
+      reason: 'far past the box, where a lazy list lets go of it',
+    );
+    column.position.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(chat.sent, hasLength(1));
+    expect(_inBox(find.textContaining('Dlaczego ta sprawa stoi?')), findsOne);
+  });
+
+  testWidgets('with a talk in the box the arrows still walk the matter\'s '
+      'rows, not the bubbles', (t) async {
+    final (container, chat) = await _app(t);
+    container.read(pageRequestProvider.notifier).state =
+        const MatterPageRequest('m1', startTalk: triageStarter);
+    await t.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    final list = container.read(shortcutTargetsProvider).list;
+    expect(list?.cursorId, isNotNull);
+    expect(
+      t
+          .element(find.byKey(const Key('chat-panel')))
+          .findAncestorWidgetOfExactType<MatterPage>(),
+      isNotNull,
+    );
+    expect(list?.cursorId, isNot(anyOf('e0', 'e1')));
   });
 }

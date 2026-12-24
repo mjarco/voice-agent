@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 
 import 'keyboard_model_test.dart' show open, pumpApp;
@@ -57,6 +58,14 @@ Future<void> dragAcross(WidgetTester t, Finder finder) async {
   await t.pump();
   await g.moveTo(box.centerRight - const Offset(1, 0));
   await t.pump();
+  await g.up();
+  await t.pumpAndSettle();
+}
+
+/// A mouse press held [hold] on [at], as a real click lasts.
+Future<void> heldClick(WidgetTester t, Offset at, Duration hold) async {
+  final g = await t.startGesture(at, kind: PointerDeviceKind.mouse);
+  await t.pump(hold);
   await g.up();
   await t.pumpAndSettle();
 }
@@ -127,5 +136,39 @@ void main() {
     await dragAcross(t, find.byKey(const Key('bubble')));
     await press(t, LogicalKeyboardKey.keyC, meta: true);
     expect(copied, ['Dymek rozmowy']);
+  }, variant: macOS);
+
+  testWidgets('a click held on a page\'s text leaves the keys to the window '
+      '(review of D1: one area around the window took them)', (t) async {
+    final c = await pumpApp(t);
+    await open(t, _page());
+    await heldClick(
+      t,
+      t.getCenter(find.text('Drugi wiersz listy')),
+      const Duration(milliseconds: 150),
+    );
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(opened, ['a']);
+    await press(t, LogicalKeyboardKey.digit3, meta: true);
+    expect(c.read(selectedSectionProvider), isNot(DeskSection.dzis));
+  }, variant: macOS);
+
+  testWidgets('the rail is outside every selection area, and a click on it '
+      'leaves the keys working', (t) async {
+    final c = await pumpApp(t);
+    final rail = find.byType(NavigationRail);
+    expect(
+      find.ancestor(of: rail, matching: find.byType(SelectionArea)),
+      findsNothing,
+    );
+    final r = t.getRect(rail);
+    await heldClick(
+      t,
+      Offset(r.center.dx, r.bottom - 120),
+      const Duration(milliseconds: 150),
+    );
+    await press(t, LogicalKeyboardKey.digit3, meta: true);
+    expect(c.read(selectedSectionProvider), isNot(DeskSection.dzis));
   }, variant: macOS);
 }

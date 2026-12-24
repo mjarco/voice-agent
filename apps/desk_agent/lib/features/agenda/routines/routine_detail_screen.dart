@@ -163,6 +163,8 @@ class RoutineDetailScreen extends ConsumerWidget {
     List<RoutineOccurrence> ticks,
   ) {
     final theme = Theme.of(context);
+    // Taken now: the matter's page may close after this page is gone.
+    final container = ProviderScope.containerOf(context, listen: false);
     final today = formatRoutineDay(ref.read(routinesClockProvider)());
     final badge = endBadgePl(r);
     final live = badge == null;
@@ -193,8 +195,11 @@ class RoutineDetailScreen extends ConsumerWidget {
                       onOpen: matterId == fromMatterId
                           ? () => Navigator.of(context).maybePop()
                           : null,
-                      onClosed: () =>
-                          ref.invalidate(routineDetailProvider(routineId)),
+                      // The container, not this page's ref: the page may
+                      // be gone when the matter's page closes.
+                      onClosed: () => container.invalidate(
+                        routineDetailProvider(routineId),
+                      ),
                     ),
                   ),
                 ],

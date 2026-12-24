@@ -20,6 +20,8 @@ Future<void> openTriageTalk(
   Triage triage,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // The row may be gone when the page closes: the container outlives it.
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
     var t = triage;
     if (t.matterId.isEmpty) t = await ref.read(deskTriagePortProvider).talk(t.id);
@@ -29,7 +31,7 @@ Future<void> openTriageTalk(
       MatterPageRequest(
         t.matterId,
         startTalk: triageStarter,
-        onClosed: () => ref.invalidate(openTriagesProvider),
+        onClosed: () => container.invalidate(openTriagesProvider),
       ),
     );
   } on Object catch (e) {

@@ -107,7 +107,12 @@ class DeskAgentApp extends ConsumerWidget {
           ),
         );
       },
-      home: const RootWindow(),
+      // Not `home`: a home route is a MaterialPageRoute, built through the
+      // theme's page transitions, which give each page its selection area
+      // (A34 D1). One around the whole window would sit above DeskKeys and
+      // the rail, and a click held on a page's text would take the keys.
+      onGenerateRoute: (_) =>
+          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const RootWindow()),
     );
   }
 }

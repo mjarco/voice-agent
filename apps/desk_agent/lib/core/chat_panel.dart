@@ -19,6 +19,7 @@ class ChatPanelSpec {
     this.leadIn,
     this.conversation,
     this.firstMessage,
+    this.onFirstSent,
     this.onNewTalk,
   });
 
@@ -52,6 +53,10 @@ class ChatPanelSpec {
   /// Sent as the first message as soon as the box opens (A34 D2: the
   /// triage's opening line); null waits for the owner.
   final String? firstMessage;
+
+  /// Told once [firstMessage] is sent, so the page stops handing it to a
+  /// box built again.
+  final VoidCallback? onFirstSent;
 
   /// Shown as "Nowa rozmowa" in the box's header while it holds
   /// [conversation]: back to a fresh talk.
