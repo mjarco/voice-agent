@@ -180,8 +180,8 @@ class HomeShell extends ConsumerWidget {
   /// the section's row.
   void _openRequested(WidgetRef ref, PageRequest request) {
     final page = switch (request) {
-      MatterPageRequest(:final matterId, :final startTalk) =>
-        MatterPage(matterId: matterId, startTalk: startTalk),
+      MatterPageRequest(:final matterId, :final startTalk, :final taskId) =>
+        MatterPage(matterId: matterId, startTalk: startTalk, taskId: taskId),
       TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
         ConversationDetailScreen.draft(
           draft: ConversationDraft(
@@ -195,9 +195,8 @@ class HomeShell extends ConsumerWidget {
       ConversationPageRequest(:final conversation) => ConversationDetailScreen(
         conversation: conversation,
       ),
-      RoutinePageRequest(:final routineId) => RoutineDetailScreen(
-        routineId: routineId,
-      ),
+      RoutinePageRequest(:final routineId, :final fromMatterId) =>
+        RoutineDetailScreen(routineId: routineId, fromMatterId: fromMatterId),
     };
     currentSectionNavigator(ref)
         ?.push(MaterialPageRoute<void>(builder: (_) => page))

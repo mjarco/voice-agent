@@ -23,13 +23,22 @@ import 'package:desk_agent/features/matters/matters_providers.dart';
 /// a routine or a pin. Pushed over the Sprawy section; Back returns to the
 /// list.
 class MatterPage extends ConsumerStatefulWidget {
-  const MatterPage({super.key, required this.matterId, this.startTalk});
+  const MatterPage({
+    super.key,
+    required this.matterId,
+    this.startTalk,
+    this.taskId,
+  });
 
   final String matterId;
 
   /// A first message the chat box sends as the page opens (A34 D2: a
   /// triage's talk, held in the matter's own chat).
   final String? startTalk;
+
+  /// The routine whose row the cursor stands on as the page opens (A34 D3:
+  /// the matter of a commitment, shown with that task chosen).
+  final String? taskId;
 
   @override
   ConsumerState<MatterPage> createState() => _MatterPageState();
@@ -54,6 +63,23 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// The box's first message, sent once as it opens (A34 D2).
   late String? _boxStart = widget.startTalk;
+
+  /// The page's key scope, whose list holds the tasks' rows (A34 D3).
+  final _scopeKey = GlobalKey<ShortcutScopeState>();
+
+  @override
+  void initState() {
+    super.initState();
+    final task = widget.taskId;
+    if (task != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _choose(task));
+    }
+  }
+
+  /// The cursor on the task [routineId]'s row, once it is built.
+  void _choose(String routineId) {
+    if (mounted) _scopeKey.currentState?.list.select('task-$routineId');
+  }
 
   /// The box shows [conversation], or a new talk when null.
   void _showInBox(Conversation? conversation) => setState(() {
@@ -108,6 +134,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         d.matter.hasTree &&
         d.matter.status != MatterStatus.closed;
     return ShortcutScope(
+      key: _scopeKey,
       onRefresh: _reload,
       onNew: canNewMini ? () => _newMini(d.matter.title) : null,
       newLabel: 'Nowa mini sprawa',
@@ -504,15 +531,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   KeyRow(
                     index: _miniKeyRows(d) + i,
                     id: 'task-${t.id}',
-                    onOpen: () => requestPage(
-                      ref,
-                      RoutinePageRequest(
-                        t.routine.id,
-                        onClosed: () {
-                          if (mounted) _reload();
-                        },
-                      ),
-                    ),
+                    onOpen: () => _openTask(t),
                     onDone: t.canTick ? () => _done(t) : null,
                     child: _taskRow(
                       t,
@@ -525,11 +544,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     );
   }
 
+  /// The task's own page beside the rail, by Enter or a click (A34 D3);
+  /// back here, the task stays chosen.
+  void _openTask(MatterTask t) => requestPage(
+    ref,
+    RoutinePageRequest(
+      t.routine.id,
+      fromMatterId: _id,
+      onClosed: () {
+        if (!mounted) return;
+        _reload();
+        _choose(t.routine.id);
+      },
+    ),
+  );
+
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       key: Key('matter-task-${t.id}'),
       dense: true,
+      onTap: () => _openTask(t),
       leading: SizedBox(
         width: 110,
         child: Text(

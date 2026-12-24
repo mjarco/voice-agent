@@ -24,6 +24,7 @@ class MatterPageRequest extends PageRequest {
   const MatterPageRequest(
     this.matterId, {
     this.startTalk,
+    this.taskId,
     super.onClosed,
   });
 
@@ -32,6 +33,10 @@ class MatterPageRequest extends PageRequest {
   /// A first message the page's chat box sends at once (A34 D2: a
   /// triage's talk is held in the matter's own chat); null starts nothing.
   final String? startTalk;
+
+  /// The routine whose row the cursor stands on as the page opens (A34 D3:
+  /// the matter of a commitment, shown with that task chosen).
+  final String? taskId;
 }
 
 /// A new conversation, not started yet, with [text] in its field for the
@@ -60,9 +65,13 @@ class ConversationPageRequest extends PageRequest {
 
 /// The page of the routine [routineId] (A24 D4: Enter on a task of Dziś).
 class RoutinePageRequest extends PageRequest {
-  const RoutinePageRequest(this.routineId, {super.onClosed});
+  const RoutinePageRequest(this.routineId, {this.fromMatterId, super.onClosed});
 
   final String routineId;
+
+  /// The matter whose page opened it (A34 D3): the routine's link to that
+  /// matter goes back to the page instead of opening it again.
+  final String? fromMatterId;
 }
 
 final pageRequestProvider = StateProvider<PageRequest?>((ref) => null);

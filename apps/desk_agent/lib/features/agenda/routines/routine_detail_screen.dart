@@ -17,9 +17,16 @@ import 'package:desk_agent/features/common/section_view.dart';
 /// day), Do archiwum; a one-off or some-day one is ticked here; a tick in the
 /// history is undone with Cofnij.
 class RoutineDetailScreen extends ConsumerWidget {
-  const RoutineDetailScreen({super.key, required this.routineId});
+  const RoutineDetailScreen({
+    super.key,
+    required this.routineId,
+    this.fromMatterId,
+  });
 
   final String routineId;
+
+  /// The matter whose page opened this one (A34 D3): its link goes back.
+  final String? fromMatterId;
 
   Future<void> _act(
     BuildContext context,
@@ -168,6 +175,30 @@ class RoutineDetailScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(24),
           children: [
             Text(kindLabel(r.kind), style: theme.textTheme.labelLarge),
+            // Its matter, as a link to the matter's page with this task
+            // chosen; back to that page when it opened this one (A34 D3,
+            // the owner's "widok zobowiązania ze sprawy powinien
+            // przynajmniej do tej sprawy linkować").
+            if (r.matterId case final matterId? when matterId.isNotEmpty)
+              Row(
+                children: [
+                  Text('Sprawa:', style: theme.textTheme.bodySmall),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: CommitmentMatterLink(
+                      key: const Key('routine-matter'),
+                      matterId: matterId,
+                      matterTitle: r.matterTitle ?? '',
+                      taskId: routineId,
+                      onOpen: matterId == fromMatterId
+                          ? () => Navigator.of(context).maybePop()
+                          : null,
+                      onClosed: () =>
+                          ref.invalidate(routineDetailProvider(routineId)),
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 4),
             Text(
               describeRoutinePl(r, today: today),
