@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/app/focus_ring.dart';
+
 /// The mouse selection of the pages beside the rail (A34 D1): any text of a
 /// section and of the pages it opens can be selected and copied, as in a
 /// bubble of a thread. Each page has its own area, so a drag over the page
@@ -48,6 +50,9 @@ class _DeskSelectionAreaState extends ConsumerState<DeskSelectionArea> {
   void initState() {
     super.initState();
     _selection._add(_focus);
+    // A click on a page's text focuses the area; the whole page is no
+    // control to frame (seen live on the Mac: a ring round the page).
+    excludeFromFocusRing(_focus);
   }
 
   @override

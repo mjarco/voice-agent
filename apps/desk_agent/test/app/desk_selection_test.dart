@@ -171,4 +171,20 @@ void main() {
     await press(t, LogicalKeyboardKey.digit3, meta: true);
     expect(c.read(selectedSectionProvider), isNot(DeskSection.dzis));
   }, variant: macOS);
+
+  testWidgets('a click on a page\'s text puts no focus ring round the page '
+      '(seen live on the Mac)', (t) async {
+    await pumpApp(t);
+    await open(t, _page());
+    // The keyboard in use: the ring shows only then.
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await heldClick(
+      t,
+      t.getCenter(find.text('Drugi wiersz listy')),
+      const Duration(milliseconds: 150),
+    );
+    await press(t, LogicalKeyboardKey.shiftLeft);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('focus-ring')), findsNothing);
+  }, variant: macOS);
 }
