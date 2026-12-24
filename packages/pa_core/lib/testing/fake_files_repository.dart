@@ -83,22 +83,25 @@ class FakeFilesRepository implements FilesRepository {
     calls.add('read $path');
     final b = _files[path];
     if (b == null) throw const FileNotFoundException('no such file');
-    if (ifNoneMatch != null && ifNoneMatch == _etags[path])
+    if (ifNoneMatch != null && ifNoneMatch == _etags[path]) {
       throw const FileNotModified();
+    }
     return FileContent(path: path, bytes: b, etag: _etags[path]);
   }
 
   void _writable(String path) {
-    if (!path.startsWith('matters/'))
+    if (!path.startsWith('matters/')) {
       throw const FileReadOnlyException('read-only');
+    }
   }
 
   @override
   Future<WrittenFile> create(String path, List<int> bytes) async {
     calls.add('create $path');
     _writable(path);
-    if (_files.containsKey(path))
+    if (_files.containsKey(path)) {
       throw const FileExistsException('the path exists', code: 'exists');
+    }
     put(path, bytes);
     return WrittenFile(path: path, etag: _etags[path]);
   }
@@ -111,8 +114,9 @@ class FakeFilesRepository implements FilesRepository {
   }) async {
     calls.add('replace $path $etag');
     _writable(path);
-    if (_etags[path] != etag)
+    if (_etags[path] != etag) {
       throw const FileChangedException('changed', code: 'changed');
+    }
     put(path, bytes);
     return WrittenFile(path: path, etag: _etags[path]);
   }
@@ -121,8 +125,9 @@ class FakeFilesRepository implements FilesRepository {
   Future<void> makeDir(String path) async {
     calls.add('mkdir $path');
     _writable(path);
-    if (_dirs.contains(path))
+    if (_dirs.contains(path)) {
       throw const FileExistsException('exists', code: 'exists');
+    }
     _dirs.add(path);
   }
 
