@@ -47,6 +47,24 @@ class ApiNotConfigured extends ApiResult {
   const ApiNotConfigured();
 }
 
+/// The answer of [ApiClient.sendRaw]: any status, header names lower case.
+/// [status] 0 means no answer came ([failure] says why).
+class RawResponse {
+  const RawResponse({
+    required this.status,
+    this.headers = const {},
+    this.bytes = const [],
+    this.failure,
+  });
+
+  final int status;
+  final Map<String, String> headers;
+  final List<int> bytes;
+  final String? failure;
+
+  String? header(String name) => headers[name.toLowerCase()];
+}
+
 class ApiClient {
   ApiClient({Dio? dio, this.baseUrl, this.token, this.appVersion})
       : _dio = dio ?? _createDefaultDio();
@@ -191,6 +209,56 @@ class ApiClient {
           body: _bodyText(response.data));
     } on DioException catch (e) {
       return classifyDioException(e);
+    }
+  }
+
+  /// A request whose body and answer are bytes, for the owner's file tree
+  /// (ADR-API-144/145 of personal-agent): the answer's status and headers are
+  /// the caller's to read (ETag, Content-Type, 304, 412, 428), so no status
+  /// is an error here. A network failure answers status 0 with its reason.
+  Future<RawResponse> sendRaw(
+    String method,
+    String path, {
+    List<int>? body,
+    Map<String, String> headers = const {},
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    if (baseUrl == null) {
+      return const RawResponse(status: 0, failure: 'not configured');
+    }
+    final h = <String, String>{
+      if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
+      if (appVersion != null && appVersion!.isNotEmpty)
+        'X-App-Version': appVersion!,
+      if (body != null) 'Content-Type': 'application/octet-stream',
+      ...headers,
+    };
+    try {
+      final response = await _dio.request<List<int>>(
+        '$baseUrl$path',
+        data: body == null ? null : Stream.value(body),
+        queryParameters: queryParameters,
+        options: Options(
+          method: method,
+          headers: {
+            ...h,
+            if (body != null) Headers.contentLengthHeader: body.length,
+          },
+          responseType: ResponseType.bytes,
+          validateStatus: (_) => true,
+          // A file may be large: no time limit on reading it.
+          receiveTimeout: Duration.zero,
+        ),
+      );
+      final out = <String, String>{};
+      response.headers.forEach((k, v) => out[k.toLowerCase()] = v.join(', '));
+      return RawResponse(
+        status: response.statusCode ?? 0,
+        headers: out,
+        bytes: response.data ?? const [],
+      );
+    } on DioException catch (e) {
+      return RawResponse(status: 0, failure: '${e.type.name}: ${e.message}');
     }
   }
 
