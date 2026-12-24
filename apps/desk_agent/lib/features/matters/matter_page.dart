@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
@@ -22,9 +23,13 @@ import 'package:desk_agent/features/matters/matters_providers.dart';
 /// a routine or a pin. Pushed over the Sprawy section; Back returns to the
 /// list.
 class MatterPage extends ConsumerStatefulWidget {
-  const MatterPage({super.key, required this.matterId});
+  const MatterPage({super.key, required this.matterId, this.startTalk});
 
   final String matterId;
+
+  /// A first message the chat box sends as the page opens (A34 D2: a
+  /// triage's talk, held in the matter's own chat).
+  final String? startTalk;
 
   @override
   ConsumerState<MatterPage> createState() => _MatterPageState();
@@ -39,8 +44,23 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// Links whose thread is being looked up for "Przejdź do wątku".
   final Set<String> _finding = {};
 
-  /// The chat box keeps its talk when the page's layout changes (A28 D7).
-  final _chatKey = GlobalKey(debugLabel: 'matter chat');
+  /// The chat box keeps its talk when the page's layout changes (A28 D7);
+  /// a new key gives it a fresh one (A34 D2).
+  var _chatKey = GlobalKey(debugLabel: 'matter chat');
+
+  /// The past talk the box shows, to go on with (A34 D2); null for a new
+  /// talk.
+  Conversation? _boxConversation;
+
+  /// The box's first message, sent once as it opens (A34 D2).
+  late String? _boxStart = widget.startTalk;
+
+  /// The box shows [conversation], or a new talk when null.
+  void _showInBox(Conversation? conversation) => setState(() {
+    _boxConversation = conversation;
+    _boxStart = null;
+    _chatKey = GlobalKey(debugLabel: 'matter chat');
+  });
 
   DateTime _now() => ref.read(mattersClockProvider)();
 
@@ -169,6 +189,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         onAnswered: () {
           if (mounted) _reload();
         },
+        conversation: _boxConversation,
+        firstMessage: _boxStart,
+        onNewTalk: () => _showInBox(null),
       ),
       key: _chatKey,
     );
@@ -870,6 +893,19 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     ? null
                     : () => _openThread(c),
               ),
+              // The talk in this page's own box, to go on with it here
+              // (A34 D2, the owner's "historyczne chaty powinny się tam
+              // właśnie wyświetlać").
+              if (ref.read(matterDetailProvider(_id)).valueOrNull?.matter.status !=
+                  MatterStatus.proposed)
+                TextButton.icon(
+                  key: Key('matter-story-here-${c.id}'),
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  label: const Text('Rozmawiaj tutaj'),
+                  onPressed: _finding.contains(c.id)
+                      ? null
+                      : () => _talkHere(c),
+                ),
             ],
           ),
       ],
@@ -881,7 +917,28 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// matter is read again, since the talk may have gone on. A link carries
   /// no session, which a thread needs to go on, so the conversation is found
   /// in PA's list first.
-  Future<void> _openThread(MatterLink c) async {
+  Future<void> _openThread(MatterLink c) => _findThen(
+    c,
+    (conversation) => requestPage(
+      ref,
+      ConversationPageRequest(
+        conversation,
+        onClosed: () {
+          if (mounted) _reload();
+        },
+      ),
+    ),
+  );
+
+  /// The talk of [c] in the page's box, to go on with it here (A34 D2).
+  Future<void> _talkHere(MatterLink c) => _findThen(c, _showInBox);
+
+  /// Finds the conversation of [c] in PA's list, which a thread needs to go
+  /// on (a link carries no session), then [then] it.
+  Future<void> _findThen(
+    MatterLink c,
+    void Function(Conversation conversation) then,
+  ) async {
     setState(() => _finding.add(c.id));
     try {
       final all = await ref.read(chatRepositoryProvider).listConversations();
@@ -893,15 +950,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         showMatterError(context, 'otworzyć wątku', 'tej rozmowy już nie ma');
         return;
       }
-      requestPage(
-        ref,
-        ConversationPageRequest(
-          conversation,
-          onClosed: () {
-            if (mounted) _reload();
-          },
-        ),
-      );
+      then(conversation);
     } catch (e) {
       if (mounted) showMatterError(context, 'otworzyć wątku', '$e');
     } finally {

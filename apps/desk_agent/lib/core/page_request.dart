@@ -21,9 +21,17 @@ sealed class PageRequest {
 
 /// The page of the matter [matterId].
 class MatterPageRequest extends PageRequest {
-  const MatterPageRequest(this.matterId, {super.onClosed});
+  const MatterPageRequest(
+    this.matterId, {
+    this.startTalk,
+    super.onClosed,
+  });
 
   final String matterId;
+
+  /// A first message the page's chat box sends at once (A34 D2: a
+  /// triage's talk is held in the matter's own chat); null starts nothing.
+  final String? startTalk;
 }
 
 /// A new conversation, not started yet, with [text] in its field for the

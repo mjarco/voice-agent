@@ -4,8 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 
-import 'package:desk_agent/core/conversation_request.dart';
-import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
@@ -55,8 +54,8 @@ Widget _host(ProviderContainer c, Triage triage) => UncontrolledProviderScope(
     );
 
 void main() {
-  testWidgets('Porozmawiaj names the matter and asks Rozmowy to start',
-      (t) async {
+  testWidgets('Porozmawiaj names the matter and opens its page with the '
+      'triage\'s talk in its chat box (A34 D2)', (t) async {
     final port = _Port();
     final c = ProviderContainer(
         overrides: [deskTriagePortProvider.overrideWithValue(port)]);
@@ -66,10 +65,9 @@ void main() {
     await t.pumpAndSettle();
 
     expect(port.talks, 1, reason: 'a loose task gets its matter first');
-    final req = c.read(conversationRequestProvider)!;
+    final req = c.read(pageRequestProvider)! as MatterPageRequest;
     expect(req.matterId, 'm9');
-    expect(req.starter, triageStarter);
-    expect(c.read(selectedSectionProvider), DeskSection.rozmowy);
+    expect(req.startTalk, triageStarter);
   });
 
   testWidgets('a triage with a matter needs no talk call', (t) async {
@@ -81,7 +79,7 @@ void main() {
     await t.tap(find.byKey(const Key('triage-talk-t1')));
     await t.pumpAndSettle();
     expect(port.talks, 0);
-    expect(c.read(conversationRequestProvider)!.matterId, 'm1');
+    expect((c.read(pageRequestProvider)! as MatterPageRequest).matterId, 'm1');
   });
 
   testWidgets('a closed triage is a snackbar, nothing opens', (t) async {
@@ -93,7 +91,7 @@ void main() {
     await t.tap(find.byKey(const Key('triage-talk-t1')));
     await t.pumpAndSettle();
     expect(find.text('Ten triaż jest już zamknięty'), findsOneWidget);
-    expect(c.read(conversationRequestProvider), isNull);
+    expect(c.read(pageRequestProvider), isNull);
   });
 
   testWidgets('Przełóż asks why and until when, then puts it off', (t) async {
