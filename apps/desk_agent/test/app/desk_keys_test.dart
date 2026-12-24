@@ -33,7 +33,7 @@ Future<ProviderContainer> pumpApp(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('⌘1…⌘8 and Ctrl + first letter switch sections (A24 D1)', (
+  testWidgets('⌘1…⌘9 and Ctrl + first letter switch sections (A24 D1, F5 D3)', (
     tester,
   ) async {
     final container = await pumpApp(tester);
@@ -43,6 +43,8 @@ void main() {
     expect(shown(), DeskSection.sprawy);
     await press(tester, LogicalKeyboardKey.digit8, meta: true);
     expect(shown(), DeskSection.miejsca);
+    await press(tester, LogicalKeyboardKey.digit9, meta: true);
+    expect(shown(), DeskSection.pliki);
 
     for (final entry in sectionLetters.entries) {
       await press(tester, entry.value, control: true);
@@ -50,7 +52,7 @@ void main() {
     }
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
-      DeskSection.miejsca.index,
+      DeskSection.values.last.index,
     );
   });
 
@@ -307,7 +309,7 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 8 + 8 + 22);
+    expect(deskShortcuts.length, 9 + 9 + 22);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
