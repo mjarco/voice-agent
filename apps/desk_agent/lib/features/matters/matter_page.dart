@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/core/chat_panel.dart';
@@ -10,6 +11,7 @@ import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -246,7 +248,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
         ),
       _stateCard(d),
-      if (!proposed) ...[_miniMatters(d), _agenda(d), _joined(d)],
+      if (!proposed) ...[
+        _miniMatters(d),
+        _agenda(d),
+        _joined(d),
+        // Its folder in matters (F5): notes, uploads, a drop from Finder.
+        OwnerFilesCard(owner: MatterFilesOwner(_id)),
+      ],
     ];
     final chat = _chat(d);
     final right = <Widget>[

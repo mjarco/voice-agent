@@ -94,6 +94,13 @@ class FileContent {
 sealed class FilesOwner {
   const FilesOwner(this.id);
   final String id;
+
+  @override
+  bool operator ==(Object other) =>
+      other.runtimeType == runtimeType && other is FilesOwner && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
 }
 
 class MatterFilesOwner extends FilesOwner {

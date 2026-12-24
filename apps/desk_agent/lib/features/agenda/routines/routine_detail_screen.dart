@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
@@ -10,6 +11,7 @@ import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
 /// A routine's page (A10): its term, steps and ticks, and its actions —
@@ -310,6 +312,10 @@ class RoutineDetailScreen extends ConsumerWidget {
                 ),
             ],
             const SizedBox(height: 24),
+            // Its folder in matters (F5), inside its matter's when it has
+            // one, else in _loose.
+            OwnerFilesCard(owner: CommitmentFilesOwner(routineId)),
+            const SizedBox(height: 8),
             Text('Historia', style: theme.textTheme.titleSmall),
             if (ticks.isEmpty)
               const Padding(
