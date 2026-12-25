@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
+import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -19,23 +20,22 @@ import 'package:desk_agent/features/common/section_view.dart';
 /// Opens a path of the tree where it is shown: a folder or a markdown file
 /// or an image as a page over the section, any other file in the system's
 /// own app. [isDir] null guesses by the name (a dot: a file); a folder page
-/// that finds a file offers to open it.
+/// that finds a file offers to open it. [navigator] is where the page goes
+/// when [context] sits outside one (Ulubione beside the section's pages).
 void openTreePath(
   BuildContext context,
   WidgetRef ref,
   String path, {
   bool? isDir,
+  NavigatorState? navigator,
 }) {
   final name = baseTreeName(path);
   final dir = isDir ?? !name.contains('.');
+  NavigatorState nav() => navigator ?? Navigator.of(context);
   if (dir) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => FolderPage(path: path)));
+    nav().push(MaterialPageRoute<void>(builder: (_) => FolderPage(path: path)));
   } else if (isMarkdownName(name) || isImageName(name)) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => FilePage(path: path)));
+    nav().push(MaterialPageRoute<void>(builder: (_) => FilePage(path: path)));
   } else {
     openInSystemApp(context, ref, path);
   }
@@ -53,6 +53,42 @@ void openFile(
     ),
   );
 }
+
+/// The star of a folder or a file (F10): fills when the path is in Ulubione;
+/// a click, like ⌘D, saves it or takes it out.
+class FavouriteStar extends ConsumerWidget {
+  const FavouriteStar({super.key, required this.path, required this.isDir});
+
+  final String path;
+  final bool isDir;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(
+      fileFavouritesProvider.select((l) => l.any((f) => f.path == path)),
+    );
+    return IconButton(
+      key: const Key('files-favourite'),
+      tooltip: saved ? 'Usuń z ulubionych (⌘D)' : 'Dodaj do ulubionych (⌘D)',
+      isSelected: saved,
+      icon: const Icon(Icons.star_border),
+      selectedIcon: Icon(Icons.star, color: Colors.amber.shade600),
+      onPressed: () =>
+          ref.read(fileFavouritesProvider.notifier).toggle(path, isDir: isDir),
+    );
+  }
+}
+
+/// What ⌘D says it will do with [path], for ⌘/ and ⌘K.
+String favouriteLabel(WidgetRef ref, String path) =>
+    ref.watch(fileFavouritesProvider).any((f) => f.path == path)
+    ? 'Usuń z ulubionych'
+    : 'Dodaj do ulubionych';
+
+/// Tells Ulubione that [path] was opened, after the frame being built.
+void markVisited(WidgetRef ref, String path) => Future.microtask(
+  () => ref.read(fileFavouritesProvider.notifier).visited(path),
+);
 
 String _size(int n) {
   if (n < 1024) return '$n B';
@@ -226,6 +262,12 @@ class FolderBrowser extends ConsumerWidget {
       onRefresh: () => ref.invalidate(folderListingProvider(path)),
       onNew: writable ? note : null,
       newLabel: 'Nowa notatka',
+      onFavourite: path.isEmpty
+          ? null
+          : () => ref
+                .read(fileFavouritesProvider.notifier)
+                .toggle(path, isDir: true),
+      favouriteLabel: path.isEmpty ? null : favouriteLabel(ref, path),
       child: FilesDropZone(
         target: target,
         child: Column(
@@ -254,6 +296,7 @@ class FolderBrowser extends ConsumerWidget {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
+                  if (path.isNotEmpty) FavouriteStar(path: path, isDir: true),
                   if (writable) ...[
                     TextButton.icon(
                       key: const Key('files-new-note'),
@@ -333,20 +376,35 @@ class FolderBrowser extends ConsumerWidget {
   }
 }
 
-/// A folder opened over a section (from a list, a link or a matter's page).
-class FolderPage extends StatelessWidget {
+/// A folder opened over a section (from a list, a link, a matter's page or
+/// Ulubione). Opening it counts as a visit for Ulubione.
+class FolderPage extends ConsumerStatefulWidget {
   const FolderPage({super.key, required this.path});
 
   final String path;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(path.isEmpty ? 'Pliki' : baseTreeName(path))),
-    body: Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: FolderBrowser(path: path),
-    ),
-  );
+  ConsumerState<FolderPage> createState() => _FolderPageState();
+}
+
+class _FolderPageState extends ConsumerState<FolderPage> {
+  @override
+  void initState() {
+    super.initState();
+    markVisited(ref, widget.path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = widget.path;
+    return Scaffold(
+      appBar: AppBar(title: Text(path.isEmpty ? 'Pliki' : baseTreeName(path))),
+      body: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: FolderBrowser(path: path),
+      ),
+    );
+  }
 }
 
 // ── A file ─────────────────────────────────────────────────────────────────
@@ -385,6 +443,7 @@ class _FilePageState extends ConsumerState<FilePage> {
   void initState() {
     super.initState();
     _editing = widget.edit;
+    markVisited(ref, _path);
     _guard = ref.read(unsavedEditProvider.notifier);
     _text.addListener(() {
       if (mounted) setState(() {});
@@ -571,53 +630,61 @@ class _FilePageState extends ConsumerState<FilePage> {
           Navigator.of(context).pop();
         }
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-          const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
-        },
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(
-              _dirty ? '$_name •' : _name,
-              key: const Key('file-title'),
-            ),
-            actions: [
-              if (c != null && _markdown && _writable && !_editing)
-                TextButton.icon(
-                  key: const Key('file-edit'),
-                  onPressed: () => setState(() => _editing = true),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edytuj'),
-                ),
-              if (_editing) ...[
-                TextButton(
-                  key: const Key('file-stop-edit'),
-                  onPressed: _stopEditing,
-                  child: const Text('Zakończ edycję'),
-                ),
-                FilledButton.icon(
-                  key: const Key('file-save'),
-                  onPressed: _dirty && !_saving ? _save : null,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Zapisz (⌘S)'),
-                ),
-              ],
-              IconButton(
-                tooltip: 'Otwórz w aplikacji systemu',
-                icon: const Icon(Icons.open_in_new),
-                onPressed: () => openInSystemApp(context, ref, _path),
+      child: ShortcutScope(
+        onFavourite: () => ref
+            .read(fileFavouritesProvider.notifier)
+            .toggle(_path, isDir: false),
+        favouriteLabel: favouriteLabel(ref, _path),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
+            const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+                _save,
+          },
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(
+                _dirty ? '$_name •' : _name,
+                key: const Key('file-title'),
               ),
-              if (!_editing)
+              actions: [
+                if (c != null && _markdown && _writable && !_editing)
+                  TextButton.icon(
+                    key: const Key('file-edit'),
+                    onPressed: () => setState(() => _editing = true),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edytuj'),
+                  ),
+                if (_editing) ...[
+                  TextButton(
+                    key: const Key('file-stop-edit'),
+                    onPressed: _stopEditing,
+                    child: const Text('Zakończ edycję'),
+                  ),
+                  FilledButton.icon(
+                    key: const Key('file-save'),
+                    onPressed: _dirty && !_saving ? _save : null,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Zapisz (⌘S)'),
+                  ),
+                ],
+                FavouriteStar(path: _path, isDir: false),
                 IconButton(
-                  tooltip: 'Odśwież',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _load,
+                  tooltip: 'Otwórz w aplikacji systemu',
+                  icon: const Icon(Icons.open_in_new),
+                  onPressed: () => openInSystemApp(context, ref, _path),
                 ),
-              const SizedBox(width: 8),
-            ],
+                if (!_editing)
+                  IconButton(
+                    tooltip: 'Odśwież',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _load,
+                  ),
+                const SizedBox(width: 8),
+              ],
+            ),
+            body: _body(c),
           ),
-          body: _body(c),
         ),
       ),
     );

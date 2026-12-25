@@ -89,6 +89,8 @@ class DeskCommands {
       DeskCommand.submit => _formSubmit != null,
       DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
+      DeskCommand.favourite =>
+        _targets.resolve((s) => s.scope.onFavourite) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       // Selected text (the focus in its selection area) copies itself.
       DeskCommand.copyItem =>
@@ -249,6 +251,8 @@ class DeskCommands {
         _undoAction?.call();
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
+      case DeskCommand.favourite:
+        _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.back:
         goBack(_ref);
       case DeskCommand.escape:
@@ -308,9 +312,16 @@ class DeskCommands {
     final onNew = _targets.resolve((s) => s.scope.onNew);
     final newLabel = _targets.resolve((s) => s.scope.newLabel) ?? 'Nowe';
     final onRefresh = _targets.resolve((s) => s.scope.onRefresh);
+    final favourite = _targets.resolve(
+      (s) => s.scope.onFavourite == null
+          ? null
+          : (s.scope.favouriteLabel ?? 'Ulubione', s.scope.onFavourite!),
+    );
     final own = [
       if (onNew != null) PaletteEntry(newLabel, 'Tutaj · ⌘N', onNew),
       if (onRefresh != null) PaletteEntry('Odśwież', 'Tutaj · ⌘R', onRefresh),
+      if (favourite != null)
+        PaletteEntry(favourite.$1, 'Tutaj · ⌘D', favourite.$2),
     ];
     final navigator = currentSectionNavigator(_ref);
     final buttons = navigator == null
@@ -339,6 +350,13 @@ class DeskCommands {
         (keys(DeskCommand.focusField), 'Do pola; drugi raz: następne pole'),
       if (_targets.resolve((s) => s.scope.onRefresh) != null)
         (keys(DeskCommand.refresh), 'Odśwież'),
+      if (_targets.resolve(
+            (s) => s.scope.onFavourite == null
+                ? null
+                : (s.scope.favouriteLabel ?? 'Ulubione'),
+          )
+          case final label?)
+        (keys(DeskCommand.favourite), label),
       if (list != null) ...[
         ('↑ ↓', 'Wiersz wyżej, niżej'),
         (

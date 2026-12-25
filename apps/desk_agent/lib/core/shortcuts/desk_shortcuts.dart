@@ -22,6 +22,9 @@ enum DeskCommand {
   /// Read the section again.
   refresh,
 
+  /// ⌘D: the folder or file shown into Pliki's Ulubione, or out of it (F10).
+  favourite,
+
   /// Back to the previous view (⌘[): the page under, else the section
   /// shown before (A28 D3).
   back,
@@ -223,6 +226,12 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.keyR, meta: true),
     DeskIntent(DeskCommand.refresh),
     'Odśwież',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyD, meta: true),
+    DeskIntent(DeskCommand.favourite),
+    'Ulubione: zapisz albo usuń folder, plik',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(

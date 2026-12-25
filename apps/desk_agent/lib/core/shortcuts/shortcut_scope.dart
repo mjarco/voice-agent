@@ -19,6 +19,8 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onNew,
     this.onFocusField,
     this.onRefresh,
+    this.onFavourite,
+    this.favouriteLabel,
     this.stopAnswer,
     this.lastAnswer,
     this.newLabel,
@@ -55,6 +57,13 @@ class ShortcutScope extends ConsumerStatefulWidget {
 
   /// ⌘R: read again.
   final VoidCallback? onRefresh;
+
+  /// ⌘D: the path shown into Ulubione or out of it (F10).
+  final VoidCallback? onFavourite;
+
+  /// What ⌘D does here now, for ⌘/ and ⌘K: "Dodaj do ulubionych" or
+  /// "Usuń z ulubionych".
+  final String? favouriteLabel;
 
   /// Esc, first: stops an answer being written; true when there was one.
   final bool Function()? stopAnswer;
@@ -171,6 +180,7 @@ class KeyListController extends ChangeNotifier {
     _cursorIndex = null;
     notifyListeners();
   }
+
   /// Puts the cursor on the row [id], built now or later (A34 D3: a matter
   /// opened with one of its tasks chosen); the row scrolls into view as it
   /// does under the arrows.

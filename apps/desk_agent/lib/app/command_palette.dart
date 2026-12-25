@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/app/desk_keys.dart' show openSettings;
+import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
+import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
 /// One line of the palette: what it is called, what kind of thing it is,
@@ -147,6 +149,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final matters = ref.watch(mattersProvider).valueOrNull;
     final recipes = ref.watch(ownMealsProvider).valueOrNull ?? const [];
     final talks = ref.watch(conversationsProvider).valueOrNull ?? const [];
+    final favourites = ref.watch(fileFavouritesProvider);
     return [
       ...widget.here,
       for (final s in DeskSection.values)
@@ -175,6 +178,14 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
             );
           });
         }),
+      for (final f in favourites)
+        PaletteEntry(
+          switch (favouriteName(f)) {
+            (final name, final folder) => '$name — $folder',
+          },
+          'Ulubione',
+          () => openFavourite(ref, f),
+        ),
       for (final c in talks)
         PaletteEntry(
           conversationTitle(c),
