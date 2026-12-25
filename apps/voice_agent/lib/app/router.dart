@@ -12,6 +12,8 @@ import 'package:voice_agent/features/pins/presentation/pin_detail_screen.dart';
 import 'package:voice_agent/features/pins/presentation/pin_form_screen.dart';
 import 'package:voice_agent/features/pins/presentation/pins_screen.dart';
 import 'package:voice_agent/features/places/presentation/places_screen.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
+import 'package:voice_agent/features/files/presentation/owner_files_section.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_screen.dart';
 import 'package:voice_agent/features/routines/presentation/routine_form_screen.dart';
 import 'package:voice_agent/features/routines/presentation/routines_section.dart';
@@ -72,7 +74,10 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
                   path: 'routines/:id',
                   builder: (context, state) {
                     final id = state.pathParameters['id']!;
-                    return RoutineDetailScreen(routineId: id);
+                    return RoutineDetailScreen(
+                      routineId: id,
+                      files: OwnerFilesSection(owner: CommitmentFilesOwner(id)),
+                    );
                   },
                   routes: [
                     GoRoute(
@@ -104,6 +109,9 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
                   builder: (context, state) => MatterDetailScreen(
                     matterId: state.pathParameters['id']!,
                     field: ConversationField(matterId: state.pathParameters['id']),
+                    files: OwnerFilesSection(
+                      owner: MatterFilesOwner(state.pathParameters['id']!),
+                    ),
                   ),
                 ),
               ],
@@ -176,7 +184,12 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
     GoRoute(
       path: '/routine/:id',
       builder: (context, state) =>
-          RoutineDetailScreen(routineId: state.pathParameters['id']!),
+          RoutineDetailScreen(
+            routineId: state.pathParameters['id']!,
+            files: OwnerFilesSection(
+              owner: CommitmentFilesOwner(state.pathParameters['id']!),
+            ),
+          ),
       routes: [
         // The form opens over the task, outside the shell like it: a push
         // of the Agenda's own form from here left an empty Agenda.
@@ -198,6 +211,9 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
       builder: (context, state) => MatterDetailScreen(
         matterId: state.pathParameters['id']!,
         field: ConversationField(matterId: state.pathParameters['id']),
+        files: OwnerFilesSection(
+          owner: MatterFilesOwner(state.pathParameters['id']!),
+        ),
       ),
     ),
     // The diet (05 of the discussion): no tab of its own; reached from Dziś,
