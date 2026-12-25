@@ -10,8 +10,12 @@ import 'package:voice_agent/features/routines/presentation/routine_detail_notifi
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
 
 class RoutineDetailScreen extends ConsumerStatefulWidget {
-  const RoutineDetailScreen({super.key, required this.routineId});
+  const RoutineDetailScreen({super.key, required this.routineId, this.files});
   final String routineId;
+
+  /// The commitment's files (F7); the app puts them here, as features do not
+  /// import each other.
+  final Widget? files;
 
   @override
   ConsumerState<RoutineDetailScreen> createState() =>
@@ -97,6 +101,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
               onResolve: (status) => _handleResolve(notifier, status),
               onUndo: (occ) => _handleUndo(notifier, occ),
             ),
+          if (widget.files != null) ...[const Divider(), widget.files!],
           const Divider(),
           _ActionsSection(
             routine: routine,

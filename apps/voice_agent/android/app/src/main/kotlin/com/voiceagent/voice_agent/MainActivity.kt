@@ -76,6 +76,9 @@ class MainActivity : FlutterActivity() {
         widgetTapBridge = widget
         if (!recreated) widget.accept(intent)
 
+        MethodChannel(messenger, "com.voiceagent/open_file")
+            .setMethodCallHandler(FileOpenBridge(this))
+
         val glasses = GlassesControlBridge(this)
         glassesControlBridge = glasses
         MethodChannel(messenger, "com.voiceagent/glasses_control")

@@ -21,13 +21,22 @@ import 'package:voice_agent/features/matters/presentation/matters_providers.dart
 /// (personal-agent's ADR-API-126). Everything opened from here is pushed, so
 /// Back returns to the matter.
 class MatterDetailScreen extends ConsumerStatefulWidget {
-  const MatterDetailScreen({super.key, required this.matterId, this.field});
+  const MatterDetailScreen({
+    super.key,
+    required this.matterId,
+    this.field,
+    this.files,
+  });
 
   final String matterId;
 
   /// The conversation field; the app puts it here, as features do not
   /// import each other.
   final Widget? field;
+
+  /// The matter's files (F7); the app puts them here too. Not shown on a
+  /// proposed matter, which has no folder yet (ADR-API-146).
+  final Widget? files;
 
   @override
   ConsumerState<MatterDetailScreen> createState() => _MatterDetailScreenState();
@@ -209,6 +218,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
             for (final s in story) _storyTile(s),
           ],
         ),
+        if (!proposed && widget.files != null) widget.files!,
         if (pins.isNotEmpty) ...[
           const _Header(text: 'Pinezki'),
           GlassList(children: [for (final p in pins) _pinTile(p)]),

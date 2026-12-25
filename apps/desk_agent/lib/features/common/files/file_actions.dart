@@ -3,51 +3,12 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/features/files/domain/file_writes.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
+export 'package:pa_core/features/files/domain/file_writes.dart';
+
 import 'package:desk_agent/core/files_provider.dart';
-
-/// Where a new file goes: a folder of the tree, or the folder of a matter or
-/// a commitment (made by PA on the first file, ADR-API-146).
-sealed class FilesTarget {
-  const FilesTarget();
-
-  Future<WrittenFile> write(FilesRepository repo, String name, List<int> b);
-}
-
-class FolderTarget extends FilesTarget {
-  const FolderTarget(this.path);
-  final String path;
-
-  @override
-  Future<WrittenFile> write(FilesRepository repo, String name, List<int> b) =>
-      repo.create(joinTreePath(path, name), b);
-}
-
-class OwnerTarget extends FilesTarget {
-  const OwnerTarget(this.owner);
-  final FilesOwner owner;
-
-  @override
-  Future<WrittenFile> write(FilesRepository repo, String name, List<int> b) =>
-      repo.putInto(owner, name, b);
-}
-
-/// The most PA takes in one file (ADR-API-145).
-const maxUploadBytes = 100 * 1024 * 1024;
-
-/// What a failure of the tree says to the owner.
-String filesErrorText(Object e) => switch (e) {
-  FileChangedException() => 'Plik zmienił się, odkąd go wczytano.',
-  FileExistsException() => 'Taka nazwa już jest w tym folderze.',
-  FileReadOnlyException() => 'docs są tylko do odczytu.',
-  FileTooLargeException() => 'Plik jest za duży (najwyżej 100 MB).',
-  FileNotFoundException() => 'Nie ma takiego pliku ani folderu.',
-  FilesException(code: 'proposed') =>
-    'Proponowana sprawa nie ma jeszcze folderu: najpierw ją przyjmij.',
-  FilesException(:final message) => message,
-  _ => '$e',
-};
 
 /// After a write: every listing and folder is read again.
 void filesChanged(WidgetRef ref) {
@@ -59,32 +20,6 @@ void _say(BuildContext context, String text) {
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
-}
-
-/// [name] with ` (2)`, ` (3)`… before its extension.
-String numberedName(String name, int n) {
-  if (n <= 1) return name;
-  final dot = name.lastIndexOf('.');
-  if (dot <= 0) return '$name ($n)';
-  return '${name.substring(0, dot)} ($n)${name.substring(dot)}';
-}
-
-/// Writes a new file under [name], or `name (2)`… when the name is taken:
-/// an upload never replaces a file. The name it landed under is in the
-/// result's path.
-Future<WrittenFile> writeUnique(
-  FilesRepository repo,
-  FilesTarget target,
-  String name,
-  List<int> bytes,
-) async {
-  for (var n = 1; ; n++) {
-    try {
-      return await target.write(repo, numberedName(name, n), bytes);
-    } on FileExistsException {
-      if (n >= 50) rethrow;
-    }
-  }
 }
 
 /// Uploads [files] into [target], one at a time, and says what came in.
@@ -146,17 +81,13 @@ Future<String?> newNote(
     action: 'Utwórz',
   );
   if (name == null || !context.mounted) return null;
-  final file = isMarkdownName(name) ? name : '$name.md';
-  final title = file.replaceFirst(
-    RegExp(r'\.(md|markdown)$', caseSensitive: false),
-    '',
-  );
+  final note = newNoteOf(name);
   try {
     final w = await writeUnique(
       ref.read(filesRepositoryProvider),
       target,
-      file,
-      utf8.encode('# $title\n\n'),
+      note.file,
+      utf8.encode(note.body),
     );
     filesChanged(ref);
     return w.path;
@@ -252,13 +183,7 @@ Future<String?> askFileName(
   required String action,
 }) {
   final text = TextEditingController();
-  String? check(String v) {
-    final s = v.trim();
-    if (s.isEmpty) return 'Podaj nazwę';
-    if (s.contains('/') || s.contains('\\')) return 'Bez ukośnika';
-    if (s.startsWith('.')) return 'Nazwa nie może zaczynać się kropką';
-    return null;
-  }
+  String? check(String v) => fileNameProblem(v);
 
   return showDialog<String>(
     context: context,

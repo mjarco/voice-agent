@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of the owner's tree files, opened in another app (F7, FileOpenBridge). -->
+<paths>
+    <cache-path name="tree" path="tree-files/" />
+</paths>
