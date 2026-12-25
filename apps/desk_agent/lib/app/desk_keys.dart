@@ -490,6 +490,27 @@ void showShortcutList(WidgetRef ref, {List<(String, String)> here = const []}) {
   );
 }
 
+/// Where the list of shortcuts breaks into its second column (F10): the
+/// number of groups in the first, so that the taller column is as short as
+/// it can be. [heights] are the groups' heights in rows, in order; a group
+/// is never split.
+int shortcutColumns(List<int> heights) {
+  if (heights.length < 2) return heights.length;
+  final total = heights.fold(0, (a, b) => a + b);
+  var best = 1;
+  var bestTaller = total;
+  var first = 0;
+  for (var i = 1; i < heights.length; i++) {
+    first += heights[i - 1];
+    final taller = first > total - first ? first : total - first;
+    if (taller < bestTaller) {
+      bestTaller = taller;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /// The list of the desk's shortcuts (⌘/), from the same table as the keys
 /// and the menu bar. ↑ ↓, PageUp, PageDown, Home and End scroll it (A29).
 class ShortcutList extends StatefulWidget {
@@ -564,10 +585,38 @@ class _ShortcutListState extends State<ShortcutList> {
       padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Text(label, style: theme.textTheme.titleSmall),
     );
+    // The groups in their order, split into two columns of about the same
+    // height (F10: "dwie kolumny … bez przewijania"); a narrow window keeps
+    // one.
+    final groups = <(String, List<(String, String)>)>[
+      if (widget.here.isNotEmpty) ('Tutaj', widget.here),
+      for (final group in DeskShortcutGroup.values)
+        (
+          group.label,
+          [
+            for (final s in deskShortcuts.where((s) => s.group == group))
+              (s.keys, s.label),
+          ],
+        ),
+    ];
+    final columns = shortcutColumns([
+      for (final (_, rows) in groups) rows.length + 2,
+    ]);
+    Widget column(Iterable<int> indexes) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final i in indexes) ...[
+          heading(groups[i].$1),
+          for (final (keys, label) in groups[i].$2) row(keys, label),
+        ],
+      ],
+    );
+    final screen = MediaQuery.sizeOf(context).width;
+    final two = screen >= 900;
     return AlertDialog(
       title: const Text('Skróty klawiszowe'),
       content: SizedBox(
-        width: 600,
+        width: two ? (screen - 120).clamp(0, 1040).toDouble() : 600,
         child: Focus(
           focusNode: _focus,
           autofocus: true,
@@ -578,15 +627,25 @@ class _ShortcutListState extends State<ShortcutList> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.here.isNotEmpty) ...[
-                  heading('Tutaj'),
-                  for (final (keys, label) in widget.here) row(keys, label),
-                ],
-                for (final group in DeskShortcutGroup.values) ...[
-                  heading(group.label),
-                  for (final s in deskShortcuts.where((s) => s.group == group))
-                    row(s.keys, s.label),
-                ],
+                if (two)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        key: const Key('shortcut-column-1'),
+                        child: column(Iterable.generate(columns)),
+                      ),
+                      const SizedBox(width: 32),
+                      Expanded(
+                        key: const Key('shortcut-column-2'),
+                        child: column([
+                          for (var i = columns; i < groups.length; i++) i,
+                        ]),
+                      ),
+                    ],
+                  )
+                else
+                  column(Iterable.generate(groups.length)),
                 const SizedBox(height: 12),
                 Text(
                   'W polu tekstowym jego własne klawisze mają pierwszeństwo: '

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -152,4 +153,34 @@ void main() {
       expect(find.byKey(const Key('file-title')), findsOneWidget);
     },
   );
+
+  test('the columns of ⌘/ split by height, a group stays whole', () {
+    expect(shortcutColumns([]), 0);
+    expect(shortcutColumns([5]), 1);
+    expect(shortcutColumns([5, 5]), 1);
+    expect(shortcutColumns([10, 2, 2, 2, 2, 2]), 1);
+    expect(shortcutColumns([3, 3, 3, 3]), 2);
+    expect(shortcutColumns([11, 11, 9, 11, 3, 5, 5]), 3);
+  });
+
+  testWidgets('⌘/ shows two columns in a wide window, one in a narrow', (
+    tester,
+  ) async {
+    final repo = FakeFilesRepository();
+    await _pumpApp(tester, repo);
+    await press(tester, LogicalKeyboardKey.slash, meta: true);
+    expect(find.byKey(const Key('shortcut-column-1')), findsOneWidget);
+    expect(find.byKey(const Key('shortcut-column-2')), findsOneWidget);
+    // ⌘D is listed, under the view's own keys too.
+    expect(
+      find.text('Ulubione: zapisz albo usuń folder, plik'),
+      findsOneWidget,
+    );
+    await press(tester, LogicalKeyboardKey.escape);
+
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.slash, meta: true);
+    expect(find.byKey(const Key('shortcut-column-2')), findsNothing);
+  });
 }
