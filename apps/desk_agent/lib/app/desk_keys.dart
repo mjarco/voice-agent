@@ -616,21 +616,41 @@ class _ShortcutListState extends State<ShortcutList> {
               ([s.keys], s.label),
           ]),
     ];
-    final columns = shortcutColumns([
-      for (final (_, rows) in groups) rows.length + 2,
-    ]);
-    Widget column(Iterable<int> indexes) => Column(
+    final heights = [for (final (_, rows) in groups) rows.length + 2];
+    final columns = shortcutColumns(heights);
+    // The note under the keys goes to the end of the shorter column.
+    final leftHeight = heights.take(columns).fold(0, (a, b) => a + b);
+    final noteLeft = leftHeight * 2 <= heights.fold(0, (a, b) => a + b);
+    final note = Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
+        'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
+        'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
+        'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
+        'Esc zamyka. Ta lista przewija się strzałkami.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.outline,
+        ),
+      ),
+    );
+    Widget column(Iterable<int> indexes, {bool withNote = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final i in indexes) ...[
           heading(groups[i].$1),
           for (final (keys, label) in groups[i].$2) row(keys, label),
         ],
+        if (withNote) note,
       ],
     );
     final screen = MediaQuery.sizeOf(context).width;
     final two = screen >= 900;
     return AlertDialog(
+      // Less frame than a dialog's default, for the rows (F10).
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
       title: const Text('Skróty klawiszowe'),
       content: SizedBox(
         width: two ? (screen - 120).clamp(0, 1040).toDouble() : 600,
@@ -641,41 +661,27 @@ class _ShortcutListState extends State<ShortcutList> {
           child: SingleChildScrollView(
             key: const Key('shortcut-list-scroll'),
             controller: _scroll,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (two)
-                  Row(
+            child: two
+                ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         key: const Key('shortcut-column-1'),
-                        child: column(Iterable.generate(columns)),
+                        child: column(
+                          Iterable.generate(columns),
+                          withNote: noteLeft,
+                        ),
                       ),
                       const SizedBox(width: 32),
                       Expanded(
                         key: const Key('shortcut-column-2'),
                         child: column([
                           for (var i = columns; i < groups.length; i++) i,
-                        ]),
+                        ], withNote: !noteLeft),
                       ),
                     ],
                   )
-                else
-                  column(Iterable.generate(groups.length)),
-                const SizedBox(height: 12),
-                Text(
-                  'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-                  'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
-                  'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
-                  'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
-                  'Esc zamyka. Ta lista przewija się strzałkami.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.outline,
-                  ),
-                ),
-              ],
-            ),
+                : column(Iterable.generate(groups.length), withNote: true),
           ),
         ),
       ),
