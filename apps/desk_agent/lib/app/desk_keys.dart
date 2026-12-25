@@ -564,17 +564,19 @@ class _ShortcutListState extends State<ShortcutList> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget row(String keys, String label) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+    final keyStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    // A row's keys: one, or a section's two (⌘1 and ⌃D).
+    Widget row(List<String> keys, String label) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Row(
         children: [
           SizedBox(
             width: 110,
-            child: Text(
-              keys,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            child: Wrap(
+              spacing: 10,
+              children: [for (final k in keys) Text(k, style: keyStyle)],
             ),
           ),
           Expanded(child: Text(label)),
@@ -582,22 +584,37 @@ class _ShortcutListState extends State<ShortcutList> {
       ),
     );
     Widget heading(String label) => Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 4),
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Text(label, style: theme.textTheme.titleSmall),
     );
     // The groups in their order, split into two columns of about the same
     // height (F10: "dwie kolumny … bez przewijania"); a narrow window keeps
     // one.
-    final groups = <(String, List<(String, String)>)>[
-      if (widget.here.isNotEmpty) ('Tutaj', widget.here),
+    // A section's ⌘ digit and its Ctrl letter share a row: the two groups
+    // of the menu bar repeat the same nine sections.
+    String keysOf(DeskSection section, DeskShortcutGroup group) => deskShortcuts
+        .firstWhere((s) => s.group == group && s.intent.section == section)
+        .keys;
+    final groups = <(String, List<(List<String>, String)>)>[
+      if (widget.here.isNotEmpty)
+        ('Tutaj', [for (final (keys, label) in widget.here) ([keys], label)]),
+      ('Sekcje: ⌘ cyfra albo Ctrl + pierwsza litera', [
+        for (final s in DeskSection.values)
+          (
+            [
+              keysOf(s, DeskShortcutGroup.sections),
+              keysOf(s, DeskShortcutGroup.sectionsByControl),
+            ],
+            s.label,
+          ),
+      ]),
       for (final group in DeskShortcutGroup.values)
-        (
-          group.label,
-          [
+        if (group != DeskShortcutGroup.sections &&
+            group != DeskShortcutGroup.sectionsByControl)
+          (group.label, [
             for (final s in deskShortcuts.where((s) => s.group == group))
-              (s.keys, s.label),
-          ],
-        ),
+              ([s.keys], s.label),
+          ]),
     ];
     final columns = shortcutColumns([
       for (final (_, rows) in groups) rows.length + 2,
