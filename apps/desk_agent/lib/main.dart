@@ -25,6 +25,7 @@ import 'package:desk_agent/features/conversations/conversation_detail_screen.dar
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
+import 'package:desk_agent/features/files/files_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
@@ -335,6 +336,8 @@ class HomeShell extends ConsumerWidget {
         return PinsScreen(onOpenSettings: openSettings);
       case DeskSection.miejsca:
         return PlacesScreen(onOpenSettings: openSettings);
+      case DeskSection.pliki:
+        return FilesScreen(onOpenSettings: openSettings);
     }
   }
 }

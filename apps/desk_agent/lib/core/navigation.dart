@@ -12,16 +12,23 @@ enum DeskSection {
   rozmowy('Rozmowy', Icons.forum_outlined),
   jedzenie('Jedzenie', Icons.restaurant_outlined),
   pinezki('Pinezki', Icons.push_pin_outlined),
-  miejsca('Miejsca', Icons.place_outlined);
+  miejsca('Miejsca', Icons.place_outlined),
+  pliki('Pliki', Icons.folder_outlined);
 
   const DeskSection(this.label, this.icon);
   final String label;
   final IconData icon;
 }
 
+/// The name of a file with unsaved edits on a page of the shown section
+/// (F5), null when none: [selectSection] refuses to leave the section while
+/// it is set, as Back asks first.
+final unsavedEditProvider = StateProvider<String?>((ref) => null);
+
 /// Which section is selected in the rail.
-final selectedSectionProvider =
-    StateProvider<DeskSection>((ref) => DeskSection.dzis);
+final selectedSectionProvider = StateProvider<DeskSection>(
+  (ref) => DeskSection.dzis,
+);
 
 /// The navigator of each section's area (A18 D1). A page a section opens (a
 /// thread, a matter, a routine, a diet page, Settings) goes onto it, so the
@@ -47,6 +54,22 @@ NavigatorState? currentSectionNavigator(WidgetRef ref) => ref
 /// first screen (A18 D1). Used by the rail and by the shortcuts ⌘1…⌘8 and
 /// the Ctrl+letter family (A24).
 void selectSection(WidgetRef ref, DeskSection section) {
+  final unsaved = ref.read(unsavedEditProvider);
+  if (unsaved != null && section != ref.read(selectedSectionProvider)) {
+    // A switch drops the section's pages, and the text with them (F5): the
+    // macOS menu takes Ctrl+S (Sprawy) before the editor sees it.
+    ref.read(scaffoldMessengerKeyProvider).currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Najpierw zapisz albo zakończ edycję: $unsaved. '
+            'Zmiany przepadłyby przy zmianie sekcji.',
+          ),
+        ),
+      );
+    return;
+  }
   if (section == ref.read(selectedSectionProvider)) {
     currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
     return;

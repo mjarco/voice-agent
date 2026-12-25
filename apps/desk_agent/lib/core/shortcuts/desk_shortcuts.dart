@@ -154,7 +154,7 @@ class DeskShortcut {
 
 /// The first letters of the sections, for the Ctrl+letter family (M2: "dodaj
 /// jeszcze rodzinę skrótów ctrl+znak"): Dziś, Agenda, Sprawy, Zakupy,
-/// Rozmowy, Jedzenie, Pinezki, Miejsca.
+/// Rozmowy, Jedzenie, Pinezki, Miejsca; Pliki by its L (P is Pinezki's; F5).
 const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.dzis: LogicalKeyboardKey.keyD,
   DeskSection.agenda: LogicalKeyboardKey.keyA,
@@ -164,6 +164,7 @@ const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.jedzenie: LogicalKeyboardKey.keyJ,
   DeskSection.pinezki: LogicalKeyboardKey.keyP,
   DeskSection.miejsca: LogicalKeyboardKey.keyM,
+  DeskSection.pliki: LogicalKeyboardKey.keyL,
 };
 
 const List<LogicalKeyboardKey> _digits = [
@@ -175,6 +176,7 @@ const List<LogicalKeyboardKey> _digits = [
   LogicalKeyboardKey.digit6,
   LogicalKeyboardKey.digit7,
   LogicalKeyboardKey.digit8,
+  LogicalKeyboardKey.digit9,
 ];
 
 /// Every shortcut of the desk, in the order of the menu bar and the list
