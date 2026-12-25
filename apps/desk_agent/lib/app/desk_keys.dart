@@ -89,6 +89,8 @@ class DeskCommands {
       DeskCommand.submit => _formSubmit != null,
       DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
+      DeskCommand.favourite =>
+        _targets.resolve((s) => s.scope.onFavourite) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       // Selected text (the focus in its selection area) copies itself.
       DeskCommand.copyItem =>
@@ -249,6 +251,8 @@ class DeskCommands {
         _undoAction?.call();
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
+      case DeskCommand.favourite:
+        _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.back:
         goBack(_ref);
       case DeskCommand.escape:
@@ -308,9 +312,16 @@ class DeskCommands {
     final onNew = _targets.resolve((s) => s.scope.onNew);
     final newLabel = _targets.resolve((s) => s.scope.newLabel) ?? 'Nowe';
     final onRefresh = _targets.resolve((s) => s.scope.onRefresh);
+    final favourite = _targets.resolve(
+      (s) => s.scope.onFavourite == null
+          ? null
+          : (s.scope.favouriteLabel ?? 'Ulubione', s.scope.onFavourite!),
+    );
     final own = [
       if (onNew != null) PaletteEntry(newLabel, 'Tutaj · ⌘N', onNew),
       if (onRefresh != null) PaletteEntry('Odśwież', 'Tutaj · ⌘R', onRefresh),
+      if (favourite != null)
+        PaletteEntry(favourite.$1, 'Tutaj · ⌘D', favourite.$2),
     ];
     final navigator = currentSectionNavigator(_ref);
     final buttons = navigator == null
@@ -339,6 +350,13 @@ class DeskCommands {
         (keys(DeskCommand.focusField), 'Do pola; drugi raz: następne pole'),
       if (_targets.resolve((s) => s.scope.onRefresh) != null)
         (keys(DeskCommand.refresh), 'Odśwież'),
+      if (_targets.resolve(
+            (s) => s.scope.onFavourite == null
+                ? null
+                : (s.scope.favouriteLabel ?? 'Ulubione'),
+          )
+          case final label?)
+        (keys(DeskCommand.favourite), label),
       if (list != null) ...[
         ('↑ ↓', 'Wiersz wyżej, niżej'),
         (
@@ -472,6 +490,27 @@ void showShortcutList(WidgetRef ref, {List<(String, String)> here = const []}) {
   );
 }
 
+/// Where the list of shortcuts breaks into its second column (F10): the
+/// number of groups in the first, so that the taller column is as short as
+/// it can be. [heights] are the groups' heights in rows, in order; a group
+/// is never split.
+int shortcutColumns(List<int> heights) {
+  if (heights.length < 2) return heights.length;
+  final total = heights.fold(0, (a, b) => a + b);
+  var best = 1;
+  var bestTaller = total;
+  var first = 0;
+  for (var i = 1; i < heights.length; i++) {
+    first += heights[i - 1];
+    final taller = first > total - first ? first : total - first;
+    if (taller < bestTaller) {
+      bestTaller = taller;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /// The list of the desk's shortcuts (⌘/), from the same table as the keys
 /// and the menu bar. ↑ ↓, PageUp, PageDown, Home and End scroll it (A29).
 class ShortcutList extends StatefulWidget {
@@ -525,17 +564,19 @@ class _ShortcutListState extends State<ShortcutList> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget row(String keys, String label) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+    final keyStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    // A row's keys: one, or a section's two (⌘1 and ⌃D).
+    Widget row(List<String> keys, String label) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Row(
         children: [
           SizedBox(
             width: 110,
-            child: Text(
-              keys,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            child: Wrap(
+              spacing: 10,
+              children: [for (final k in keys) Text(k, style: keyStyle)],
             ),
           ),
           Expanded(child: Text(label)),
@@ -543,13 +584,76 @@ class _ShortcutListState extends State<ShortcutList> {
       ),
     );
     Widget heading(String label) => Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 4),
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Text(label, style: theme.textTheme.titleSmall),
     );
+    // The groups in their order, split into two columns of about the same
+    // height (F10: "dwie kolumny … bez przewijania"); a narrow window keeps
+    // one.
+    // A section's ⌘ digit and its Ctrl letter share a row: the two groups
+    // of the menu bar repeat the same nine sections.
+    String keysOf(DeskSection section, DeskShortcutGroup group) => deskShortcuts
+        .firstWhere((s) => s.group == group && s.intent.section == section)
+        .keys;
+    final groups = <(String, List<(List<String>, String)>)>[
+      if (widget.here.isNotEmpty)
+        ('Tutaj', [for (final (keys, label) in widget.here) ([keys], label)]),
+      ('Sekcje: ⌘ cyfra albo Ctrl + pierwsza litera', [
+        for (final s in DeskSection.values)
+          (
+            [
+              keysOf(s, DeskShortcutGroup.sections),
+              keysOf(s, DeskShortcutGroup.sectionsByControl),
+            ],
+            s.label,
+          ),
+      ]),
+      for (final group in DeskShortcutGroup.values)
+        if (group != DeskShortcutGroup.sections &&
+            group != DeskShortcutGroup.sectionsByControl)
+          (group.label, [
+            for (final s in deskShortcuts.where((s) => s.group == group))
+              ([s.keys], s.label),
+          ]),
+    ];
+    final heights = [for (final (_, rows) in groups) rows.length + 2];
+    final columns = shortcutColumns(heights);
+    // The note under the keys goes to the end of the shorter column.
+    final leftHeight = heights.take(columns).fold(0, (a, b) => a + b);
+    final noteLeft = leftHeight * 2 <= heights.fold(0, (a, b) => a + b);
+    final note = Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
+        'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
+        'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
+        'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
+        'Esc zamyka. Ta lista przewija się strzałkami.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.outline,
+        ),
+      ),
+    );
+    Widget column(Iterable<int> indexes, {bool withNote = false}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final i in indexes) ...[
+          heading(groups[i].$1),
+          for (final (keys, label) in groups[i].$2) row(keys, label),
+        ],
+        if (withNote) note,
+      ],
+    );
+    final screen = MediaQuery.sizeOf(context).width;
+    final two = screen >= 900;
     return AlertDialog(
+      // Less frame than a dialog's default, for the rows (F10).
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
       title: const Text('Skróty klawiszowe'),
       content: SizedBox(
-        width: 600,
+        width: two ? (screen - 120).clamp(0, 1040).toDouble() : 600,
         child: Focus(
           focusNode: _focus,
           autofocus: true,
@@ -557,31 +661,27 @@ class _ShortcutListState extends State<ShortcutList> {
           child: SingleChildScrollView(
             key: const Key('shortcut-list-scroll'),
             controller: _scroll,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.here.isNotEmpty) ...[
-                  heading('Tutaj'),
-                  for (final (keys, label) in widget.here) row(keys, label),
-                ],
-                for (final group in DeskShortcutGroup.values) ...[
-                  heading(group.label),
-                  for (final s in deskShortcuts.where((s) => s.group == group))
-                    row(s.keys, s.label),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-                  'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
-                  'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
-                  'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
-                  'Esc zamyka. Ta lista przewija się strzałkami.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.outline,
-                  ),
-                ),
-              ],
-            ),
+            child: two
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        key: const Key('shortcut-column-1'),
+                        child: column(
+                          Iterable.generate(columns),
+                          withNote: noteLeft,
+                        ),
+                      ),
+                      const SizedBox(width: 32),
+                      Expanded(
+                        key: const Key('shortcut-column-2'),
+                        child: column([
+                          for (var i = columns; i < groups.length; i++) i,
+                        ], withNote: !noteLeft),
+                      ),
+                    ],
+                  )
+                : column(Iterable.generate(groups.length), withNote: true),
           ),
         ),
       ),

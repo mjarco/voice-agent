@@ -207,6 +207,9 @@ void main() {
   testWidgets('⌘/ opens with the keys of the view ("Tutaj") and scrolls '
       'with the arrows, PageDown and End', (tester) async {
     await pumpApp(tester);
+    // A window too short for the two columns (F10), so the list scrolls.
+    tester.view.physicalSize = const Size(1180, 560);
+    await tester.pumpAndSettle();
     await open(
       tester,
       ShortcutScope(

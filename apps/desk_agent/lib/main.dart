@@ -25,6 +25,7 @@ import 'package:desk_agent/features/conversations/conversation_detail_screen.dar
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
+import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
@@ -169,9 +170,8 @@ class _ShellNavigator extends StatelessWidget {
     return Navigator(
       // Not a MaterialPageRoute: the rail is not a page whose text selects
       // (A34 D1, DeskPageTransitions); the first route never animates.
-      onGenerateRoute: (_) => PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => const HomeShell(),
-      ),
+      onGenerateRoute: (_) =>
+          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const HomeShell()),
     );
   }
 }
@@ -297,15 +297,19 @@ class HomeShell extends ConsumerWidget {
                 child: ChatPanelHost(
                   build: (spec, {key}) =>
                       ConversationDetailScreen.panel(key: key, panel: spec),
-                  child: Navigator(
-                    key: ref.watch(sectionNavigatorKeysProvider)[selected],
-                    onGenerateRoute: (_) => PageRouteBuilder<void>(
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
-                      // Any text of the section selects with the mouse, as
-                      // on the pages it opens (A34 D1).
-                      pageBuilder: (_, _, _) => DeskSelectionArea(
-                        child: _sectionBody(selected, showSettings),
+                  // Pliki keeps its Ulubione beside its pages (F10).
+                  child: FilesWithFavourites(
+                    section: selected,
+                    child: Navigator(
+                      key: ref.watch(sectionNavigatorKeysProvider)[selected],
+                      onGenerateRoute: (_) => PageRouteBuilder<void>(
+                        transitionDuration: Duration.zero,
+                        reverseTransitionDuration: Duration.zero,
+                        // Any text of the section selects with the mouse, as
+                        // on the pages it opens (A34 D1).
+                        pageBuilder: (_, _, _) => DeskSelectionArea(
+                          child: _sectionBody(selected, showSettings),
+                        ),
                       ),
                     ),
                   ),
