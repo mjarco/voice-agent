@@ -12,6 +12,7 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -304,6 +305,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         children: [
           ListTile(
             title: Text(statusLine(m, _now()), key: const Key('matter-status')),
+            subtitle: m.moved == null ? null : MovedLine(m.moved!),
             trailing: proposed
                 ? null
                 : PopupMenuButton<MatterStatus>(
@@ -589,6 +591,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         ),
       ),
       title: Text(t.routine.name),
+      subtitle: t.routine.moved == null ? null : MovedLine(t.routine.moved!),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -796,6 +799,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         ),
       ],
       children: [
+        // What moved is a note of the history; a matter only proposed takes
+        // none.
+        if (d.matter.status != MatterStatus.proposed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: ProgressField(
+              onSay: (text) => sayOnMatter(context, ref, _id, text),
+            ),
+          ),
         if (story.isEmpty)
           const ListTile(
             dense: true,

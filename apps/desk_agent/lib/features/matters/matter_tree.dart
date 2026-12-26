@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 
 // Matters inside matters (A27; personal-agent's ADR-CORE-141): the tree built
@@ -296,6 +297,7 @@ class _MiniMatterRowState extends State<MiniMatterRow> {
                           ),
                           style: theme.textTheme.bodySmall,
                         ),
+                      if (m.moved case final moved?) MovedLine(moved),
                       MatterProgressView(matter: m, dense: true),
                     ],
                   ),

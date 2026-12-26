@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 /// Routines live under Agenda, as on the phone (ADR-ARCH-012): the list, a
@@ -17,6 +18,7 @@ final routinesRepositoryProvider = Provider<RoutinesRepository>((ref) {
 
 /// Every routine, archived and ended ones too.
 final routinesProvider = FutureProvider.autoDispose<List<Routine>>((ref) {
+  ref.watch(progressChangesProvider);
   return ref.watch(routinesRepositoryProvider).fetchRoutines();
 });
 
@@ -26,6 +28,7 @@ final routineDetailProvider = FutureProvider.autoDispose
       ref,
       id,
     ) async {
+      ref.watch(progressChangesProvider);
       final repo = ref.watch(routinesRepositoryProvider);
       final results = await Future.wait([
         repo.fetchRoutineDetail(id),

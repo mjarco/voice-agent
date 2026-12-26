@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
+import 'package:desk_agent/features/common/progress.dart';
 
 /// The owner's first line of a triage talk, as the phone sends it: PA's first
 /// question answers it.
@@ -72,7 +74,44 @@ Future<bool> postponeTriage(
   }
 }
 
+/// "To się ruszyło": asks what was done already and answers [triage] with it.
+/// PA keeps the sentence on the triage's subject and closes the triage. True
+/// when it was kept.
+Future<bool> triageMoved(
+  BuildContext context,
+  WidgetRef ref,
+  Triage triage,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final port = ref.read(deskTriagePortProvider);
+  // The row may be gone when the answer comes back.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final kept = await askWhatMoved(
+    context,
+    triage.title,
+    onSave: (text) async {
+      try {
+        await port.moved(triage.id, text);
+        return null;
+      } on Object catch (e) {
+        return _triageError(e);
+      }
+    },
+  );
+  if (!kept) {
+    container.invalidate(openTriagesProvider);
+    return false;
+  }
+  container.read(progressChangesProvider.notifier).state++;
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Zapisane, triaż zamknięty: ${triage.title}')),
+    );
+  return true;
+}
+
 String _triageError(Object e) => switch (e) {
+      TriageException(unsupported: true) =>
+        'Ten personal-agent jest starszy i nie zna tej odpowiedzi',
       TriageException(closed: true) => 'Ten triaż jest już zamknięty',
       TriageException(:final message) => 'Triaż: $message',
       _ => 'Triaż: PA nie odpowiada',
@@ -218,8 +257,8 @@ class _TriagePostponeDialogState extends State<TriagePostponeDialog> {
   }
 }
 
-/// The two buttons of an open triage on a row: "Porozmawiaj" and "Przełóż",
-/// with why PA took it. [onChanged] refreshes the row's section.
+/// The answers of an open triage on a row: "Porozmawiaj", "To się ruszyło"
+/// and "Przełóż", with why PA took it. [onChanged] refreshes the row's section.
 class TriageButtons extends ConsumerWidget {
   const TriageButtons({super.key, required this.triage, this.onChanged});
 
@@ -243,6 +282,14 @@ class TriageButtons extends ConsumerWidget {
             onPressed: () => openTriageTalk(context, ref, triage),
             icon: const Icon(Icons.forum_outlined, size: 18),
             label: const Text('Porozmawiaj'),
+          ),
+          if (ref.watch(progressKnownProvider).valueOrNull ?? true)
+          TextButton.icon(
+            key: Key('triage-moved-${triage.id}'),
+            // What shows it reads itself again.
+            onPressed: () => triageMoved(context, ref, triage),
+            icon: const Icon(Icons.trending_up, size: 18),
+            label: const Text('To się ruszyło'),
           ),
           TextButton.icon(
             key: Key('triage-postpone-${triage.id}'),

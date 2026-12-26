@@ -167,6 +167,7 @@ class GlassRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.done = false,
+    this.footer,
   });
 
   final Widget? leading;
@@ -177,6 +178,9 @@ class GlassRow extends StatelessWidget {
 
   /// Struck through and muted, as a ticked task.
   final bool done;
+
+  /// Under the subtitle, in its own colours: what moved, a row's button.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -212,6 +216,7 @@ class GlassRow extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ?footer,
                 ],
               ),
             ),

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,6 +283,91 @@ void main() {
       fakeStorage.enqueuedIds.first,
       fakeStorage.savedTranscripts.first.id,
     );
+  });
+
+  group('dictation into a field (ADR-AUDIO-018)', () {
+    // The temporary directory's channel, as startRecording asks for it.
+    setUp(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (_) async => '/tmp',
+      );
+    });
+
+    final heard = <String>[];
+    void onText(String s) => heard.add(s);
+    setUp(heard.clear);
+
+    test('the words go to the field, never to the queue', () async {
+      await controller.startDictation(onText);
+      expect(controller.state, isA<RecordingActive>());
+      await controller.stopAndTranscribe();
+      expect(heard, ['Hello world']);
+      expect(controller.state, isA<RecordingIdle>());
+      expect(fakeStorage.savedTranscripts, isEmpty);
+      expect(fakeStorage.enqueuedIds, isEmpty);
+    });
+
+    test('the next recording is an utterance again', () async {
+      await controller.startDictation(onText);
+      await controller.stopAndTranscribe();
+      await controller.startRecording();
+      await controller.stopAndTranscribe();
+      expect(heard, hasLength(1));
+      expect(fakeStorage.enqueuedIds, hasLength(1));
+    });
+
+    test('a field left while recording drops it', () async {
+      await controller.startDictation(onText);
+      await controller.endDictation(onText);
+      expect(controller.state, isA<RecordingIdle>());
+      expect(fakeService.isRecording, isFalse);
+      expect(heard, isEmpty);
+    });
+
+    test('a field left while the microphone starts stops it', () async {
+      final starting = controller.startDictation(onText);
+      await controller.endDictation(onText);
+      await starting;
+      expect(controller.state, isA<RecordingIdle>());
+      expect(fakeService.isRecording, isFalse);
+    });
+
+    test('a field left while transcribing keeps nothing, sends nothing',
+        () async {
+      await controller.startDictation(onText);
+      final stopping = controller.stopAndTranscribe();
+      await controller.endDictation(onText);
+      await stopping;
+      expect(controller.state, isA<RecordingIdle>());
+      expect(heard, isEmpty);
+      expect(fakeStorage.enqueuedIds, isEmpty);
+    });
+
+    test('silence and a failure are said, and left with the field', () async {
+      fakeStt.nextResult = const TranscriptResult(
+          text: ' ', segments: [], detectedLanguage: 'pl', audioDurationMs: 1);
+      await controller.startDictation(onText);
+      await controller.stopAndTranscribe();
+      expect((controller.state as RecordingError).message, 'Nic nie usłyszałem');
+      fakeStt.throwSttException = const SttException('offline');
+      await controller.startDictation(onText);
+      await controller.stopAndTranscribe();
+      expect((controller.state as RecordingError).message, 'offline');
+      await controller.endDictation(onText);
+      expect(controller.state, isA<RecordingIdle>());
+      expect(fakeStorage.enqueuedIds, isEmpty);
+    });
+
+    test('the app sent to the background drops it', () async {
+      await controller.startDictation(onText);
+      controller.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await Future<void>.value();
+      await pumpEventQueue();
+      expect(controller.state, isA<RecordingIdle>());
+      expect(heard, isEmpty);
+    });
   });
 
   test('a held press keeps the subject of its release (ADR-NET-008)', () async {

@@ -6,6 +6,9 @@ import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
+import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/network/progress_port.dart';
+import 'package:pa_core/testing/fake_progress.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 import 'package:voice_agent/features/today/presentation/today_screen.dart';
@@ -47,7 +50,7 @@ TodayView _view({String warning = ''}) => TodayView.fromMap({
       'shopping': {'to_buy': 0, 'line': ''},
     });
 
-Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages}) async {
+Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages, ProgressPort? progress}) async {
   final repo = _FakeRepo(view);
   final router = GoRouter(routes: [
     GoRoute(path: '/', builder: (_, _) => const TodayScreen(field: Text('FIELD'))),
@@ -61,6 +64,7 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
     overrides: [
       todayRepositoryProvider.overrideWithValue(repo),
       dayStoryRepositoryProvider.overrideWithValue(FakeDayStoryRepository()),
+      if (progress != null) progressPortProvider.overrideWithValue(progress),
       if (triages != null) triagePortProvider.overrideWithValue(triages),
     ],
     child: MaterialApp.router(routerConfig: router),
@@ -70,6 +74,11 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
 }
 
 class _Triages implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+
   TriageReason? postponed;
 
   @override
@@ -116,6 +125,81 @@ void main() {
     await tester.tap(find.text('Podlać kwiaty'));
     await tester.pumpAndSettle();
     expect(find.text('THREAD /conversation/new?matter=m $triageStarter'), findsOneWidget);
+  });
+
+  testWidgets('To się ruszyło on a triage\'s row reads the day again', (tester) async {
+    final triages = _Triages();
+    final repo = await _pump(tester, _view(), triages: triages);
+    repo.view = TodayView.fromMap(const {'day': '2026-11-15', 'title': 'Po triażu'});
+    await tester.tap(find.byKey(const Key('triage-moved-t1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('what-moved-text')), 'wysłałem');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('what-moved-save')));
+    await tester.pumpAndSettle();
+    expect(triages.movedCalls, [('t1', 'wysłałem')]);
+    expect(find.text('Podlać kwiaty'), findsNothing);
+  });
+
+  group('what moved', () {
+    TodayView view() => TodayView.fromMap(const {
+          'day': '2026-12-26',
+          'title': 'sobota',
+          'agenda': {
+            'items': [
+              {
+                'kind': 'task', 'key': 'k', 'routine_id': 'r', 'title': 'Urząd', 'overdue': true,
+                'moved': {'line': 'ruszone wczoraj: wniosek'},
+              },
+            ],
+          },
+          'matters': {
+            'in_progress': 1,
+            'items': [
+              {'id': 'm', 'title': 'Remont', 'line': '', 'moved': {'line': 'ruszone dziś: farba'}},
+            ],
+          },
+        });
+
+    testWidgets('a late task stays late and says it moved; so does a matter', (tester) async {
+      await _pump(tester, view(), progress: FakeProgress());
+      expect(find.text('zaległe'), findsOneWidget);
+      expect(find.text('ruszone wczoraj: wniosek'), findsOneWidget);
+      expect(find.text('ruszone dziś: farba'), findsOneWidget);
+      expect(find.text('OSTATNIO RUSZONE'), findsNothing);
+    });
+
+    for (final (subject, route) in [
+      (MovedSubject.matter, 'MATTER x0'),
+      (MovedSubject.commitment, 'ROUTINE x0'),
+      (MovedSubject.conversation, 'THREAD /conversation/x0 null'),
+    ]) {
+      testWidgets('Ostatnio ruszone opens a ${subject.name}', (tester) async {
+        await _pump(tester, view(), progress: FakeProgress(rows: [
+          for (var i = 0; i < 7; i++)
+            MovedRow(subject: subject, id: 'x$i', title: 'S$i', line: 'ruszone dziś'),
+        ]));
+        await tester.scrollUntilVisible(find.byKey(const Key('moved-more')), 100);
+        expect(find.byKey(const Key('moved-x5')), findsNothing);
+        await tester.ensureVisible(find.byKey(const Key('moved-more')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('moved-more')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('moved-x5')), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('moved-x0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('moved-x0')));
+        await tester.pumpAndSettle();
+        expect(find.text(route), findsOneWidget);
+      });
+    }
+
+    testWidgets('an older personal-agent shows no list', (tester) async {
+      await _pump(tester, view(),
+          progress: FakeProgress()..error = ProgressException('x', unsupported: true));
+      expect(find.text('OSTATNIO RUSZONE'), findsNothing);
+      expect(find.text('Urząd'), findsOneWidget);
+    });
   });
 
   testWidgets('shows the day composed by personal-agent, with the field', (tester) async {

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/moved.dart';
 
 import 'package:desk_agent/core/matter_paths.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/features/common/progress.dart';
 
 /// The matter a commitment belongs to, beside the commitment in Agenda and
 /// Dziś (A23): its title as a link that opens the matter's page beside the
@@ -119,29 +121,44 @@ class TalkAboutButton extends ConsumerWidget {
 }
 
 /// A row's line under its title: what the row says ([note], e.g. "zaległe",
-/// in [noteColor]) and the matter's link after it.
+/// in [noteColor]) and the matter's link after it; what [moved] lately under
+/// them, beside the term and never instead of it.
 class CommitmentSubtitle extends StatelessWidget {
   const CommitmentSubtitle({
     super.key,
     this.note,
     this.noteColor,
     this.matter,
+    this.moved,
   });
 
   final String? note;
   final Color? noteColor;
   final Widget? matter;
+  final Moved? moved;
 
   /// Null when there is nothing to say, so the row keeps its single line.
-  static Widget? maybe({String? note, Color? noteColor, Widget? matter}) {
-    if ((note == null || note.isEmpty) && matter == null) return null;
-    return CommitmentSubtitle(note: note, noteColor: noteColor, matter: matter);
+  static Widget? maybe({
+    String? note,
+    Color? noteColor,
+    Widget? matter,
+    Moved? moved,
+  }) {
+    if ((note == null || note.isEmpty) && matter == null) {
+      return moved == null ? null : MovedLine(moved);
+    }
+    return CommitmentSubtitle(
+      note: note,
+      noteColor: noteColor,
+      matter: matter,
+      moved: moved,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final n = note;
-    return Row(
+    final row = Row(
       children: [
         if (n != null && n.isNotEmpty)
           Text(n, style: TextStyle(color: noteColor)),
@@ -149,6 +166,13 @@ class CommitmentSubtitle extends StatelessWidget {
           const SizedBox(width: 8),
         if (matter case final m?) Flexible(child: m),
       ],
+    );
+    final m = moved;
+    if (m == null) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [row, MovedLine(m)],
     );
   }
 }

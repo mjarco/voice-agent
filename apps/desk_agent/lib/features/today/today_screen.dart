@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
+import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
+import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
@@ -79,7 +82,7 @@ class _TodayBody extends ConsumerWidget {
         const <PendingUtterance>[];
     // One sequence for the list keys, in the order the blocks stand (A28
     // D5): the agenda, the next step, the words for the evening, the
-    // matters. A row's buttons are its reactions, reached by Tab on the row
+    // matters, what moved lately. A row's buttons are its reactions, reached by Tab on the row
     // under the cursor (D4); an open triage's two buttons belong to its
     // commitment's row.
     final agenda = view.agenda.items;
@@ -87,6 +90,7 @@ class _TodayBody extends ConsumerWidget {
     final stepIndex = agenda.length;
     final pendingStart = stepIndex + (step == null ? 0 : 1);
     final mattersStart = pendingStart + pending.length;
+    final movedStart = mattersStart + view.matters.items.length;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
@@ -149,11 +153,20 @@ class _TodayBody extends ConsumerWidget {
                 child: ListTile(
                   dense: true,
                   title: Text(m.title),
-                  subtitle: m.line.isEmpty ? null : Text(m.line),
+                  subtitle: m.line.isEmpty && m.moved == null
+                      ? null
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (m.line.isNotEmpty) Text(m.line),
+                            if (m.moved case final moved?) MovedLine(moved),
+                          ],
+                        ),
                 ),
               ),
           ],
         ),
+        _MovedCard(firstIndex: movedStart),
         SectionCard(
           icon: Icons.shopping_cart_outlined,
           title: 'Zakupy',
@@ -269,6 +282,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
             title: Text(item.title),
             subtitle: CommitmentSubtitle.maybe(
               note: item.note,
+              moved: item.moved,
               matter: matterId == null
                   ? null
                   : CommitmentMatterLink(
@@ -393,6 +407,112 @@ class _NextStepCard extends ConsumerWidget {
     if (d == null) return day;
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(d.day)}.${two(d.month)}';
+  }
+}
+
+/// "Ostatnio ruszone": the way back to what was worked on lately. The first
+/// [_shown] rows, the rest behind a button that is a row of the keys too.
+class _MovedCard extends ConsumerStatefulWidget {
+  const _MovedCard({required this.firstIndex});
+
+  /// The first row's place for the list keys.
+  final int firstIndex;
+
+  @override
+  ConsumerState<_MovedCard> createState() => _MovedCardState();
+}
+
+class _MovedCardState extends ConsumerState<_MovedCard> {
+  static const _shown = 5;
+  bool _all = false;
+
+  Future<void> _open(MovedRow row) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    void reread() => container.invalidate(todayProvider);
+    switch (row.subject) {
+      case MovedSubject.matter:
+        requestPage(ref, MatterPageRequest(row.id, onClosed: reread));
+      case MovedSubject.commitment:
+        requestPage(ref, RoutinePageRequest(row.id, onClosed: reread));
+      case MovedSubject.conversation:
+        // A row carries no session, which a thread needs to go on: the
+        // conversation is found in PA's list first, as a matter's page does.
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        try {
+          final all = await ref.read(chatRepositoryProvider).listConversations();
+          final found = all.where((c) => c.conversationId == row.id).firstOrNull;
+          if (!mounted) return;
+          if (found == null) {
+            messenger?.showSnackBar(
+              const SnackBar(content: Text('Tej rozmowy już nie ma')),
+            );
+            return;
+          }
+          requestPage(ref, ConversationPageRequest(found, onClosed: reread));
+        } on Object catch (e) {
+          messenger?.showSnackBar(
+            SnackBar(content: Text('Nie otwarto rozmowy: $e')),
+          );
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows =
+        ref.watch(recentlyMovedProvider).valueOrNull ?? const <MovedRow>[];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final shown = _all ? rows : rows.take(_shown).toList();
+    final more = rows.length - shown.length;
+    final color = movedColor(context);
+    void showAll() => setState(() => _all = true);
+    return SectionCard(
+      icon: Icons.trending_up,
+      title: 'Ostatnio ruszone',
+      children: [
+        for (final (i, row) in shown.indexed)
+          KeyRow(
+            index: widget.firstIndex + i,
+            id: 'moved-${row.subject.name}-${row.id}',
+            onOpen: () => _open(row),
+            child: ListTile(
+              key: Key('moved-${row.id}'),
+              dense: true,
+              leading: Icon(switch (row.subject) {
+                MovedSubject.matter => Icons.topic_outlined,
+                MovedSubject.commitment => Icons.task_alt,
+                MovedSubject.conversation => Icons.forum_outlined,
+              }),
+              title: Text(row.title.isEmpty ? 'Bez tytułu' : row.title),
+              subtitle: row.line.isEmpty
+                  ? null
+                  : Text(
+                      row.line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // A talk alone is attention, not progress: not green.
+                      style: row.subject == MovedSubject.conversation
+                          ? null
+                          : TextStyle(color: color),
+                    ),
+              onTap: () => _open(row),
+            ),
+          ),
+        if (more > 0)
+          KeyRow(
+            index: widget.firstIndex + shown.length,
+            id: 'moved-more',
+            onOpen: showAll,
+            child: ListTile(
+              key: const Key('moved-more'),
+              dense: true,
+              leading: const Icon(Icons.expand_more),
+              title: Text('Jeszcze $more'),
+              onTap: showAll,
+            ),
+          ),
+      ],
+    );
   }
 }
 

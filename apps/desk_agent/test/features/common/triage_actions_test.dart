@@ -9,6 +9,14 @@ import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async {
+    if (closed) throw TriageException('closed', closed: true);
+    movedCalls.add((id, text));
+  }
+
   _Port({this.closed = false});
   final bool closed;
   final postponed = <(String, TriageReason, String, DateTime)>[];
@@ -92,6 +100,36 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Ten triaż jest już zamknięty'), findsOneWidget);
     expect(c.read(pageRequestProvider), isNull);
+  });
+
+  testWidgets('To się ruszyło asks what was done and answers with it', (t) async {
+    final port = _Port();
+    final c = ProviderContainer(
+        overrides: [deskTriagePortProvider.overrideWithValue(port)]);
+    addTearDown(c.dispose);
+    await t.pumpWidget(_host(c, _loose()));
+    await t.tap(find.byKey(const Key('triage-moved-t1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('what-moved-text')), ' wysłałem ');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(port.movedCalls, [('t1', 'wysłałem')]);
+    expect(find.textContaining('triaż zamknięty'), findsOneWidget);
+  });
+
+  testWidgets('a sentence PA refuses stays in the dialog', (t) async {
+    final c = ProviderContainer(
+        overrides: [deskTriagePortProvider.overrideWithValue(_Port(closed: true))]);
+    addTearDown(c.dispose);
+    await t.pumpWidget(_host(c, _loose()));
+    await t.tap(find.byKey(const Key('triage-moved-t1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('what-moved-text')), 'wysłałem');
+    await t.pump();
+    await t.tap(find.byKey(const Key('what-moved-save')));
+    await t.pumpAndSettle();
+    expect(find.text('Ten triaż jest już zamknięty'), findsOneWidget);
+    expect(find.text('wysłałem'), findsOneWidget);
   });
 
   testWidgets('Przełóż asks why and until when, then puts it off', (t) async {

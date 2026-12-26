@@ -17,13 +17,32 @@ import 'package:desk_agent/features/common/triage_actions.dart';
 /// Agenda — the routines due today, the meetings, and what has been ticked off,
 /// read from personal-agent (A3 D6). A9: done / skip on a routine, undo on a
 /// tick, a triage's talk and postpone, and reading the calendars now.
-class AgendaScreen extends ConsumerWidget {
+class AgendaScreen extends ConsumerStatefulWidget {
   const AgendaScreen({super.key, this.onOpenSettings});
 
   final VoidCallback? onOpenSettings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AgendaScreen> createState() => _AgendaScreenState();
+}
+
+class _AgendaScreenState extends ConsumerState<AgendaScreen> {
+  /// The reminders keep the agenda alive between visits, so without this the
+  /// section came back with what it showed last: a task ticked or moved on
+  /// Dziś, a triage already answered.
+  @override
+  void initState() {
+    super.initState();
+    if (ref.exists(agendaProvider)) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(agendaProvider);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onOpenSettings = widget.onOpenSettings;
     final configured = ref.watch(deskConfigProvider).isConfigured;
     if (!configured) {
       return NotConnected(onOpenSettings: onOpenSettings);
@@ -344,6 +363,7 @@ class _RoutineTile extends ConsumerWidget {
       subtitle: CommitmentSubtitle.maybe(
         note: item.overdue ? 'zaległe' : null,
         noteColor: theme.colorScheme.error,
+        moved: item.moved,
         matter: matterId == null
             ? null
             : CommitmentMatterLink(

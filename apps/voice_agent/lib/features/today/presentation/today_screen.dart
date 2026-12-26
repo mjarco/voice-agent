@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/features/today/presentation/day_story_view.dart';
 import 'package:voice_agent/features/today/presentation/today_notifier.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
@@ -68,6 +71,7 @@ class TodayScreen extends ConsumerWidget {
                         _FoodBlock(food: view.food, open: open),
                         _AgendaBlock(agenda: view.agenda, open: open),
                         _MattersBlock(matters: view.matters, open: open),
+                        _MovedBlock(open: open),
                         _ShoppingLine(shopping: view.shopping),
                       ],
                     ),
@@ -422,6 +426,22 @@ class _TaskRow extends ConsumerWidget {
             ? null
             : [if (item.time.isNotEmpty) item.time, triage.why(DateTime.now())].join(' · '),
         trailing: item.note.isEmpty ? null : Text(item.note),
+        footer: item.moved == null && triage == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (item.moved case final m?) MovedLine(m),
+                  if (triage != null &&
+                      (ref.watch(progressKnownProvider).valueOrNull ?? true))
+                    TextButton(
+                      key: Key('triage-moved-${triage.id}'),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => triageMoved(context, ref, triage),
+                      child: const Text('To się ruszyło'),
+                    ),
+                ],
+              ),
         onTap: triage != null
             ? () => openTriageTalk(context, ref, triage)
             : item.routineId.isEmpty
@@ -486,6 +506,7 @@ class _MattersBlock extends StatelessWidget {
               GlassRow(
                 title: m.title,
                 subtitle: m.line,
+                footer: m.moved == null ? null : MovedLine(m.moved!),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open('/matter/${m.id}'),
               ),
@@ -494,6 +515,84 @@ class _MattersBlock extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/matters'),
             ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ── Ostatnio ruszone ─────────────────────────────────────────────────────────
+
+/// The way back to what was worked on lately: matters, commitments and
+/// conversations, the first [_shown] and the rest behind a row.
+class _MovedBlock extends ConsumerStatefulWidget {
+  const _MovedBlock({required this.open});
+
+  final Future<void> Function(String route) open;
+
+  @override
+  ConsumerState<_MovedBlock> createState() => _MovedBlockState();
+}
+
+class _MovedBlockState extends ConsumerState<_MovedBlock> {
+  static const _shown = 5;
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows =
+        ref.watch(recentlyMovedProvider).valueOrNull ?? const <MovedRow>[];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final shown = _all ? rows : rows.take(_shown).toList();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('OSTATNIO RUSZONE'),
+        GlassList(
+          children: [
+            for (final row in shown)
+              GlassRow(
+                key: Key('moved-${row.id}'),
+                leading: Icon(switch (row.subject) {
+                  MovedSubject.matter => Icons.topic_outlined,
+                  MovedSubject.commitment => Icons.task_alt,
+                  MovedSubject.conversation => Icons.forum_outlined,
+                }, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                title: row.title.isEmpty ? 'Bez tytułu' : row.title,
+                // A talk alone is attention, not progress: not green.
+                subtitle: row.subject == MovedSubject.conversation
+                    ? row.line
+                    : null,
+                footer:
+                    row.subject == MovedSubject.conversation || row.line.isEmpty
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          row.line,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.of(context).success,
+                          ),
+                        ),
+                      ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => widget.open(switch (row.subject) {
+                  MovedSubject.matter => '/matter/${row.id}',
+                  MovedSubject.commitment => '/routine/${row.id}',
+                  MovedSubject.conversation => '/conversation/${row.id}',
+                }),
+              ),
+            if (rows.length > shown.length)
+              GlassRow(
+                key: const Key('moved-more'),
+                title: 'Jeszcze ${rows.length - shown.length}',
+                trailing: const Icon(Icons.expand_more),
+                onTap: () => setState(() => _all = true),
+              ),
           ],
         ),
       ],

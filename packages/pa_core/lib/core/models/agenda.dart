@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/routine.dart';
 
 /// `GET /agenda` of personal-agent: the routines due in the window, the ticks
@@ -85,6 +86,7 @@ class AgendaRoutineItem {
     this.steps = const [],
     this.matterId,
     this.matterTitle,
+    this.moved,
   });
 
   final String routineId;
@@ -108,6 +110,10 @@ class AgendaRoutineItem {
   /// null with none or from an older server, as on [Routine].
   final String? matterId;
   final String? matterTitle;
+
+  /// Its last move of the past week; null when nothing moved. It does not
+  /// change [overdue].
+  final Moved? moved;
 
   bool get isOneOff => kind == RoutineKind.oneOff;
 
@@ -146,6 +152,7 @@ class AgendaRoutineItem {
       steps: RoutineStep.listFrom(map['templates']),
       matterId: matterId is String && matterId.isNotEmpty ? matterId : null,
       matterTitle: matterTitle is String ? matterTitle : null,
+      moved: Moved.tryFromMap(map['moved']),
     );
   }
 
@@ -161,6 +168,7 @@ class AgendaRoutineItem {
       'templates': steps.map((t) => t.toMap()).toList(),
       if (matterId != null)
         'matter': {'id': matterId, 'title': matterTitle ?? ''},
+      if (moved != null) 'moved': moved!.toMap(),
     };
   }
 }

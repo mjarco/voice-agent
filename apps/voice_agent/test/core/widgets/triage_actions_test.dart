@@ -2,10 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/core/network/triage_port.dart';
+import 'package:pa_core/testing/fake_progress.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+
   _Port(this.open_);
   final List<Triage> open_;
   ({String id, TriageReason reason, String text, DateTime until})? postponed;
@@ -37,12 +44,75 @@ const _t = Triage(
   open: true,
 );
 
-Widget _app(_Port port, Widget child) => ProviderScope(
-      overrides: [triagePortProvider.overrideWithValue(port)],
+Widget _app(_Port port, Widget child, {FakeProgress? progress}) => ProviderScope(
+      overrides: [
+        triagePortProvider.overrideWithValue(port),
+        progressPortProvider.overrideWithValue(progress ?? FakeProgress()),
+      ],
       child: MaterialApp(home: Scaffold(body: child)),
     );
 
 void main() {
+  for (final (button, send) in [
+    ('triage-moved', 'what-moved-save'),
+    ('triage-postpone', 'triage-postpone-send'),
+  ]) {
+    testWidgets('$button opens over the tab bar, not under it', (tester) async {
+      await tester.pumpWidget(_app(
+        _Port([_t]),
+        Stack(
+          children: [
+            Navigator(
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) =>
+                    const Scaffold(body: TriageBar(matterId: 'm1')),
+              ),
+            ),
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                height: 80,
+                width: double.infinity,
+                child: ColoredBox(color: Colors.black),
+              ),
+            ),
+          ],
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(button)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(Key(send)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key(send)).hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('an older personal-agent has no "To się ruszyło"', (tester) async {
+    await tester.pumpWidget(_app(
+      _Port([_t]),
+      const TriageBar(matterId: 'm1'),
+      progress: FakeProgress()..error = ProgressException('x', unsupported: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('triage-moved')), findsNothing);
+    expect(find.byKey(const Key('triage-postpone')), findsOneWidget);
+  });
+
+  testWidgets('To się ruszyło answers with a sentence', (tester) async {
+    final port = _Port([_t]);
+    await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('triage-moved')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('what-moved-text')), 'kupiłem kran');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('what-moved-save')));
+    await tester.pumpAndSettle();
+    expect(port.movedCalls, [('t1', 'kupiłem kran')]);
+    expect(find.text('Zapisane, triaż zamknięty'), findsOneWidget);
+  });
+
   testWidgets('Przełóż waits for a reason and a day, then puts it off', (tester) async {
     final port = _Port([_t]);
     await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));

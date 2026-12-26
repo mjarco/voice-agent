@@ -1,4 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/network/progress_port.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:pa_core/features/today/data/api_day_story_repository.dart';
@@ -18,7 +21,22 @@ final todayNotifierProvider =
   // A turn answered, spoken or typed, may have logged a meal or ticked a
   // task: read the day again.
   ref.listen<int>(agentTurnsProvider, (_, _) => notifier.refresh());
+  // So may a sentence about what moved, or its undo.
+  ref.listen<int>(progressChangesProvider, (_, _) => notifier.refresh());
   return notifier;
+});
+
+/// "Ostatnio ruszone": what moved in the last week, read again with the day.
+/// Empty when it cannot be read or personal-agent is older, so Dziś shows no
+/// block.
+final recentlyMovedProvider = FutureProvider<List<MovedRow>>((ref) async {
+  final view = ref.watch(todayNotifierProvider.select((s) => s.view));
+  if (view == null) return const [];
+  try {
+    return await ref.watch(progressPortProvider).moved();
+  } on ProgressException {
+    return const [];
+  }
 });
 
 final dayStoryRepositoryProvider = Provider<DayStoryRepository>(

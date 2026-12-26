@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 final agendaRepositoryProvider = Provider<AgendaRepository>((ref) {
@@ -22,5 +23,6 @@ String todayDate([DateTime? now]) {
 /// Ticking off is A9 (agenda_screen.dart). Refetched on
 /// refresh and whenever the client (address/token) changes.
 final agendaProvider = FutureProvider.autoDispose<AgendaResponse>((ref) {
+  ref.watch(progressChangesProvider);
   return ref.watch(agendaRepositoryProvider).fetchAgenda(todayDate());
 });

@@ -9,6 +9,7 @@ import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
 /// Every routine and task, in three groups — active, paused, ended — with
@@ -172,13 +173,19 @@ class _Row extends ConsumerWidget {
           r.name,
           style: muted ? TextStyle(color: theme.colorScheme.outline) : null,
         ),
-        subtitle: Text(
-          [
-            describeRoutinePl(r, today: today),
-            ?badge,
-            if (badge == null && r.status == RoutineStatus.matterClosed)
-              matterClosedLabel,
-          ].join(' · '),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              [
+                describeRoutinePl(r, today: today),
+                ?badge,
+                if (badge == null && r.status == RoutineStatus.matterClosed)
+                  matterClosedLabel,
+              ].join(' · '),
+            ),
+            if (r.moved case final m?) MovedLine(m),
+          ],
         ),
         onTap: openIt,
         // A held one is brought back by its matter, not here.
