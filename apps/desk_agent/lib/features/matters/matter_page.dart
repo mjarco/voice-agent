@@ -14,6 +14,7 @@ import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
@@ -108,6 +109,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ref.invalidate(conversationSummaryProvider);
   }
 
+  /// Dziś (and the menu-bar popover) reads itself again: the pin and the
+  /// line of state show there, whichever page the matter was opened from.
+  void _dayChanged() {
+    if (mounted) ref.read(progressChangesProvider.notifier).state++;
+  }
+
   /// Runs a write, reads the matter again, and on failure says what failed
   /// with the server's message. True on success.
   Future<bool> _run(
@@ -192,10 +199,14 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   isSelected: d.matter.standing,
                   icon: const Icon(Icons.push_pin_outlined),
                   selectedIcon: const Icon(Icons.push_pin),
-                  onPressed: () => _run(
-                    d.matter.standing ? 'odpiąć' : 'przypiąć',
-                    (r) => r.editMatter(_id, standing: !d.matter.standing),
-                  ),
+                  onPressed: () async {
+                    if (await _run(
+                      d.matter.standing ? 'odpiąć' : 'przypiąć',
+                      (r) => r.editMatter(_id, standing: !d.matter.standing),
+                    )) {
+                      _dayChanged();
+                    }
+                  },
                 ),
               // Its chat's tools and the owner's instructions (ADR-CHAT-159).
               if (d != null && !proposed)
@@ -389,7 +400,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               'state-line',
               'Linijka stanu na Dziś',
               m.stateLine,
-              (r, v) => r.editMatter(_id, stateLine: v),
+              (r, v) async {
+                await r.editMatter(_id, stateLine: v);
+                _dayChanged();
+              },
+              // PA's limit of the line (ADR-CORE-158).
+              maxLength: 120,
             ),
           _field(
             'next-step',
@@ -418,8 +434,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     String key,
     String title,
     String value,
-    Future<void> Function(MattersRepository r, String v) save,
-  ) {
+    Future<void> Function(MattersRepository r, String v) save, {
+    int? maxLength,
+  }) {
     return ListTile(
       key: Key('matter-field-$key'),
       dense: true,
@@ -434,6 +451,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             context,
             title: title,
             initial: value,
+            maxLength: maxLength,
           );
           if (text == null || text == value) return;
           await _run('zapisać', (r) => save(r, text));

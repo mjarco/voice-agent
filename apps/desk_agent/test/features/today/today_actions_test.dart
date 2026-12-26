@@ -320,6 +320,42 @@ void main() {
     expect(list.current!.widget.id, 'item-r2');
   });
 
+  testWidgets('pinned rows come first for the keys: ↓ marks the pinned '
+      'matter, then the agenda; Enter opens the matter (ADR-NET-012)', (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-26',
+      'title': '',
+      'agenda': {
+        'items': [
+          {'kind': 'task', 'title': 'Leki', 'key': 'r2', 'routine_id': 'r2'},
+        ],
+      },
+      'matters': {
+        'pinned': [
+          {'id': 't', 'title': 'Trening', 'line': 'następny: dzień A'},
+        ],
+      },
+    });
+    await t.pumpWidget(await _host(_Today(view), _Story(), keys: true));
+    await t.pumpAndSettle();
+    final list = KeyListScope.maybeOf(t.element(find.text('Trening')))!;
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect(list.current!.widget.id, 'pinned-t');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect(list.current!.widget.id, 'item-r2');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    expect((container.read(pageRequestProvider)! as MatterPageRequest).matterId,
+        't');
+  });
+
   testWidgets('no evening card when nothing waits', (t) async {
     await t.pumpWidget(await _host(_Today(_view), _Story(), pending: const []));
     await t.pumpAndSettle();

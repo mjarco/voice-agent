@@ -11,6 +11,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/chat_settings_provider.dart';
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 
@@ -74,19 +75,26 @@ void main() {
     expect(find.byKey(const Key('matter-field-state-line')), findsNothing);
     expect(find.byTooltip('Przypnij na Dziś'), findsOneWidget);
 
+    final container = ProviderScope.containerOf(t.element(find.byType(MatterPage)));
+    int changes() => container.read(progressChangesProvider);
+    final before = changes();
     await t.tap(find.byKey(const Key('matter-pin')));
     await t.pumpAndSettle();
     expect(repo.calls.last, contains('standing=true'));
     expect(find.byTooltip('Odepnij z Dziś'), findsOneWidget);
     expect(find.byKey(const Key('matter-field-state-line')), findsOneWidget);
+    expect(changes(), before + 1, reason: 'Dziś reads itself again after a pin');
 
     await t.tap(find.byKey(const Key('matter-edit-state-line')));
     await t.pumpAndSettle();
+    expect(t.widget<TextField>(find.byKey(const Key('matter-text-field'))).maxLength, 120,
+        reason: "PA's limit of the line");
     await t.enterText(find.byKey(const Key('matter-text-field')), 'następny: dzień A');
     await t.tap(find.byKey(const Key('matter-text-save')));
     await t.pumpAndSettle();
     expect(repo.calls.last, contains('line=następny: dzień A'));
     expect(find.text('następny: dzień A'), findsOneWidget);
+    expect(changes(), before + 2, reason: 'and after a new line');
   });
 
   testWidgets('unpin takes it off Dziś', (t) async {
