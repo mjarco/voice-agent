@@ -51,6 +51,7 @@ and focused on a single decision. See any existing ADR for reference.
 | [ADR-ARCH-008](ADR-ARCH-008-ephemeral-cross-feature-state.md) | Ephemeral cross-feature state via core StateProvider | Accepted |
 | [ADR-ARCH-012](ADR-ARCH-012-matters-tab-routines-in-agenda.md) | Sprawy take the Routines tab; routines are managed inside the Agenda | Accepted (amended by ADR-ARCH-013) |
 | [ADR-ARCH-013](ADR-ARCH-013-today-tab-record-off-the-shell.md) | The app opens on Dziś; Record leaves the shell and the mic lives in a field | Accepted |
+| [ADR-ARCH-019](ADR-ARCH-019-kinds-and-openings-in-pa-core.md) | Kinds and the log of openings: one queue and one watch in pa_core, drawn by each app | Accepted |
 
 ### AUDIO — Audio, STT & Recording
 

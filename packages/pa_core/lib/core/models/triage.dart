@@ -1,3 +1,5 @@
+import 'package:pa_core/core/models/nature.dart';
+
 /// A triage of a stuck matter, as personal-agent makes it (ADR-CORE-138 of
 /// personal-agent): a commitment in one of two slots, talked through in the
 /// matter's chat or postponed with a reason.
@@ -14,6 +16,9 @@ class Triage {
     required this.picked,
     required this.stuckSince,
     required this.open,
+    this.question = '',
+    this.canLetGo = false,
+    this.nature,
   });
 
   final String id;
@@ -39,6 +44,14 @@ class Triage {
   /// YYYY-MM-DD the subject stands since.
   final String stuckSince;
   final bool open;
+
+  /// The question that fits the kind of thing ("Nadal cię to ciągnie?");
+  /// empty from an older server.
+  final String question;
+
+  /// "Odpuszczam" is an ordinary answer: it is an idea.
+  final bool canLetGo;
+  final Nature? nature;
 
   /// Whole days the subject stands, counted to [today].
   int daysStuck(DateTime today) {
@@ -71,6 +84,9 @@ class Triage {
     picked: m['picked'] as String? ?? '',
     stuckSince: m['stuck_since'] as String? ?? '',
     open: m['open'] as bool? ?? false,
+    question: m['question'] as String? ?? '',
+    canLetGo: m['can_let_go'] == true,
+    nature: Nature.tryFromMap(m['subject_nature']),
   );
 }
 

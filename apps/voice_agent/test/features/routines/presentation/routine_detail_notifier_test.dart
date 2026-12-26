@@ -39,6 +39,14 @@ void main() {
       expect((notifier.state as RoutineDetailError).message, 'Network error');
     });
 
+    test('read again, the page stays: a field may be being typed in', () async {
+      final notifier = await loaded();
+      final seen = <RoutineDetailState>[];
+      notifier.addListener(seen.add, fireImmediately: false);
+      await notifier.refresh();
+      expect(seen, everyElement(isA<RoutineDetailLoaded>()));
+    });
+
     test('endRoutine is a PATCH of the last day, then a reload', () async {
       final notifier = await loaded();
       repo.calls.clear();

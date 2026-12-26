@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -5,6 +6,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/file_favourites.dart';
@@ -37,6 +40,8 @@ void openTreePath(
   } else if (isMarkdownName(name) || isImageName(name)) {
     nav().push(MaterialPageRoute<void>(builder: (_) => FilePage(path: path)));
   } else {
+    // No page of ours to watch: opening it is meant.
+    unawaited(ref.read(openingsLogProvider)?.opened(OpenedKind.file, path));
     openInSystemApp(context, ref, path);
   }
 }
@@ -621,7 +626,10 @@ class _FilePageState extends ConsumerState<FilePage> {
   @override
   Widget build(BuildContext context) {
     final c = _content;
-    return PopScope(
+    return OpeningWatch(
+      kind: OpenedKind.file,
+      id: _path,
+      child: PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
@@ -686,6 +694,7 @@ class _FilePageState extends ConsumerState<FilePage> {
             body: _body(c),
           ),
         ),
+      ),
       ),
     );
   }

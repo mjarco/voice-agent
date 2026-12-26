@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/pin.dart';
@@ -319,7 +321,15 @@ class _ConversationDetailScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OpeningWatch(
+    kind: OpenedKind.conversation,
+    // As a box in a page it is the page that is open; a new one counts once
+    // PA has it.
+    id: widget.embedded ? null : _id,
+    child: _thread(context),
+  );
+
+  Widget _thread(BuildContext context) {
     final id = _id;
     final AsyncValue<List<ConversationEvent>> events = id == null
         ? const AsyncData([])

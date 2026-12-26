@@ -36,7 +36,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color success;
   final Color onSuccess;
 
-  /// Overdue, pending, skipped: orange, never red (red is an error).
+  /// Overdue, pending, skipped: orange. Red is an error, and the one overdue
+  /// thing that is like it: a deadline somebody demands.
   final Color warning;
   final Color onWarning;
   final Color warningContainer;

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
@@ -12,6 +14,7 @@ import 'package:pa_core/features/today/domain/today_repository.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/core/diet_writes.dart';
+import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 
 final todayRepositoryProvider = Provider<TodayRepository>((ref) {
@@ -39,6 +42,16 @@ final recentlyMovedProvider = FutureProvider.autoDispose<List<MovedRow>>((
   } on Object {
     return const [];
   }
+});
+
+/// "Ostatnio otwierane", read again with the day and after each opening PA
+/// took. What was read stays when it cannot be read now.
+final recentlyOpenedProvider = FutureProvider.autoDispose<List<OpenedRow>>((
+  ref,
+) {
+  ref.watch(todayProvider);
+  ref.watch(openingsChangesProvider);
+  return ref.watch(deskOpeningsPortProvider).recent();
 });
 
 final dayStoryRepositoryProvider = Provider<DayStoryRepository>((ref) {

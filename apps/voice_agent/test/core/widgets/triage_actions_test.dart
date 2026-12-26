@@ -8,6 +8,12 @@ import 'package:pa_core/testing/fake_progress.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final letGoCalls = <(String, String)>[];
+
+  @override
+  Future<void> letGo(String id, String text) async =>
+      letGoCalls.add((id, text));
+
   final movedCalls = <(String, String)>[];
 
   @override
@@ -111,6 +117,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(port.movedCalls, [('t1', 'kupiłem kran')]);
     expect(find.text('Zapisane, triaż zamknięty'), findsOneWidget);
+  });
+
+  testWidgets('an idea asks its question and may be let go', (tester) async {
+    final port = _Port([
+      Triage.fromMap(const {
+        'id': 't1',
+        'subject_kind': 'matter',
+        'subject_id': 'm1',
+        'matter_id': 'm1',
+        'title': 'Obraz na ścianę',
+        'open': true,
+        'question': 'Nadal cię to ciągnie?',
+        'can_let_go': true,
+      }),
+    ]);
+    await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nadal cię to ciągnie?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('triage-let-go')));
+    await tester.pumpAndSettle();
+    expect(port.letGoCalls, isEmpty, reason: 'asked first');
+    expect(find.textContaining('Możesz ją potem otworzyć'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('let-go-text')), ' już nie ');
+    await tester.tap(find.byKey(const Key('let-go-send')));
+    await tester.pumpAndSettle();
+    expect(port.letGoCalls, [('t1', 'już nie')]);
+    expect(find.text('Odpuszczone: Obraz na ścianę'), findsOneWidget);
+  });
+
+  testWidgets('a task let go is said to go for good', (tester) async {
+    final port = _Port([
+      Triage.fromMap(const {
+        'id': 't1',
+        'subject_kind': 'task',
+        'subject_id': 'r1',
+        'matter_id': 'm1',
+        'title': 'Karmnik',
+        'open': true,
+        'can_let_go': true,
+      }),
+    ]);
+    await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('triage-let-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trafi do archiwum na stałe.'), findsOneWidget);
   });
 
   testWidgets('Przełóż waits for a reason and a day, then puts it off', (tester) async {

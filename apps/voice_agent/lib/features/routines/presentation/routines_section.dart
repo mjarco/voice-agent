@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
@@ -245,6 +247,12 @@ class _RoutineCard extends StatelessWidget {
                       describeRoutine(routine, today: today),
                       key: Key('routine-schedule-${routine.id}'),
                       style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    NatureMark(
+                      subject: NatureSubject.commitment,
+                      id: routine.id,
+                      title: routine.name,
+                      nature: routine.nature,
                     ),
                     if (routine.moved case final m?) MovedLine(m),
                     if (routine.isRecurring &&

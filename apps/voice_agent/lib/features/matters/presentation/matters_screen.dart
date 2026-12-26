@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
@@ -275,6 +277,12 @@ class _MatterTile extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+                NatureMark(
+                  subject: NatureSubject.matter,
+                  id: matter.id,
+                  title: matter.title,
+                  nature: matter.nature,
                 ),
                 if (matter.moved case final m?) MovedLine(m),
               ],

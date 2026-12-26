@@ -15,6 +15,7 @@
 // never a TypeError. Only `id` is required.
 
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/nature.dart';
 
 enum MatterStatus {
   proposed,
@@ -73,6 +74,7 @@ class MatterSummary {
     this.progress = MatterProgress.none,
     this.hasTree = false,
     this.moved,
+    this.nature,
   });
 
   final String id;
@@ -130,6 +132,10 @@ class MatterSummary {
   /// moved.
   final Moved? moved;
 
+  /// What kind of thing it is and how much it matters; null while not known,
+  /// or from an older server.
+  final Nature? nature;
+
   bool get isMini => parentId != null;
 
   /// The titles from the top-level matter down to this one.
@@ -166,6 +172,7 @@ class MatterSummary {
             : MatterProgress.none,
         hasTree: map['children'] is List || map['progress'] is Map,
         moved: Moved.tryFromMap(map['moved']),
+        nature: Nature.tryFromMap(map['nature']),
       );
 
   /// Whole days since the last activity (or the last change) up to [now];
@@ -197,6 +204,7 @@ class MatterProgress {
     this.overdue = 0,
     this.held = 0,
     this.next,
+    this.late = Lateness.none,
   });
 
   /// Nothing counted (an older server, or a matter with no commitments).
@@ -218,6 +226,9 @@ class MatterProgress {
   /// someday ones oldest first; null when there is none.
   final MatterStep? next;
 
+  /// The strongest reading among the passed ones.
+  final Lateness late;
+
   bool get isEmpty => done == 0 && open == 0 && held == 0;
 
   factory MatterProgress.fromMap(Map<String, dynamic> map) => MatterProgress(
@@ -225,6 +236,7 @@ class MatterProgress {
         open: _int(map['open']),
         overdue: _int(map['overdue']),
         held: _int(map['held']),
+        late: Lateness.of(overdue: _int(map['overdue']) > 0, tone: map['tone']),
         next: map['next'] is Map<String, dynamic>
             ? MatterStep.tryFromMap(map['next'] as Map<String, dynamic>)
             : null,
