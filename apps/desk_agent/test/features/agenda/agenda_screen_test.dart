@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,8 +31,11 @@ class FakeAgendaRepository implements AgendaRepository {
   final AgendaResponse? response;
   final Object? error;
 
+  int fetches = 0;
+
   @override
   Future<AgendaResponse> fetchAgenda(String date) async {
+    fetches++;
     if (error != null) throw error!;
     return response!;
   }
@@ -141,6 +146,28 @@ void main() {
     expect(find.text('Zapłacić rachunek'), findsOneWidget);
     expect(find.text('zaległe'), findsOneWidget);
     expect(find.text('Śniadanie'), findsOneWidget);
+  });
+
+  testWidgets('opened again it reads the day again, also when the reminders '
+      'kept the last one', (t) async {
+    final repo = FakeAgendaRepository(response: _sample);
+    final app = await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo);
+    await t.pumpWidget(app);
+    await t.pumpAndSettle();
+    final container =
+        ProviderScope.containerOf(t.element(find.byType(AgendaScreen)));
+    container.listen(agendaProvider, (_, _) {});
+    final screen = t.element(find.byType(AgendaScreen));
+    unawaited(Navigator.of(screen).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox())));
+    await t.pumpAndSettle();
+    final before = repo.fetches;
+    unawaited(Navigator.of(t.element(find.byType(SizedBox).first)).push(
+        MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: AgendaScreen()))));
+    await t.pumpAndSettle();
+    expect(repo.fetches, before + 1);
+    expect(find.text('Zapłacić rachunek'), findsOneWidget);
   });
 
   testWidgets('a row in a matter shows its title; a click asks for its page '

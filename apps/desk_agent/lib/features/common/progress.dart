@@ -89,6 +89,7 @@ class _ProgressFieldState extends State<ProgressField> {
         key: const Key('progress-text'),
         controller: _text,
         maxLength: progressMaxLength,
+        textAlignVertical: TextAlignVertical.center,
         textCapitalization: TextCapitalization.sentences,
         // Enter keeps the sentence and the cursor stays for the next one.
         onEditingComplete: () {},
@@ -270,6 +271,8 @@ Future<bool> _say(
           undo == null ? 'Zapisane, triaż zamknięty' : 'Zapisane: ruszyło się',
         ),
         persist: false,
+        // As long as the phone gives; ⌘Z works while it stands.
+        duration: Duration(seconds: undo == null ? 4 : 10),
         action: undo == null
             ? null
             : SnackBarAction(
