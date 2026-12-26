@@ -137,6 +137,9 @@ class _TodayBody extends ConsumerWidget {
                     dense: true,
                     title: Text(m.title),
                     subtitle: m.line.isEmpty ? null : Text(m.line),
+                    // A click opens it too: the pin is there to get in
+                    // quickly (owner's check on the Mac, 2026-12-26).
+                    onTap: () => openMatter(m.id),
                   ),
                 ),
             ],

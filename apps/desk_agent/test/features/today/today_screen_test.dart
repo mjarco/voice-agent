@@ -126,6 +126,11 @@ void main() {
     expect(t.getTopLeft(find.text('Trening')).dy,
         lessThan(t.getTopLeft(find.text('Spotkanie zespołu')).dy));
     expect(find.text('Projekt X'), findsOneWidget);
+    expect(
+      t.widget<ListTile>(find.ancestor(of: find.text('Trening'), matching: find.byType(ListTile))).onTap,
+      isNotNull,
+      reason: 'a click opens the pinned matter',
+    );
   });
 
   testWidgets('no pinned matter, no Przypięte', (t) async {
