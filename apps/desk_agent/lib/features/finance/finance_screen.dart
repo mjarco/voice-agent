@@ -5,14 +5,22 @@ import 'package:pa_core/features/finance/domain/finance.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/finance/budget_view.dart';
+import 'package:desk_agent/features/finance/clarify_view.dart';
+import 'package:desk_agent/features/finance/finance_cards.dart';
 import 'package:desk_agent/features/finance/finance_chart.dart';
 import 'package:desk_agent/features/finance/finance_providers.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
+import 'package:desk_agent/features/finance/gem_view.dart';
+import 'package:desk_agent/features/finance/movements_view.dart';
 
-/// Finanse: the owner's portfolio, the web UI's Finance page to read
-/// (ADR-API-151 in personal-agent). Gain since purchase in the summaries;
-/// every chart shows the change within the range of the header. Purchases
-/// are entered on the web page.
+/// Finanse: the owner's money in five views. Inwestycje is the web UI's
+/// Finance page to read (ADR-API-151 in personal-agent): gain since purchase
+/// in the summaries, every chart the change within the range of the header;
+/// purchases are entered on the web page. GEM shows the momentum rule's
+/// signal (ADR-API-154); Do doprecyzowania, Ruchy and Budżet are the
+/// household ledger (ADR-API-155), whose movements are settled here or in
+/// the browser.
 class FinanceScreen extends ConsumerWidget {
   const FinanceScreen({super.key, this.onOpenSettings});
 
@@ -23,47 +31,119 @@ class FinanceScreen extends ConsumerWidget {
     if (!ref.watch(deskConfigProvider).isConfigured) {
       return NotConnected(onOpenSettings: onOpenSettings);
     }
-    final report = ref.watch(financeReportProvider);
+    final view = ref.watch(financeViewProvider);
     final preset = ref.watch(financePresetProvider);
-    void refresh() => ref.invalidate(financeReportProvider);
+    // The count on the switch: what waits to be settled.
+    final open = ref.watch(clarifyMovementsProvider).valueOrNull?.length;
+    final busy = switch (view) {
+      FinanceView.investments => ref.watch(financeReportProvider).isLoading,
+      FinanceView.gem => ref.watch(gemReportProvider).isLoading,
+      FinanceView.clarify => ref.watch(clarifyMovementsProvider).isLoading,
+      FinanceView.movements => ref.watch(movementsProvider).isLoading,
+      FinanceView.budget => ref.watch(budgetProvider).isLoading,
+    };
+    void refresh() => switch (view) {
+      FinanceView.investments => ref.invalidate(financeReportProvider),
+      FinanceView.gem => ref.invalidate(gemReportProvider),
+      _ => moneyChangedBy(ref.invalidate),
+    };
+    void addMovement() {
+      final accounts = ref.read(moneyAccountsProvider).valueOrNull;
+      final categories = ref.read(moneyCategoriesProvider).valueOrNull;
+      if (accounts == null || categories == null) return;
+      openMovementDialog(
+        context,
+        ref,
+        accounts: accounts,
+        categories: categories,
+      );
+    }
 
     return ShortcutScope(
       onRefresh: refresh,
+      onNew: view == FinanceView.movements ? addMovement : null,
+      newLabel: view == FinanceView.movements ? 'Dodaj ruch' : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeader(
             title: 'Finanse',
             onRefresh: refresh,
-            busy: report.isLoading,
+            busy: busy,
             actions: [
-              SegmentedButton<FinancePreset>(
-                key: const Key('finance-range'),
+              if (view == FinanceView.investments) ...[
+                SegmentedButton<FinancePreset>(
+                  key: const Key('finance-range'),
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final p in FinancePreset.values)
+                      ButtonSegment(value: p, label: Text(p.label)),
+                  ],
+                  selected: {preset},
+                  onSelectionChanged: (s) =>
+                      ref.read(financePresetProvider.notifier).state = s.first,
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<FinanceView>(
+                key: const Key('finance-view'),
                 showSelectedIcon: false,
                 segments: [
-                  for (final p in FinancePreset.values)
-                    ButtonSegment(value: p, label: Text(p.label)),
+                  for (final v in FinanceView.values)
+                    ButtonSegment(
+                      value: v,
+                      label: Text(
+                        v == FinanceView.clarify && (open ?? 0) > 0
+                            ? '${v.label} ($open)'
+                            : v.label,
+                      ),
+                    ),
                 ],
-                selected: {preset},
+                selected: {view},
                 onSelectionChanged: (s) =>
-                    ref.read(financePresetProvider.notifier).state = s.first,
+                    ref.read(financeViewProvider.notifier).state = s.first,
               ),
-              const SizedBox(width: 8),
-            ],
+            ),
           ),
           const Divider(height: 1),
           Expanded(
-            child: report.when(
-              skipLoadingOnReload: true,
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => SectionError(message: '$e', onRetry: refresh),
-              data: (r) => r.isEmpty
-                  ? const _Empty()
-                  : _Body(report: r, range: preset.range(r)),
-            ),
+            child: switch (view) {
+              FinanceView.investments => const _Investments(),
+              FinanceView.gem => const GemView(),
+              FinanceView.clarify => const ClarifyView(),
+              FinanceView.movements => const MovementsView(),
+              FinanceView.budget => const BudgetView(),
+            },
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Inwestycje: the ledger valued day by day.
+class _Investments extends ConsumerWidget {
+  const _Investments();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(financeReportProvider);
+    final preset = ref.watch(financePresetProvider);
+    return report.when(
+      skipLoadingOnReload: true,
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => SectionError(
+        message: '$e',
+        onRetry: () => ref.invalidate(financeReportProvider),
+      ),
+      data: (r) =>
+          r.isEmpty ? const _Empty() : _Body(report: r, range: preset.range(r)),
     );
   }
 }
@@ -137,7 +217,7 @@ class _BodyState extends State<_Body> {
               ),
             ),
           const SizedBox(height: 12),
-          _Grid(
+          FinanceGrid(
             minWidth: 260,
             children: [
               _Tile(
@@ -155,14 +235,14 @@ class _BodyState extends State<_Body> {
             ],
           ),
           const SizedBox(height: 12),
-          _Grid(
+          FinanceGrid(
             minWidth: 460,
             children: [_valueCard(colors), _changeCard(colors)],
           ),
           const SizedBox(height: 12),
           if (asset != null) _assetsCard(codes, asset, colors),
           const SizedBox(height: 12),
-          _Card(
+          FinanceCard(
             title: 'Pozycje od zakupu',
             about:
                 'Koszt jednostek wobec ostatniego notowania; '
@@ -189,7 +269,7 @@ class _BodyState extends State<_Body> {
     final rows = _days(_account);
     final first = FinancePeriod.of(rows);
     final name = accounts[index].$1;
-    return _Card(
+    return FinanceCard(
       title: 'Wartość i wpłaty',
       about:
           'Wartość konta każdego dnia (linia) i co na nie wpłacono '
@@ -248,7 +328,7 @@ class _BodyState extends State<_Body> {
       for (final (i, (name, key)) in _accounts(r).indexed)
         (name, colors.series[i % colors.series.length], _days(key)),
     ];
-    return _Card(
+    return FinanceCard(
       title: 'Zmiana w okresie',
       about:
           'Każda linia zaczyna od 0 na początku okresu. Ważona czasem: '
@@ -364,12 +444,12 @@ class _BodyState extends State<_Body> {
           ),
       ],
     ];
-    return _Card(
+    return FinanceCard(
       title: 'Aktywa',
       about:
           'Zmiana w złotych każdego aktywa w okresie; kliknij, by zobaczyć '
           'jedno. Wszystkie konta razem.',
-      child: _Grid(
+      child: FinanceGrid(
         minWidth: 300,
         children: [
           FinanceBars(
@@ -405,7 +485,7 @@ class _BodyState extends State<_Body> {
 
   Widget _goldCard(FinanceColors colors) {
     final rows = range.of(r.gold, (g) => g.day);
-    return _Card(
+    return FinanceCard(
       title: 'Złoto: cena 1 g w NBP',
       about:
           'Próba 1000, w złotych. Złota fizycznego nie ma jeszcze w '
@@ -519,7 +599,7 @@ class _Tile extends StatelessWidget {
         ],
       ),
     );
-    return _Card(
+    return FinanceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -614,88 +694,6 @@ class _Positions extends StatelessWidget {
             number(p.sharePct, 1),
           ], sign: p.gainPln),
       ],
-    );
-  }
-}
-
-/// Children in rows of equal width, as many as fit at [minWidth] each.
-class _Grid extends StatelessWidget {
-  const _Grid({required this.minWidth, required this.children});
-
-  final double minWidth;
-  final List<Widget> children;
-
-  static const _gap = 12.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = minWidth * MediaQuery.textScalerOf(context).scale(1);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final n = ((box.maxWidth + _gap) / (width + _gap)).floor().clamp(
-          1,
-          children.isEmpty ? 1 : children.length,
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < children.length; i += n) ...[
-              if (i > 0) const SizedBox(height: _gap),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var j = i; j < i + n; j++) ...[
-                    if (j > i) const SizedBox(width: _gap),
-                    Expanded(
-                      child: j < children.length
-                          ? children[j]
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child, this.title, this.about, this.trailing});
-
-  final Widget child;
-  final String? title;
-  final String? about;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(title!, style: theme.textTheme.titleMedium),
-                  ),
-                  ?trailing,
-                ],
-              ),
-            if (about != null) Text(about!, style: theme.textTheme.bodySmall),
-            if (title != null || about != null) const SizedBox(height: 10),
-            child,
-          ],
-        ),
-      ),
     );
   }
 }

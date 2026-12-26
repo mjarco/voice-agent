@@ -11,6 +11,8 @@ import 'package:desk_agent/features/finance/finance_providers.dart';
 import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
 
+import 'fake_money.dart';
+
 // Made-up numbers. Over 120 days from 1 Sep to 30 Dec 2026 the whole portfolio grows
 // by 1 % of its index each 30 days; 1 000 zł is paid into IKE on day 100.
 final _start = DateTime(2026, 9);
@@ -141,6 +143,8 @@ Future<FakeFinance> _pump(WidgetTester tester, {FakeFinance? fake}) async {
       overrides: [
         deskConfigServiceProvider.overrideWithValue(_Configured()),
         financeRepositoryProvider.overrideWithValue(repo),
+        moneyRepositoryProvider.overrideWithValue(FakeMoney()),
+        gemRepositoryProvider.overrideWithValue(FakeGem()),
       ],
       child: const MaterialApp(home: Scaffold(body: FinanceScreen())),
     ),

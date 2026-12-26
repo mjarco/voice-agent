@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/finance/data/api_finance_repository.dart';
+import 'package:pa_core/features/finance/data/api_gem_repository.dart';
 import 'package:pa_core/features/finance/domain/finance.dart';
+import 'package:pa_core/features/finance/domain/gem.dart';
+import 'package:pa_core/features/money/data/api_money_repository.dart';
+import 'package:pa_core/features/money/domain/money.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
 
@@ -37,3 +41,85 @@ enum FinancePreset {
 final financePresetProvider = StateProvider<FinancePreset>(
   (ref) => FinancePreset.all,
 );
+
+/// The views of Finanse, the header's switch.
+enum FinanceView {
+  investments('Inwestycje'),
+  gem('GEM'),
+  clarify('Do doprecyzowania'),
+  movements('Ruchy'),
+  budget('Budżet');
+
+  const FinanceView(this.label);
+  final String label;
+}
+
+/// The view shown; kept while the app runs.
+final financeViewProvider = StateProvider<FinanceView>(
+  (ref) => FinanceView.investments,
+);
+
+final gemRepositoryProvider = Provider<GemRepository>(
+  (ref) => ApiGemRepository(ref.watch(apiClientProvider)),
+);
+
+/// GEM: the rule, its last signal and the accounts against it.
+final gemReportProvider = FutureProvider.autoDispose<GemReport>(
+  (ref) => ref.watch(gemRepositoryProvider).report(),
+);
+
+final moneyRepositoryProvider = Provider<MoneyRepository>(
+  (ref) => ApiMoneyRepository(ref.watch(apiClientProvider)),
+);
+
+final moneyAccountsProvider = FutureProvider.autoDispose<List<MoneyAccount>>(
+  (ref) => ref.watch(moneyRepositoryProvider).accounts(),
+);
+
+final moneyCategoriesProvider = FutureProvider.autoDispose<List<MoneyCategory>>(
+  (ref) => ref.watch(moneyRepositoryProvider).categories(),
+);
+
+/// "Do doprecyzowania": the movements with something to settle.
+final clarifyMovementsProvider =
+    FutureProvider.autoDispose<List<MoneyMovement>>(
+      (ref) => ref
+          .watch(moneyRepositoryProvider)
+          .movements(const MovementsQuery(clarify: true)),
+    );
+
+/// The month of Ruchy and Budżet, its 1st day; kept while the app runs.
+final moneyMonthProvider = StateProvider<DateTime>((ref) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month);
+});
+
+/// Ruchy's filters: an account's id and a state, null for all.
+final movementsAccountProvider = StateProvider<int?>((ref) => null);
+final movementsStateProvider = StateProvider<String?>((ref) => null);
+
+final movementsProvider = FutureProvider.autoDispose<List<MoneyMovement>>(
+  (ref) => ref
+      .watch(moneyRepositoryProvider)
+      .movements(
+        MovementsQuery.month(
+          ref.watch(moneyMonthProvider),
+          accountId: ref.watch(movementsAccountProvider),
+          state: ref.watch(movementsStateProvider),
+        ),
+      ),
+);
+
+final budgetProvider = FutureProvider.autoDispose<Budget>(
+  (ref) =>
+      ref.watch(moneyRepositoryProvider).budget(ref.watch(moneyMonthProvider)),
+);
+
+/// After a write to the ledger: everything that shows it reads again.
+void moneyChangedBy(void Function(ProviderOrFamily) invalidate) {
+  invalidate(clarifyMovementsProvider);
+  invalidate(movementsProvider);
+  invalidate(budgetProvider);
+  invalidate(moneyAccountsProvider);
+  invalidate(moneyCategoriesProvider);
+}
