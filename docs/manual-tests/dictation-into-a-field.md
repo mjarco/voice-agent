@@ -1,7 +1,7 @@
 # Manual test plan: dictation into "Co się ruszyło?" (ADR-AUDIO-018)
 
 **Design:** [ADR-AUDIO-018](../decisions/ADR-AUDIO-018-dictation-into-a-field.md); workspace assignment `2026-12-26-p2-progress-apps`.
-**Overall status:** in-progress (T1 and T3 need a voice)
+**Overall status:** passed
 **Why now:** a recording that is not an utterance is new; only a device has the microphone, its focus and the listening session.
 **Time budget:** 10 minutes.
 **What we are testing:** speech lands in the field and nowhere else, and the microphone goes back to whoever had it.
@@ -11,9 +11,9 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 | Case | Status |
 |---|---|
 | S1 Dev build and a test personal-agent | passed (2026-12-26, Pixel, Android, build 0167430) |
-| T1 A sentence said on a commitment | pending |
+| T1 A sentence said on a commitment | passed (2026-12-26, Pixel, Android, build 0167430) |
 | T2 Leaving the sheet while recording | passed (2026-12-26, Pixel, Android, build 0167430) |
-| T3 Listening is on | pending |
+| T3 Listening is on | passed (2026-12-26, Pixel, Android, build 0167430) |
 | T4 The app sent to the background | passed (2026-12-26, Pixel, Android, build 0167430) |
 
 ## Setup
@@ -24,7 +24,7 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 
 ### T1 A sentence said on a commitment
 
-**Status:** pending
+**Status:** passed (2026-12-26, Pixel, Android, build 0167430)
 
 **Do:**
 1. Open a commitment, tap the microphone in "Co się ruszyło?".
@@ -51,7 +51,7 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 
 ### T3 Listening is on
 
-**Status:** pending
+**Status:** passed (2026-12-26, Pixel, Android, build 0167430)
 
 **Do:** switch listening on in the conversation field, then do T1.
 
