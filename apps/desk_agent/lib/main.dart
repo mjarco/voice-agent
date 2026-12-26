@@ -27,6 +27,7 @@ import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/charts/charts_screen.dart';
+import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
@@ -49,7 +50,7 @@ Future<void> main() async {
   if (_isDesktop) {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
-      size: Size(1180, 760),
+      size: Size(1180, 800),
       center: true,
       title: 'desk-agent',
     );
@@ -254,7 +255,7 @@ class HomeShell extends ConsumerWidget {
                         onDestinationSelected: (i) =>
                             selectSection(ref, DeskSection.values[i]),
                         labelType: NavigationRailLabelType.all,
-                        // No mark above the sections: ten of them and
+                        // No mark above the sections: eleven of them and
                         // Settings fill the window's first height.
                         trailing: Expanded(
                           child: Align(
@@ -346,6 +347,8 @@ class HomeShell extends ConsumerWidget {
         return FilesScreen(onOpenSettings: openSettings);
       case DeskSection.wykresy:
         return ChartsScreen(onOpenSettings: openSettings);
+      case DeskSection.finanse:
+        return FinanceScreen(onOpenSettings: openSettings);
     }
   }
 }

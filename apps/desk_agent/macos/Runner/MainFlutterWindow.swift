@@ -8,7 +8,7 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
 
     // A sensible default size for a desktop window with a navigation rail.
-    let defaultSize = NSSize(width: 1180, height: 760)
+    let defaultSize = NSSize(width: 1180, height: 800)
     if let screen = self.screen ?? NSScreen.main {
       let visible = screen.visibleFrame
       let origin = NSPoint(
