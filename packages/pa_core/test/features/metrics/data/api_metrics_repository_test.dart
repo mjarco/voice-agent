@@ -34,7 +34,7 @@ void main() {
             '"points":[{"at":"2026-12-25","value":null},{"at":"2026-12-26","value":22.5,"low":22,"high":23,"partial":true}]},'
             '{"key":"model_cost","unit":"usd","bucket":"month","headline":{},"points":[{"at":"2026-12","value":2,"unpriced":3}]},'
             '{"key":"hours","unit":"hours","bucket":"week","headline":{"parts":{"home":100}},'
-            '"points":[{"at":"2026-12-21","value":null,"parts":{"home":100.5}}]}]}}',
+            '"points":[{"at":"2026-12-21","value":null,"parts":{"home":100.5},"asleep":{"home":40.5,"unknown":2}}]}]}}',
       ),
     );
     final r = await ApiMetricsRepository(api).report(90);
@@ -52,6 +52,10 @@ void main() {
     expect(cost.points.single.at, DateTime(2026, 12));
     expect(cost.points.single.unpriced, 3);
     expect(hours.points.single.parts, {'home': 100.5});
+    final p = hours.points.single;
+    expect(awakeParts(p.parts, p.asleep), {'sleep': 40.5, 'home': 60.0});
+    // An older server says nothing of sleep.
+    expect(awakeParts(p.parts, const {}), {'sleep': 0.0, 'home': 100.5});
   });
 
   test('a day without a location log has no hours; its path is the day',

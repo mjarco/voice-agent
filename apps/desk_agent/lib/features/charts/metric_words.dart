@@ -13,14 +13,16 @@ const Map<String, (String, String)> metricNames = {
   'body_battery': ('Body Battery, najwyższe', 'Czy się regeneruję?'),
   'steps': ('Kroki', 'Czy się ruszam?'),
   'active_kcal': ('Kalorie aktywne', 'Ile mam wysiłku?'),
-  'hours': ('Godziny w miejscach', 'Gdzie spędzam czas?'),
+  'hours': ('Sen i godziny w miejscach', 'Gdzie spędzam czas?'),
   'home_temperature': ('Temperatura w domu', 'Czy w domu jest ciepło?'),
   'home_humidity': ('Wilgotność w domu', 'Czy powietrze jest suche?'),
   'model_cost': ('Koszt modeli', 'Ile kosztuje PA?'),
 };
 
-/// The parts of a week, in the order drawn from the bottom.
+/// The parts of a week, in the order drawn from the bottom; sleep is taken out
+/// of the place it was slept at ([awakeParts]).
 const List<(String, String)> placeParts = [
+  ('sleep', 'Sen'),
   ('home', 'Dom'),
   ('office', 'Biuro'),
   ('elsewhere', 'Gdzie indziej'),
@@ -174,8 +176,9 @@ String aboutMetric(Metric m) {
         '${usual == null ? '' : ', zwykle w ${minutesText(usual)}'}.';
   }
   if (m.bucket == 'week') {
-    return 'Tygodniami, z położenia telefonu. Dom i biuro to miejsca z '
-        'tagami Home i Praca.';
+    return 'Tygodniami, z położenia telefonu i snu z zegarka. Sen jest odjęty '
+        'od miejsca, w którym spałeś. Dom i biuro to miejsca z tagami Home '
+        'i Praca.';
   }
   if (m.bucket == 'month') {
     final n = m.points.fold(0, (sum, p) => sum + p.unpriced);

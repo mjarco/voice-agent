@@ -436,7 +436,7 @@ class _TablesState extends State<_Tables> {
                   [
                     fullDay(p.at),
                     for (final (key, _) in placeParts)
-                      hoursText(p.parts[key] ?? 0),
+                      hoursText(awakeParts(p.parts, p.asleep)[key] ?? 0),
                   ],
               ],
               style: style,

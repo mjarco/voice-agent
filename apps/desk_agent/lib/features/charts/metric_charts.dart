@@ -26,6 +26,7 @@ class ChartColors {
     return ChartColors(
       series: blue,
       parts: {
+        'sleep': Color(dark ? 0xFFE24D8B : 0xFFEE7FAC),
         'home': blue,
         'office': Color(dark ? 0xFFE76624 : 0xFFF47230),
         'elsewhere': Color(dark ? 0xFF00A888 : 0xFF00B894),
@@ -256,7 +257,7 @@ List<String> pointLines(Metric m, MetricPoint p) {
         'Tydzień od ${shortDay(p.at)} ${p.at.year}'
             '${p.partial ? ', niepełny' : ''}',
         for (final (key, name) in placeParts)
-          '$name: ${hoursText(p.parts[key] ?? 0)}',
+          '$name: ${hoursText(awakeParts(p.parts, p.asleep)[key] ?? 0)}',
       ];
     case 'month':
       return [
@@ -454,8 +455,9 @@ class _ChartPainter extends CustomPainter {
     final w = (scale.slot - 3).clamp(1, 34).toDouble();
     for (final (i, p) in points.indexed) {
       var sum = 0.0;
+      final parts = awakeParts(p.parts, p.asleep);
       for (final (key, _) in placeParts) {
-        final v = p.parts[key] ?? 0;
+        final v = parts[key] ?? 0;
         if (v < 0.05) continue;
         final top = scale.y(sum + v);
         final h = scale.y(sum) - top;

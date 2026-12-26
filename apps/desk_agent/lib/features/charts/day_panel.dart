@@ -137,7 +137,10 @@ class _Numbers extends StatelessWidget {
         if (metricNames.containsKey(n.key) && metricUnits.containsKey(n.unit))
           n,
     ];
-    final hours = day.hours;
+    final hours = switch (day.hours) {
+      null => null,
+      final h => awakeParts(h, day.asleep),
+    };
     final places = [
       for (final p in day.places)
         if (p.hours >= 1 / 12) p,
@@ -180,11 +183,12 @@ class _Numbers extends StatelessWidget {
         Text(
           hours == null
               ? 'Brak położenia telefonu z tego dnia.'
-              : [
+              : 'Od północy do północy: '
+                '${[
                   for (final (key, name) in placeParts)
                     if ((hours[key] ?? 0) >= 1 / 60)
                       '$name ${hoursText(hours[key]!)}',
-                ].join(' · '),
+                ].join(' · ')}',
         ),
         if (places.isNotEmpty) ...[
           const SizedBox(height: 8),
