@@ -18,7 +18,7 @@ enum NatureSubject {
 const natureAnswerMaxLength = 500;
 
 /// Port for the kind and the importance of commitments and matters
-/// (ADR-CORE-153 of personal-agent). In `core/` as every section shows them
+/// (ADR-CORE-156 of personal-agent). In `core/` as every section shows them
 /// (ADR-ARCH-003); the adapter is `ApiNature` in `features/nature/data/`.
 /// Every call throws [NatureException].
 abstract class NaturePort {

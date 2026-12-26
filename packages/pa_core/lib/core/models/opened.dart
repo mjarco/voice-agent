@@ -1,4 +1,4 @@
-// What the owner opened on a screen (ADR-CORE-154 of personal-agent):
+// What the owner opened on a screen (ADR-CORE-157 of personal-agent):
 // attention, not progress. An older server has no such log.
 
 /// What can be opened. The names are the wire's.

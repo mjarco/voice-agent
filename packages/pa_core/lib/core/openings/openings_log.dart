@@ -6,7 +6,7 @@ import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/openings_port.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The device's side of the log of openings (ADR-CORE-154 of personal-agent):
+/// The device's side of the log of openings (ADR-CORE-157 of personal-agent):
 /// a queue kept on the device, sent at once when it can be and with its own
 /// times when it could not.
 class OpeningsLog {

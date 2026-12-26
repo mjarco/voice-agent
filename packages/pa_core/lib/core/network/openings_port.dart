@@ -1,6 +1,6 @@
 import 'package:pa_core/core/models/opened.dart';
 
-/// Port for the log of what the owner opened (ADR-CORE-154 of
+/// Port for the log of what the owner opened (ADR-CORE-157 of
 /// personal-agent). The adapter is `ApiOpenings` in
 /// `features/openings/data/`; the queue before it is `OpeningsLog`.
 abstract class OpeningsPort {

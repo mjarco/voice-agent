@@ -5,7 +5,7 @@ import 'package:pa_core/features/nature/data/api_nature.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
 
-/// Kinds and importance in personal-agent (its ADR-CORE-153). In core because
+/// Kinds and importance in personal-agent (its ADR-CORE-156). In core because
 /// Dziś, Agenda and Sprawy all use them, and features do not import each
 /// other.
 final deskNaturePortProvider = Provider<NaturePort>((ref) {

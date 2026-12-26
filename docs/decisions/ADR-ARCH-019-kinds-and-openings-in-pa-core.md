@@ -2,7 +2,7 @@
 
 Status: Accepted
 Decided in: assignments `2026-12-26-p4-kinds-apps` and `2026-12-26-p5-openings` of the workspace (exploration `2026-12/14-recent-activity`)
-Uses: ADR-CORE-153 and ADR-CORE-154 of personal-agent
+Uses: ADR-CORE-156 and ADR-CORE-157 of personal-agent
 Adds to: [ADR-ARCH-003](./ADR-ARCH-003-layered-feature-isolation.md), [ADR-ARCH-004](./ADR-ARCH-004-stub-provider-pattern.md), [ADR-ARCH-008](./ADR-ARCH-008-ephemeral-cross-feature-state.md)
 
 ## Context

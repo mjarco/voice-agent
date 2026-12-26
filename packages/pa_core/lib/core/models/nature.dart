@@ -1,5 +1,5 @@
 // What kind of thing a commitment or a matter is, and how much it matters
-// (ADR-CORE-153 of personal-agent): PA guesses, the owner's word stands. An
+// (ADR-CORE-156 of personal-agent): PA guesses, the owner's word stands. An
 // older server sends neither, and nothing is shown.
 
 /// The kind and the importance of a commitment or a matter.
