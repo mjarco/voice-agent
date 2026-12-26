@@ -1,4 +1,5 @@
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/routine.dart';
 
 /// `GET /agenda` of personal-agent: the routines due in the window, the ticks
@@ -87,6 +88,9 @@ class AgendaRoutineItem {
     this.matterId,
     this.matterTitle,
     this.moved,
+    this.nature,
+    this.late = Lateness.none,
+    this.isTriage = false,
   });
 
   final String routineId;
@@ -114,6 +118,16 @@ class AgendaRoutineItem {
   /// Its last move of the past week; null when nothing moved. It does not
   /// change [overdue].
   final Moved? moved;
+
+  /// What kind of thing it is and how much it matters; null while not known,
+  /// or from an older server.
+  final Nature? nature;
+
+  /// How the passed date reads; an idea is never late.
+  final Lateness late;
+
+  /// PA's own commitment to talk something through; it has no kind.
+  final bool isTriage;
 
   bool get isOneOff => kind == RoutineKind.oneOff;
 
@@ -153,6 +167,9 @@ class AgendaRoutineItem {
       matterId: matterId is String && matterId.isNotEmpty ? matterId : null,
       matterTitle: matterTitle is String ? matterTitle : null,
       moved: Moved.tryFromMap(map['moved']),
+      nature: Nature.tryFromMap(map['nature']),
+      late: Lateness.of(overdue: map['overdue'] == true, tone: map['tone']),
+      isTriage: map['triage'] == true,
     );
   }
 
@@ -169,6 +186,9 @@ class AgendaRoutineItem {
       if (matterId != null)
         'matter': {'id': matterId, 'title': matterTitle ?? ''},
       if (moved != null) 'moved': moved!.toMap(),
+      if (nature != null) 'nature': nature!.toMap(),
+      if (overdue && late.tone != null) 'tone': late.tone,
+      if (isTriage) 'triage': true,
     };
   }
 }

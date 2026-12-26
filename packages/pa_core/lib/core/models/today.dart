@@ -1,4 +1,5 @@
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/nature.dart';
 
 /// The owner's day as personal-agent composes it (`GET /api/v1/today?v=1`,
 /// ADR-API-124 of personal-agent). The words come composed, in Polish; the
@@ -290,6 +291,8 @@ class TodayItem {
     this.skip,
     this.undo,
     this.moved,
+    this.nature,
+    this.late = Lateness.none,
   });
 
   final bool isTask;
@@ -306,6 +309,13 @@ class TodayItem {
   /// Its last move of the past week; null when nothing moved.
   final Moved? moved;
 
+  /// What kind of thing it is and how much it matters; null while not known,
+  /// or from an older server.
+  final Nature? nature;
+
+  /// How the passed date reads; an idea is never late.
+  final Lateness late;
+
   factory TodayItem.fromMap(Map<String, dynamic> m) => TodayItem(
         isTask: m['kind'] == 'task',
         title: m['title'] as String? ?? '',
@@ -318,6 +328,8 @@ class TodayItem {
         skip: TodayAction.maybe(m['skip']),
         undo: TodayAction.maybe(m['undo']),
         moved: Moved.tryFromMap(m['moved']),
+        nature: Nature.tryFromMap(m['nature']),
+        late: Lateness.of(overdue: m['overdue'] == true, tone: m['tone']),
       );
 }
 
@@ -371,6 +383,7 @@ class TodayMatter {
     required this.title,
     required this.line,
     this.moved,
+    this.nature,
   });
 
   final String id;
@@ -380,11 +393,16 @@ class TodayMatter {
   /// Its last move of the past week; null when nothing moved.
   final Moved? moved;
 
+  /// What kind of thing it is and how much it matters; null while not known,
+  /// or from an older server.
+  final Nature? nature;
+
   factory TodayMatter.fromMap(Map<String, dynamic> m) => TodayMatter(
         id: m['id'] as String? ?? '',
         title: m['title'] as String? ?? '',
         line: m['line'] as String? ?? '',
         moved: Moved.tryFromMap(m['moved']),
+        nature: Nature.tryFromMap(m['nature']),
       );
 }
 
