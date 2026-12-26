@@ -17,7 +17,7 @@ import 'package:desk_agent/main.dart';
 import 'keys.dart';
 
 Future<ProviderContainer> pumpApp(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(1180, 760);
+  tester.view.physicalSize = const Size(1180, 760 - 28);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer();
@@ -47,9 +47,9 @@ void main() {
     expect(shown(), DeskSection.pliki);
 
     // Ten sections fit the window's first size, Settings too: the rail does
-    // not scroll (F10's window, 1180×760).
+    // not scroll. 760 is the window with its title bar of 28.
     final settings = tester.getRect(find.byTooltip('Ustawienia'));
-    expect(settings.bottom, lessThanOrEqualTo(760));
+    expect(settings.bottom, lessThanOrEqualTo(760 - 28));
 
     for (final entry in sectionLetters.entries) {
       await press(tester, entry.value, control: true);

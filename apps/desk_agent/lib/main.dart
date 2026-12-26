@@ -254,7 +254,8 @@ class HomeShell extends ConsumerWidget {
                         onDestinationSelected: (i) =>
                             selectSection(ref, DeskSection.values[i]),
                         labelType: NavigationRailLabelType.all,
-                        leading: _RailLeading(),
+                        // No mark above the sections: ten of them and
+                        // Settings fill the window's first height.
                         trailing: Expanded(
                           child: Align(
                             alignment: Alignment.bottomCenter,
@@ -346,15 +347,5 @@ class HomeShell extends ConsumerWidget {
       case DeskSection.wykresy:
         return ChartsScreen(onOpenSettings: openSettings);
     }
-  }
-}
-
-class _RailLeading extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 16),
-      child: Icon(Icons.hub_outlined, size: 28),
-    );
   }
 }
