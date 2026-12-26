@@ -591,10 +591,11 @@ class _ShortcutListState extends State<ShortcutList> {
     // height (F10: "dwie kolumny … bez przewijania"); a narrow window keeps
     // one.
     // A section's ⌘ digit and its Ctrl letter share a row: the two groups
-    // of the menu bar repeat the same nine sections.
-    String keysOf(DeskSection section, DeskShortcutGroup group) => deskShortcuts
-        .firstWhere((s) => s.group == group && s.intent.section == section)
-        .keys;
+    // of the menu bar repeat the same sections.
+    List<String> keysOf(DeskSection section, DeskShortcutGroup group) => [
+      for (final s in deskShortcuts)
+        if (s.group == group && s.intent.section == section) s.keys,
+    ];
     final groups = <(String, List<(List<String>, String)>)>[
       if (widget.here.isNotEmpty)
         ('Tutaj', [for (final (keys, label) in widget.here) ([keys], label)]),
@@ -602,8 +603,8 @@ class _ShortcutListState extends State<ShortcutList> {
         for (final s in DeskSection.values)
           (
             [
-              keysOf(s, DeskShortcutGroup.sections),
-              keysOf(s, DeskShortcutGroup.sectionsByControl),
+              ...keysOf(s, DeskShortcutGroup.sections),
+              ...keysOf(s, DeskShortcutGroup.sectionsByControl),
             ],
             s.label,
           ),
