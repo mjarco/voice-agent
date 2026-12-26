@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -56,6 +58,8 @@ class MattersScreen extends ConsumerWidget {
         const Divider(height: 1),
         Expanded(
           child: matters.when(
+            // Read again after a word on a row, the page stays.
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',
@@ -262,6 +266,15 @@ class _MatterCard extends ConsumerWidget {
                   MatterStatusBadge(status: matter.status),
                 ],
               ),
+              if (matter.nature != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: NatureMark(
+                    subject: NatureSubject.matter,
+                    id: matter.id,
+                    nature: matter.nature,
+                  ),
+                ),
               ..._detail(theme),
               if (matter.moved case final m?)
                 Padding(

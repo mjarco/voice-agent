@@ -11,6 +11,8 @@ import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
@@ -147,6 +149,20 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(threadNotifierProvider(_key));
+    return OpeningWatch(
+      kind: OpenedKind.conversation,
+      // A new one counts once PA has given it an id.
+      id: widget.conversationId != 'new'
+          ? widget.conversationId
+          : switch (state) {
+              ThreadLoaded(:final conversation) => conversation.conversationId,
+              _ => null,
+            },
+      child: _thread(context, state),
+    );
+  }
+
+  Widget _thread(BuildContext context, ThreadState state) {
     final notifier =
         ref.read(threadNotifierProvider(_key).notifier);
     // A turn of a matter's thread may close its triage (triage_step,

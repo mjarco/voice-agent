@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
@@ -11,6 +12,7 @@ import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
@@ -99,6 +101,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
         const Divider(height: 1),
         Expanded(
           child: agenda.when(
+            // Read again after a word on a row, the page stays.
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',
@@ -343,7 +347,6 @@ class _RoutineTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     // Read the agenda again after a page opened from the row is closed (the
     // container outlives the row, which may be rebuilt meanwhile).
     final container = ProviderScope.containerOf(context, listen: false);
@@ -357,12 +360,19 @@ class _RoutineTile extends ConsumerWidget {
       dense: true,
       leading: Icon(
         Icons.radio_button_unchecked,
-        color: item.overdue ? theme.colorScheme.error : null,
+        color: lateColor(context, item.late),
       ),
       title: Text(item.routineName),
       subtitle: CommitmentSubtitle.maybe(
-        note: item.overdue ? 'zaległe' : null,
-        noteColor: theme.colorScheme.error,
+        note: item.late.isLate ? 'zaległe' : null,
+        noteColor: lateColor(context, item.late),
+        mark: item.nature == null
+            ? null
+            : NatureMark(
+                subject: NatureSubject.commitment,
+                id: item.routineId,
+                nature: item.nature,
+              ),
         moved: item.moved,
         matter: matterId == null
             ? null

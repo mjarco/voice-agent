@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/features/routines/domain/routine_form_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
@@ -9,6 +13,8 @@ import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart';
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/core/nature/nature_providers.dart';
 
 /// The form of a routine or task (A10): every field of the phone's and the
 /// web's form — name; recurring / once / some day; the schedule (every day,
@@ -41,6 +47,12 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   DateTime? _lastDay;
   RoutineMissed _missed = RoutineMissed.lapses;
   bool _missedTouched = false;
+  /// The kind, importance and answers of a new one, said before it exists; an
+  /// existing one is corrected on its page.
+  Nature _nature = const Nature();
+
+  /// Every answer typed, by key: another kind and back keeps them.
+  final Map<String, String> _answers = {};
   String? _validation;
   RoutineFormField? _invalid;
 
@@ -307,6 +319,68 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     }
   }
 
+  /// Closes the form and keeps what was said of a new one behind it: the
+  /// commitment itself is saved by then, so a failure is only told.
+  void _leave(Routine saved) {
+    final n = _nature;
+    final navigator = Navigator.of(context);
+    final answers = {
+      for (final f in n.fields)
+        if (f.value.isNotEmpty) f.key: f.value,
+    };
+    if (!_isEdit && (n.kind.isNotEmpty || n.importance.isNotEmpty)) {
+      unawaited(sayNature(
+        ProviderScope.containerOf(context, listen: false),
+        ScaffoldMessenger.maybeOf(context),
+        NatureSubject.commitment,
+        saved.id,
+        kind: n.kind.isEmpty ? null : n.kind,
+        importance: n.importance.isEmpty ? null : n.importance,
+        details: answers.isEmpty ? null : answers,
+      ));
+    }
+    navigator.pop(saved);
+  }
+
+  Nature _with({String? kind, String? importance, List<NatureField>? fields}) =>
+      Nature(
+        kind: kind ?? _nature.kind,
+        kindBy: 'owner',
+        importance: importance ?? _nature.importance,
+        importanceBy: 'owner',
+        fields: fields ?? _nature.fields,
+      );
+
+  Widget _natureOfNew(NatureWords words) => NatureEditor(
+    inForm: true,
+    words: words,
+    nature: _nature,
+    onKind: (v) => setState(
+      () => _nature = _with(
+        kind: v,
+        fields: [
+          for (final f in words.kind(v)?.fields ?? const <NatureField>[])
+            NatureField(key: f.key, label: f.label, value: _answers[f.key] ?? ''),
+        ],
+      ),
+    ),
+    onImportance: (v) => setState(() => _nature = _with(importance: v)),
+    onAnswer: (key, text) async {
+      _answers[key] = text;
+      setState(
+        () => _nature = _with(
+          fields: [
+            for (final f in _nature.fields)
+              f.key == key
+                  ? NatureField(key: key, label: f.label, value: text)
+                  : f,
+          ],
+        ),
+      );
+      return true;
+    },
+  );
+
   Future<DateTime?> _pickDay(DateTime? initial, DateTime first) =>
       showDatePicker(
         context: context,
@@ -320,7 +394,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(routineFormControllerProvider(widget.editId));
     return SubmitScope(
-      onSubmit: state.saving || state.loading ? null : _save,
+      onSubmit: state.saving || state.loading || state.saved != null
+          ? null : _save,
       child: _page(context, state),
     );
   }
@@ -331,7 +406,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       next,
     ) {
       if (next.saved != null && prev?.saved == null) {
-        Navigator.of(context).pop(next.saved);
+        _leave(next.saved!);
       }
       if (next.overdueDay != null && prev?.overdueDay != next.overdueDay) {
         _askOverdue(next.overdueDay!);
@@ -347,7 +422,9 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(
               key: const Key('routine-save'),
-              onPressed: state.saving || state.loading ? null : _save,
+              onPressed:
+                  state.saving || state.loading || state.saved != null
+                  ? null : _save,
               child: state.saving
                   ? const SizedBox(
                       width: 16,
@@ -461,6 +538,17 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                   ),
               ],
             ),
+            if (!_isEdit)
+              if (ref.watch(natureWordsProvider).valueOrNull
+                  case final words?) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Rodzaj i ważność (gdy pominiesz, PA zgadnie)',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                _natureOfNew(words),
+              ],
             const SizedBox(height: 24),
             Text('Kroki', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

@@ -28,6 +28,10 @@ abstract class TriagePort {
   /// progress of the triage's subject, and the triage closes. Throws
   /// [TriageException].
   Future<void> moved(String id, String text);
+
+  /// "Odpuszczam": the subject is let go for good, a task archived, a matter
+  /// closed; [text] says why and may be empty. Throws [TriageException].
+  Future<void> letGo(String id, String text);
 }
 
 class TriageException implements Exception {

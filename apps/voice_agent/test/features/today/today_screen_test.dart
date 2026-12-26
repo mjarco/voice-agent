@@ -7,8 +7,11 @@ import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/progress_port.dart';
+import 'package:pa_core/testing/fake_openings.dart';
 import 'package:pa_core/testing/fake_progress.dart';
+import 'package:voice_agent/core/providers/recently_opened_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/features/today/presentation/today_providers.dart';
 import 'package:voice_agent/features/today/presentation/today_screen.dart';
@@ -50,10 +53,10 @@ TodayView _view({String warning = ''}) => TodayView.fromMap({
       'shopping': {'to_buy': 0, 'line': ''},
     });
 
-Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages, ProgressPort? progress}) async {
+Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages, ProgressPort? progress, List<OpenedRow>? opened, ValueChanged<String>? openFile}) async {
   final repo = _FakeRepo(view);
   final router = GoRouter(routes: [
-    GoRoute(path: '/', builder: (_, _) => const TodayScreen(field: Text('FIELD'))),
+    GoRoute(path: '/', builder: (_, _) => TodayScreen(field: const Text('FIELD'), openFile: (_, _, path) => openFile?.call(path))),
     GoRoute(path: '/agenda', builder: (_, _) => const Text('AGENDA')),
     GoRoute(path: '/routine/:id', builder: (_, s) => Text('ROUTINE ${s.pathParameters['id']}')),
     GoRoute(path: '/matter/:id', builder: (_, s) => Text('MATTER ${s.pathParameters['id']}')),
@@ -64,6 +67,8 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
     overrides: [
       todayRepositoryProvider.overrideWithValue(repo),
       dayStoryRepositoryProvider.overrideWithValue(FakeDayStoryRepository()),
+      if (opened != null)
+        openingsPortProvider.overrideWithValue(FakeOpenings(rows: opened)),
       if (progress != null) progressPortProvider.overrideWithValue(progress),
       if (triages != null) triagePortProvider.overrideWithValue(triages),
     ],
@@ -74,6 +79,12 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
 }
 
 class _Triages implements TriagePort {
+  final letGoCalls = <(String, String)>[];
+
+  @override
+  Future<void> letGo(String id, String text) async =>
+      letGoCalls.add((id, text));
+
   final movedCalls = <(String, String)>[];
 
   @override
@@ -200,6 +211,31 @@ void main() {
       expect(find.text('OSTATNIO RUSZONE'), findsNothing);
       expect(find.text('Urząd'), findsOneWidget);
     });
+  });
+
+  testWidgets('Ostatnio otwierane opens a matter and a file; a gone one stays '
+      'put', (tester) async {
+    final files = <String>[];
+    await _pump(
+      tester,
+      _view(),
+      openFile: files.add,
+      opened: const [
+        OpenedRow(kind: OpenedKind.file, id: 'docs/a.md', title: 'a.md'),
+        OpenedRow(kind: OpenedKind.matter, id: 'g', title: 'Stara', gone: true),
+        OpenedRow(kind: OpenedKind.matter, id: 'x0', title: 'Remont'),
+      ],
+    );
+    for (final id in ['docs/a.md', 'g', 'x0']) {
+      final row = find.byKey(Key('opened-$id'));
+      await tester.scrollUntilVisible(row, 100);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+    expect(files, ['docs/a.md']);
+    expect(find.text('MATTER x0'), findsOneWidget);
   });
 
   testWidgets('shows the day composed by personal-agent, with the field', (tester) async {

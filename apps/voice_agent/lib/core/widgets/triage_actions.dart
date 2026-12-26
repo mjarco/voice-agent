@@ -117,6 +117,107 @@ Future<void> triageMoved(BuildContext context, WidgetRef ref, Triage triage) {
   );
 }
 
+/// "Odpuszczam": an ordinary answer for an idea. Asks why, which may stay
+/// empty, and lets the subject go: PA archives the task or closes the matter,
+/// and closes [triage].
+Future<void> letTriageGo(
+  BuildContext context,
+  WidgetRef ref,
+  Triage triage,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final port = ref.read(triagePortProvider);
+  // The bar may be gone by the time PA answers.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final why = await showModalBottomSheet<String>(
+    context: context,
+    // Over the floating tab bar, which would cover the sheet's button.
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _LetGoSheet(triage: triage),
+  );
+  if (why == null) return;
+  var said = 'Odpuszczone: ${triage.title}';
+  try {
+    await port.letGo(triage.id, why);
+  } on TriageException catch (e) {
+    said = e.closed
+        ? 'Ten triaż jest już zamknięty'
+        : 'Nie odpuszczono: ${e.message}';
+  }
+  messenger?.showSnackBar(SnackBar(content: Text(said)));
+  container.read(progressChangesProvider.notifier).state++;
+  container.read(agendaChangesProvider.notifier).state++;
+}
+
+class _LetGoSheet extends StatefulWidget {
+  const _LetGoSheet({required this.triage});
+
+  final Triage triage;
+
+  @override
+  State<_LetGoSheet> createState() => _LetGoSheetState();
+}
+
+class _LetGoSheetState extends State<_LetGoSheet> {
+  final _why = TextEditingController();
+
+  @override
+  void dispose() {
+    _why.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Odpuszczasz?', style: theme.textTheme.titleLarge),
+            Text(widget.triage.title),
+            const SizedBox(height: 8),
+            Text(
+              widget.triage.subjectKind == 'matter'
+                  ? 'Sprawa się zamknie. Możesz ją potem otworzyć.'
+                  // PA does not bring back what is archived.
+                  : 'Trafi do archiwum na stałe.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('let-go-text'),
+              controller: _why,
+              maxLength: 500,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                hintText: 'Dlaczego (nieobowiązkowe)',
+              ),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('let-go-send'),
+                onPressed: () => Navigator.of(context).pop(_why.text.trim()),
+                child: const Text('Odpuszczam'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _label(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
 
@@ -294,7 +395,15 @@ class TriageBar extends ConsumerWidget {
             children: [
               const Icon(Icons.psychology_alt_outlined),
               const SizedBox(width: 12),
-              Expanded(child: Text('Triaż · ${triage.why(now)}')),
+              Expanded(
+                child: Text(
+                  [
+                    'Triaż',
+                    triage.why(now),
+                    if (triage.question.isNotEmpty) triage.question,
+                  ].join(' · '),
+                ),
+              ),
             ],
           ),
           Wrap(
@@ -311,6 +420,12 @@ class TriageBar extends ConsumerWidget {
                 onPressed: () => triageMoved(context, ref, triage),
                 child: const Text('To się ruszyło'),
               ),
+              if (triage.canLetGo)
+                TextButton(
+                  key: const Key('triage-let-go'),
+                  onPressed: () => letTriageGo(context, ref, triage),
+                  child: const Text('Odpuszczam'),
+                ),
               TextButton(
                 key: const Key('triage-postpone'),
                 onPressed: () => postponeTriage(context, ref, triage),

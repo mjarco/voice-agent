@@ -5,6 +5,8 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
@@ -85,6 +87,15 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
             routine: routine,
             today: formatRoutineDay(ref.read(routinesClockProvider)()),
           ),
+          // PA's own triage has no kind; an ended one needs none.
+          if (!routine.isTriage &&
+              !routine.ended &&
+              routine.status != RoutineStatus.archived)
+            NatureSection(
+              subject: NatureSubject.commitment,
+              id: routine.id,
+              nature: routine.nature,
+            ),
           CommitmentProgress(routineId: routine.id, title: routine.name),
           if (routine.steps.isNotEmpty) ...[
             const Divider(),

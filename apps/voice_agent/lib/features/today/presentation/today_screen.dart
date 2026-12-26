@@ -4,13 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/nature.dart';
+import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/features/today/presentation/day_story_view.dart';
 import 'package:voice_agent/features/today/presentation/today_notifier.dart';
@@ -23,9 +27,14 @@ import 'package:voice_agent/features/today/presentation/today_providers.dart';
 /// [field] is the conversation field; the app puts it here, as features do
 /// not import each other.
 class TodayScreen extends ConsumerWidget {
-  const TodayScreen({super.key, this.field, this.clock = DateTime.now});
+  const TodayScreen({super.key, this.openFile, this.field, this.clock = DateTime.now});
 
   final Widget? field;
+
+  /// Opens a file of PA's tree; the app puts it here, as features do not
+  /// import each other.
+  final void Function(BuildContext context, WidgetRef ref, String path)?
+  openFile;
 
   /// How long the snackbar of a done or skipped task offers Cofnij.
   static const undoWindow = Duration(seconds: 10);
@@ -72,6 +81,7 @@ class TodayScreen extends ConsumerWidget {
                         _AgendaBlock(agenda: view.agenda, open: open),
                         _MattersBlock(matters: view.matters, open: open),
                         _MovedBlock(open: open),
+                        _OpenedBlock(open: open, openFile: openFile),
                         _ShoppingLine(shopping: view.shopping),
                       ],
                     ),
@@ -418,27 +428,56 @@ class _TaskRow extends ConsumerWidget {
         key: triage == null ? null : Key('today-triage-${triage.id}'),
         leading: triage != null
             ? const GlassPill('triaż')
-            : item.overdue
-                ? const GlassPill('zaległe', warning: true)
+            : item.late.isLate
+                ? GlassPill(
+                    'zaległe',
+                    warning: true,
+                    danger: item.late == Lateness.red,
+                  )
                 : GlassPill(item.time.isEmpty ? '·' : item.time),
         title: item.title,
         subtitle: triage == null
             ? null
-            : [if (item.time.isNotEmpty) item.time, triage.why(DateTime.now())].join(' · '),
+            : [
+                if (item.time.isNotEmpty) item.time,
+                triage.why(DateTime.now()),
+                if (triage.question.isNotEmpty) triage.question,
+              ].join(' · '),
         trailing: item.note.isEmpty ? null : Text(item.note),
-        footer: item.moved == null && triage == null
+        footer: item.moved == null && triage == null && item.nature == null
             ? null
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (triage == null && item.routineId.isNotEmpty)
+                    NatureMark(
+                      subject: NatureSubject.commitment,
+                      id: item.routineId,
+                      title: item.title,
+                      nature: item.nature,
+                    ),
                   if (item.moved case final m?) MovedLine(m),
-                  if (triage != null &&
-                      (ref.watch(progressKnownProvider).valueOrNull ?? true))
+                  if (triage != null)
+                    Wrap(
+                      spacing: 16,
+                      children: [
+                  if (ref.watch(progressKnownProvider).valueOrNull ?? true)
                     TextButton(
                       key: Key('triage-moved-${triage.id}'),
                       style: TextButton.styleFrom(padding: EdgeInsets.zero),
                       onPressed: () => triageMoved(context, ref, triage),
                       child: const Text('To się ruszyło'),
+                    ),
+                        if (triage.canLetGo)
+                          TextButton(
+                            key: Key('triage-let-go-${triage.id}'),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                            ),
+                            onPressed: () => letTriageGo(context, ref, triage),
+                            child: const Text('Odpuszczam'),
+                          ),
+                      ],
                     ),
                 ],
               ),
@@ -506,7 +545,20 @@ class _MattersBlock extends StatelessWidget {
               GlassRow(
                 title: m.title,
                 subtitle: m.line,
-                footer: m.moved == null ? null : MovedLine(m.moved!),
+                footer: m.moved == null && m.nature == null
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          NatureMark(
+                            subject: NatureSubject.matter,
+                            id: m.id,
+                            title: m.title,
+                            nature: m.nature,
+                          ),
+                          if (m.moved case final moved?) MovedLine(moved),
+                        ],
+                      ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open('/matter/${m.id}'),
               ),
@@ -589,6 +641,76 @@ class _MovedBlockState extends ConsumerState<_MovedBlock> {
             if (rows.length > shown.length)
               GlassRow(
                 key: const Key('moved-more'),
+                title: 'Jeszcze ${rows.length - shown.length}',
+                trailing: const Icon(Icons.expand_more),
+                onTap: () => setState(() => _all = true),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ── Ostatnio otwierane ───────────────────────────────────────────────────────
+
+/// The way back to what was looked at in any of the owner's apps (P5), the
+/// first [_shown] and the rest behind a row.
+class _OpenedBlock extends ConsumerStatefulWidget {
+  const _OpenedBlock({required this.open, required this.openFile});
+
+  final Future<void> Function(String route) open;
+  final void Function(BuildContext context, WidgetRef ref, String path)?
+  openFile;
+
+  @override
+  ConsumerState<_OpenedBlock> createState() => _OpenedBlockState();
+}
+
+class _OpenedBlockState extends ConsumerState<_OpenedBlock> {
+  static const _shown = 5;
+  bool _all = false;
+
+  void _open(OpenedRow row) => switch (row.kind) {
+    OpenedKind.matter => unawaited(widget.open('/matter/${row.id}')),
+    OpenedKind.commitment => unawaited(widget.open('/routine/${row.id}')),
+    OpenedKind.conversation => unawaited(
+      widget.open('/conversation/${row.id}'),
+    ),
+    OpenedKind.file => widget.openFile?.call(context, ref, row.id),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final rows =
+        ref.watch(recentlyOpenedProvider).valueOrNull ?? const <OpenedRow>[];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final shown = _all ? rows : rows.take(_shown).toList();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final now = DateTime.now();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('OSTATNIO OTWIERANE'),
+        GlassList(
+          children: [
+            for (final row in shown)
+              GlassRow(
+                key: Key('opened-${row.id}'),
+                leading: Icon(switch (row.kind) {
+                  OpenedKind.matter => Icons.topic_outlined,
+                  OpenedKind.commitment => Icons.task_alt,
+                  OpenedKind.conversation => Icons.forum_outlined,
+                  OpenedKind.file => Icons.description_outlined,
+                }, size: 20, color: muted),
+                title: row.title.isEmpty ? 'Bez tytułu' : row.title,
+                subtitle: row.line(now),
+                trailing: row.gone ? null : const Icon(Icons.chevron_right),
+                onTap: row.gone ? null : () => _open(row),
+              ),
+            if (rows.length > shown.length)
+              GlassRow(
+                key: const Key('opened-more'),
                 title: 'Jeszcze ${rows.length - shown.length}',
                 trailing: const Icon(Icons.expand_more),
                 onTap: () => setState(() => _all = true),

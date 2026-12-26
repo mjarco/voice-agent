@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
@@ -19,6 +20,10 @@ class MatterTask {
   /// "pon 17.11", "od 10.11", "kiedyś", "co pon · 17.11".
   final String when;
   final bool overdue;
+
+  /// How that reads for its kind: an idea is never late.
+  Lateness get late =>
+      Lateness.ofNature(overdue: overdue, nature: routine.nature);
 
   /// A swipe can tick it off: a one-off or someday task, or a recurring one
   /// due today or before.
@@ -63,7 +68,7 @@ class MatterTask {
 
   /// Overdue first, then by day, someday last.
   static int compare(MatterTask a, MatterTask b) {
-    if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
+    if (a.late.isLate != b.late.isLate) return a.late.isLate ? -1 : 1;
     final da = a.routine.nextDue, db = b.routine.nextDue;
     if (da == null && db == null) return a.routine.name.compareTo(b.routine.name);
     if (da == null) return 1;

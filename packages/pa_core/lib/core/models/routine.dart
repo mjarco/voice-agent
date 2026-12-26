@@ -1,4 +1,5 @@
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/nature.dart';
 
 /// The three kinds of routine (ADR-CORE-116 of personal-agent): a recurring
 /// one has an rrule, a one-off a due day with a window, a someday one
@@ -124,6 +125,8 @@ class Routine {
     this.matterId,
     this.matterTitle,
     this.moved,
+    this.nature,
+    this.isTriage = false,
   });
 
   final String id;
@@ -182,6 +185,13 @@ class Routine {
   /// Its last move of the past week; null when nothing moved.
   final Moved? moved;
 
+  /// What kind of thing it is and how much it matters; null while not known,
+  /// or from an older server.
+  final Nature? nature;
+
+  /// PA's own commitment to talk something through; it has no kind.
+  final bool isTriage;
+
   bool get isRecurring => kind == RoutineKind.recurring;
 
   /// Parses the API's routine. Only `id` and `name` are required; an unknown
@@ -226,6 +236,8 @@ class Routine {
       matterTitle:
           matter is Map<String, dynamic> ? _string(matter['title']) : null,
       moved: Moved.tryFromMap(map['moved']),
+      nature: Nature.tryFromMap(map['nature']),
+      isTriage: map['triage'] == true,
     );
   }
 
@@ -254,6 +266,8 @@ class Routine {
       if (existing) 'existing': true,
       if (matterId != null) 'matter': {'id': matterId, 'title': matterTitle},
       if (moved != null) 'moved': moved!.toMap(),
+      if (nature != null) 'nature': nature!.toMap(),
+      if (isTriage) 'triage': true,
     };
   }
 }

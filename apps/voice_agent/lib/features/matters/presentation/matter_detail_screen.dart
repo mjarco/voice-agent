@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/nature.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
@@ -204,6 +207,12 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
           ],
         ),
         if (!proposed)
+          NatureSection(
+            subject: NatureSubject.matter,
+            id: m.id,
+            nature: m.nature,
+          ),
+        if (!proposed)
           ProgressField(
             title: m.title,
             keep: (text) async {
@@ -338,14 +347,33 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
         leading: SizedBox(
           width: 88,
           child: Text(
-            t.overdue ? '! ${t.when}' : t.when,
-            style: t.overdue
-                ? TextStyle(color: scheme.error, fontWeight: FontWeight.bold)
+            t.late.isLate ? '! ${t.when}' : t.when,
+            style: t.late.isLate
+                ? TextStyle(
+                    // A server without kinds: red, as before them.
+                    color: t.late == Lateness.plain
+                        ? Theme.of(context).colorScheme.error
+                        : lateColor(context, t.late),
+                    fontWeight: FontWeight.bold,
+                  )
                 : null,
           ),
         ),
         title: Text(t.routine.name),
-        subtitle: t.routine.moved == null ? null : MovedLine(t.routine.moved!),
+        subtitle: t.routine.moved == null && t.routine.nature == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  NatureMark(
+                    subject: NatureSubject.commitment,
+                    id: t.id,
+                    title: t.routine.name,
+                    nature: t.routine.nature,
+                  ),
+                  if (t.routine.moved case final m?) MovedLine(m),
+                ],
+              ),
         onTap: () => context.push('/routine/${t.id}'),
       ),
     );

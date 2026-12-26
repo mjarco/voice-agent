@@ -60,6 +60,19 @@ class ApiTriages implements TriagePort {
     );
   }
 
+  @override
+  Future<void> letGo(String id, String text) async {
+    _data(
+      await _api.postJson(
+        '/triages/$id/let_go',
+        data: {
+          if (text.trim().isNotEmpty) 'text': text.trim(),
+          'source': 'phone',
+        },
+      ),
+    );
+  }
+
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 

@@ -14,7 +14,8 @@ class RoutineDetailNotifier extends StateNotifier<RoutineDetailState> {
   String? lastActionError;
 
   Future<void> loadDetail() async {
-    state = const RoutineDetailLoading();
+    // Read again, the page stays: a field on it may be being typed in.
+    if (state is! RoutineDetailLoaded) state = const RoutineDetailLoading();
     lastActionError = null;
 
     try {
