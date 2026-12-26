@@ -143,4 +143,30 @@ void main() {
     await t.pumpAndSettle();
     expect(heard, ['Hello world']);
   });
+
+  testWidgets('a second try never passes idle, which would give the '
+      'microphone back to listening', (t) async {
+    final c = await pump(t);
+    stt.throwSttException = const SttException('Brak sieci');
+    await t.tap(find.byKey(const Key('dictation-start')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('dictation-stop')));
+    await t.pumpAndSettle();
+    final states = <RecordingState>[];
+    c.listen(recordingControllerProvider, (_, s) => states.add(s));
+    await t.tap(find.byKey(const Key('dictation-start')));
+    await t.pumpAndSettle();
+    expect(states.map((s) => s.runtimeType), [RecordingActive]);
+  });
+
+  testWidgets('a second tap on Gotowe does not transcribe twice', (t) async {
+    final c = await pump(t);
+    await t.tap(find.byKey(const Key('dictation-start')));
+    await t.pumpAndSettle();
+    final controller = c.read(recordingControllerProvider.notifier);
+    final both = [controller.stopAndTranscribe(), controller.stopAndTranscribe()];
+    await t.pumpAndSettle();
+    await Future.wait(both);
+    expect(heard, ['Hello world']);
+  });
 }

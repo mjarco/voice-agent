@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/progress.dart';
@@ -97,13 +98,15 @@ Future<bool> triageMoved(
       }
     },
   );
-  container.invalidate(openTriagesProvider);
-  if (kept) {
+  if (!kept) {
+    container.invalidate(openTriagesProvider);
+    return false;
+  }
+  container.read(progressChangesProvider.notifier).state++;
     messenger?.showSnackBar(
       SnackBar(content: Text('Zapisane, triaż zamknięty: ${triage.title}')),
     );
-  }
-  return kept;
+  return true;
 }
 
 String _triageError(Object e) => switch (e) {
@@ -280,11 +283,11 @@ class TriageButtons extends ConsumerWidget {
             icon: const Icon(Icons.forum_outlined, size: 18),
             label: const Text('Porozmawiaj'),
           ),
+          if (ref.watch(progressKnownProvider).valueOrNull ?? true)
           TextButton.icon(
             key: Key('triage-moved-${triage.id}'),
-            onPressed: () async {
-              if (await triageMoved(context, ref, triage)) onChanged?.call();
-            },
+            // What shows it reads itself again.
+            onPressed: () => triageMoved(context, ref, triage),
             icon: const Icon(Icons.trending_up, size: 18),
             label: const Text('To się ruszyło'),
           ),

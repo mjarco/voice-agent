@@ -5,7 +5,6 @@ import 'package:pa_core/core/network/progress_port.dart';
 
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
-import 'package:desk_agent/core/triage/triage_providers.dart';
 
 /// Where the sentence is asked for, in every place of the app.
 const whatMoved = 'Co się ruszyło?';
@@ -54,7 +53,7 @@ class MovedLine extends StatelessWidget {
 class ProgressField extends StatefulWidget {
   const ProgressField({super.key, required this.onSay});
 
-  /// Keeps the sentence; false when it could not.
+  /// Keeps the sentence; false when it could not, and the field has it back.
   final Future<bool> Function(String text) onSay;
 
   @override
@@ -75,10 +74,15 @@ class _ProgressFieldState extends State<ProgressField> {
     final text = _text.text.trim();
     if (text.isEmpty || _busy) return;
     setState(() => _busy = true);
+    // Emptied at once: what is typed while PA answers is the next sentence.
+    _text.clear();
     final kept = await widget.onSay(text);
     if (!mounted) return;
     setState(() => _busy = false);
-    if (kept) _text.clear();
+    if (!kept) {
+      final next = _text.text.trim();
+      _text.text = next.isEmpty ? text : '$text $next';
+    }
   }
 
   @override
@@ -159,7 +163,10 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
     final error = await widget.onSave(text);
     if (!mounted) return;
     if (error == null) {
-      Navigator.of(context).pop(true);
+      // Never the page under a dialog already closing.
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        Navigator.of(context).pop(true);
+      }
       return;
     }
     setState(() {
@@ -170,62 +177,64 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(whatMoved),
-      content: SizedBox(
-        width: 460,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.title),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('what-moved-text'),
-              controller: _text,
-              autofocus: true,
-              maxLength: progressMaxLength,
-              textCapitalization: TextCapitalization.sentences,
-              // The cursor stays, for a sentence that could not be kept.
-              onEditingComplete: () {},
-              onSubmitted: (_) => _save(),
-              decoration: InputDecoration(
-                hintText: 'Co już zrobiono, jednym zdaniem',
-                counterText: '',
-                errorText: _error,
-                errorMaxLines: 3,
+    // Not left while PA answers: the answer decides what is said and read.
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: const Text(whatMoved),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.title),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('what-moved-text'),
+                controller: _text,
+                autofocus: true,
+                maxLength: progressMaxLength,
+                textCapitalization: TextCapitalization.sentences,
+                // The cursor stays, for a sentence that could not be kept.
+                onEditingComplete: () {},
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  hintText: 'Co już zrobiono, jednym zdaniem',
+                  counterText: '',
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            key: const Key('what-moved-save'),
+            onPressed: _busy || _text.text.trim().isEmpty ? null : _save,
+            child: const Text('Zapisz'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Anuluj'),
-        ),
-        FilledButton(
-          key: const Key('what-moved-save'),
-          onPressed: _busy || _text.text.trim().isEmpty ? null : _save,
-          child: const Text('Zapisz'),
-        ),
-      ],
     );
   }
 }
 
-/// Keeps [text] on the commitment [routineId] and offers Cofnij; [onChanged]
-/// reads the page again. On a triage's own commitment the sentence answers
+/// Keeps [text] on the commitment [routineId] and offers Cofnij. On a triage's own commitment the sentence answers
 /// the triage, which has no undo.
 Future<bool> sayOnCommitment(
   BuildContext context,
   WidgetRef ref,
   String routineId,
-  String text, {
-  required VoidCallback onChanged,
-}) {
+  String text,
+) {
   final port = ref.read(deskProgressPortProvider);
-  return _say(context, onChanged, () async {
+  return _say(context, () async {
     final entry = await port.sayOnCommitment(routineId, text);
     return entry == null
         ? null
@@ -238,11 +247,10 @@ Future<bool> sayOnMatter(
   BuildContext context,
   WidgetRef ref,
   String matterId,
-  String text, {
-  required VoidCallback onChanged,
-}) {
+  String text,
+) {
   final port = ref.read(deskProgressPortProvider);
-  return _say(context, onChanged, () async {
+  return _say(context, () async {
     final id = await port.sayOnMatter(matterId, text);
     return () => port.undoOnMatter(matterId, id);
   });
@@ -251,10 +259,11 @@ Future<bool> sayOnMatter(
 /// Runs [write], which gives its undo or null for none, and says how it went.
 Future<bool> _say(
   BuildContext context,
-  VoidCallback onChanged,
   Future<Future<void> Function()?> Function() write,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // The page may be gone when the undo comes back.
+  final container = ProviderScope.containerOf(context, listen: false);
   final Future<void> Function()? undo;
   try {
     undo = await write();
@@ -262,7 +271,7 @@ Future<bool> _say(
     messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
     return false;
   }
-  onChanged();
+  container.read(progressChangesProvider.notifier).state++;
   messenger
     ?..hideCurrentSnackBar()
     ..showSnackBar(
@@ -277,7 +286,7 @@ Future<bool> _say(
             ? null
             : SnackBarAction(
                 label: 'Cofnij',
-                onPressed: () => undoProgress(messenger, undo!, onChanged),
+                onPressed: () => undoProgress(messenger, container, undo!),
               ),
       ),
     );
@@ -287,30 +296,23 @@ Future<bool> _say(
 /// Takes a sentence back; a failure is a snackbar.
 Future<void> undoProgress(
   ScaffoldMessengerState? messenger,
+  ProviderContainer container,
   Future<void> Function() undo,
-  VoidCallback onChanged,
 ) async {
   try {
     await undo();
   } on ProgressException catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Nie cofnięto: $e')));
   }
-  onChanged();
+  container.read(progressChangesProvider.notifier).state++;
 }
 
 /// "Co się ruszyło" on a commitment's page: the field, and what was said and
 /// saved before, each with its Usuń. Nothing on an older personal-agent.
 class CommitmentProgress extends ConsumerWidget {
-  const CommitmentProgress({
-    super.key,
-    required this.routineId,
-    required this.onChanged,
-  });
+  const CommitmentProgress({super.key, required this.routineId});
 
   final String routineId;
-
-  /// Reads the page again.
-  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -318,15 +320,6 @@ class CommitmentProgress extends ConsumerWidget {
         .watch(commitmentProgressProvider(routineId))
         .valueOrNull;
     if (entries == null) return const SizedBox.shrink();
-    // The page may be gone when an undo comes back.
-    final container = ProviderScope.containerOf(context, listen: false);
-    void changed() {
-      container.invalidate(commitmentProgressProvider(routineId));
-      // The sentence may have answered the commitment's triage.
-      container.invalidate(openTriagesProvider);
-      onChanged();
-    }
-
     final port = ref.read(deskProgressPortProvider);
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -334,13 +327,7 @@ class CommitmentProgress extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ProgressField(
-            onSay: (text) => sayOnCommitment(
-              context,
-              ref,
-              routineId,
-              text,
-              onChanged: changed,
-            ),
+            onSay: (text) => sayOnCommitment(context, ref, routineId, text),
           ),
           for (final e in entries.take(30))
             ListTile(
@@ -358,8 +345,8 @@ class CommitmentProgress extends ConsumerWidget {
                 icon: const Icon(Icons.close),
                 onPressed: () => undoProgress(
                   ScaffoldMessenger.maybeOf(context),
+                  ProviderScope.containerOf(context, listen: false),
                   () => port.undoOnCommitment(routineId, e.id),
-                  changed,
                 ),
               ),
             ),

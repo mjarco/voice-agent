@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/today.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
@@ -431,7 +432,8 @@ class _TaskRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (item.moved case final m?) MovedLine(m),
-                  if (triage != null)
+                  if (triage != null &&
+                      (ref.watch(progressKnownProvider).valueOrNull ?? true))
                     TextButton(
                       key: Key('triage-moved-${triage.id}'),
                       style: TextButton.styleFrom(padding: EdgeInsets.zero),

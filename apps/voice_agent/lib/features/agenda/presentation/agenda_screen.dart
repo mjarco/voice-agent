@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
@@ -674,7 +675,8 @@ class _RoutineItemTile extends ConsumerWidget {
                     icon: const Icon(Icons.forum_outlined),
                     label: const Text('Porozmawiaj'),
                   ),
-                  OutlinedButton.icon(
+                  if (ref.watch(progressKnownProvider).valueOrNull ?? true)
+                    OutlinedButton.icon(
                     key: Key('triage-moved-${triage.id}'),
                     onPressed: () => triageMoved(context, ref, triage),
                     icon: const Icon(Icons.trending_up),

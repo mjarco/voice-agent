@@ -7,6 +7,7 @@ import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 
@@ -99,9 +100,8 @@ Future<bool> postponeTriage(
 }
 
 /// "To się ruszyło": asks what was done already and answers [triage] with
-/// it. PA keeps the sentence on the triage's subject and closes the triage;
-/// true when it did.
-Future<bool> triageMoved(BuildContext context, WidgetRef ref, Triage triage) {
+/// it. PA keeps the sentence on the triage's subject and closes the triage.
+Future<void> triageMoved(BuildContext context, WidgetRef ref, Triage triage) {
   final port = ref.read(triagePortProvider);
   return sayWhatMoved(
     context,
@@ -303,6 +303,7 @@ class TriageBar extends ConsumerWidget {
                   onPressed: () => openTriageTalk(context, ref, triage),
                   child: const Text('Porozmawiaj'),
                 ),
+              if (ref.watch(progressKnownProvider).valueOrNull ?? true)
               TextButton(
                 key: const Key('triage-moved'),
                 onPressed: () => triageMoved(context, ref, triage),

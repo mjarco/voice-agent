@@ -10,6 +10,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:pa_core/features/pins/data/api_pins_repository.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 
+import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 
@@ -24,6 +25,7 @@ final mattersProvider =
     FutureProvider.autoDispose<
       ({List<MatterSummary> proposed, List<MatterSummary> matters})
     >((ref) async {
+      ref.watch(progressChangesProvider);
       final repo = ref.watch(mattersRepositoryProvider);
       final results = await Future.wait([
         repo.fetchMatters(filter: MatterFilter.proposed),
@@ -35,6 +37,7 @@ final mattersProvider =
 /// One matter with its timeline and links.
 final matterDetailProvider = FutureProvider.autoDispose
     .family<MatterDetail, String>((ref, id) {
+      ref.watch(progressChangesProvider);
       return ref.watch(mattersRepositoryProvider).fetchMatter(id);
     });
 
@@ -42,6 +45,7 @@ final matterDetailProvider = FutureProvider.autoDispose
 /// first, someday last.
 final matterTasksProvider = FutureProvider.autoDispose
     .family<List<MatterTask>, String>((ref, id) async {
+      ref.watch(progressChangesProvider);
       final routines = await ref
           .watch(mattersRepositoryProvider)
           .fetchTasks(id);

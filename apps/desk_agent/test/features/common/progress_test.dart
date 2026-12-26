@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
@@ -315,4 +318,23 @@ void main() {
       expect(find.byKey(const Key('progress-text')), findsNothing);
     });
   });
+
+  for (final kept in [true, false]) {
+    testWidgets('what is typed while PA answers stays (kept: $kept)',
+        (t) async {
+      final gate = Completer<bool>();
+      await _pump(t, FakeProgress(), ProgressField(onSay: (_) => gate.future));
+      final field = find.byType(TextField);
+      await t.enterText(field, 'pierwsze');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await t.enterText(field, 'drugie');
+      gate.complete(kept);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(field).controller!.text,
+        kept ? 'drugie' : 'pierwsze drugie',
+      );
+    });
+  }
 }

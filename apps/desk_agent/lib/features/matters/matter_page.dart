@@ -805,15 +805,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: ProgressField(
-              onSay: (text) => sayOnMatter(
-                context,
-                ref,
-                _id,
-                text,
-                onChanged: () {
-                  if (mounted) _reload();
-                },
-              ),
+              onSay: (text) => sayOnMatter(context, ref, _id, text),
             ),
           ),
         if (story.isEmpty)

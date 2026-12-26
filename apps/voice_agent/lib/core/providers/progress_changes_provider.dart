@@ -22,14 +22,30 @@ final commitmentProgressProvider = FutureProvider.autoDispose
       }
     });
 
+/// Whether personal-agent takes "To się ruszyło" on a triage: false only when
+/// it is older and has no such route, so the button is not shown there.
+final progressKnownProvider = FutureProvider.autoDispose<bool>((ref) async {
+  try {
+    await ref.watch(progressPortProvider).moved(days: 1);
+    return true;
+  } on ProgressException catch (e) {
+    return !e.unsupported;
+  }
+});
+
 /// The button that writes speech into a text field. In core, as every field
 /// of the app may show it and features do not import each other; the
 /// recording feature owns the microphone and the app binds its button
 /// (ADR-AUDIO-018). Null without a binding: the field is typed only.
 ///
-/// `start` begins at once, for a field opened by its microphone.
+/// `start` begins at once, for a field opened by its microphone; `onBusy`
+/// tells when words are on their way.
 typedef DictationButtonBuilder =
-    Widget Function({required ValueChanged<String> onText, bool start});
+    Widget Function({
+      required ValueChanged<String> onText,
+      bool start,
+      ValueChanged<bool>? onBusy,
+    });
 
 final dictationButtonProvider = Provider<DictationButtonBuilder?>(
   (ref) => null,

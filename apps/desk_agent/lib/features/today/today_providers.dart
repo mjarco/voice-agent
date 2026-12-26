@@ -23,6 +23,7 @@ final todayRepositoryProvider = Provider<TodayRepository>((ref) {
 /// Jedzenie (A13 D6: its day line counts the meals).
 final todayProvider = FutureProvider.autoDispose<TodayView>((ref) {
   ref.watch(dietWritesProvider);
+  ref.watch(progressChangesProvider);
   return ref.watch(todayRepositoryProvider).fetchToday();
 });
 

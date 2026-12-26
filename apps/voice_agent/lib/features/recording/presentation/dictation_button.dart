@@ -14,9 +14,18 @@ import 'package:voice_agent/features/recording/presentation/recording_providers.
 /// microphone as push-to-talk does, so listening pauses for its length, and
 /// it is never an utterance to personal-agent. Leaving the field drops it.
 class DictationButton extends ConsumerStatefulWidget {
-  const DictationButton({super.key, required this.onText, this.start = false});
+  const DictationButton({
+    super.key,
+    required this.onText,
+    this.start = false,
+    this.onBusy,
+  });
 
   final ValueChanged<String> onText;
+
+  /// Told when words are on their way (recording or being written), so the
+  /// form is not sent without them, and when they are not any more.
+  final ValueChanged<bool>? onBusy;
 
   /// Record at once: the field was opened by its microphone.
   final bool start;
@@ -31,6 +40,7 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
   /// Set once this field has recorded; the errors before it are not its own.
   bool _used = false;
   bool _starting = false;
+  bool _told = false;
   Timer? _tick;
 
   @override
@@ -62,6 +72,19 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
     if (mounted) widget.onText(text);
   }
 
+  void _tell() {
+    final s = ref.read(recordingControllerProvider);
+    final busy =
+        _starting ||
+        (_used &&
+            (s is RecordingActive ||
+                s is RecordingPaused ||
+                s is RecordingTranscribing));
+    if (busy == _told) return;
+    _told = busy;
+    widget.onBusy?.call(busy);
+  }
+
   Future<void> _start() async {
     final hfState = ref.read(handsFreeControllerProvider);
     final rec = ref.read(recordingControllerProvider);
@@ -75,6 +98,7 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
     }
     final controller = _controller;
     setState(() => _starting = true);
+    _tell();
     // The steps of push-to-talk: the reply stops, listening pauses.
     ref.read(latestAgentReplyProvider.notifier).state = null;
     final handsFree = ref.read(handsFreeControllerProvider.notifier);
@@ -87,13 +111,16 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
     }
     _used = true;
     await controller.startDictation(_onText);
-    if (mounted) setState(() => _starting = false);
+    if (!mounted) return;
+    setState(() => _starting = false);
+    _tell();
   }
 
   Future<void> _stop() => _controller.stopAndTranscribe();
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(recordingControllerProvider, (_, _) => _tell());
     final state = ref.watch(recordingControllerProvider);
     final colors = AppColors.of(context);
     final recording = state is RecordingActive || state is RecordingPaused;
@@ -130,7 +157,7 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
         label: Text('Gotowe · ${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}'),
       );
     }
-    final error = _used && state is RecordingError ? state.message : null;
+    final error = _used && !_starting && state is RecordingError ? state.message : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -109,10 +109,11 @@ class ProgressField extends ConsumerWidget {
 }
 
 /// Asks "Co się ruszyło?" about [title], keeps the sentence with [keep] and
-/// offers Cofnij; true when it was kept. A sentence that could not be kept
-/// stays in the sheet, as a spoken one is not said twice. With neither
+/// offers Cofnij. A sentence that could not be kept stays in the sheet, as a
+/// spoken one is not said twice; with the sheet pulled down meanwhile the
+/// message repeats it. With neither
 /// [speak] nor [type] the sheet waits for the choice.
-Future<bool> sayWhatMoved(
+Future<void> sayWhatMoved(
   BuildContext context,
   WidgetRef ref, {
   required String title,
@@ -128,7 +129,14 @@ Future<bool> sayWhatMoved(
     container.read(agendaChangesProvider.notifier).state++;
   }
 
-  final kept = await showModalBottomSheet<_Kept>(
+  // Run by the write itself, not by the sheet's result: the sheet can be
+  // pulled down before PA has answered.
+  void kept(Future<void> Function()? undo) {
+    changed();
+    _tellKept(messenger, undo, changed);
+  }
+
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -138,11 +146,22 @@ Future<bool> sayWhatMoved(
       speak: speak,
       type: type && !speak,
       onClosedTriage: changed,
+      onKept: kept,
+      onLost: (said, text) => messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: Text('$said: „$text”'),
+        ),
+      ),
     ),
   );
-  if (kept == null) return false;
-  changed();
-  final undo = kept.undo;
+}
+
+void _tellKept(
+  ScaffoldMessengerState? messenger,
+  Future<void> Function()? undo,
+  VoidCallback changed,
+) {
   messenger
     ?..hideCurrentSnackBar()
     ..showSnackBar(
@@ -169,12 +188,6 @@ Future<bool> sayWhatMoved(
               ),
       ),
     );
-  return true;
-}
-
-class _Kept {
-  const _Kept(this.undo);
-  final Future<void> Function()? undo;
 }
 
 class _WhatMovedSheet extends ConsumerStatefulWidget {
@@ -184,6 +197,8 @@ class _WhatMovedSheet extends ConsumerStatefulWidget {
     required this.speak,
     required this.type,
     required this.onClosedTriage,
+    required this.onKept,
+    required this.onLost,
   });
 
   final String title;
@@ -193,6 +208,10 @@ class _WhatMovedSheet extends ConsumerStatefulWidget {
 
   /// The triage was closed elsewhere: the lists behind are stale.
   final VoidCallback onClosedTriage;
+  final void Function(Future<void> Function()? undo) onKept;
+
+  /// Not kept, and the sheet is gone.
+  final void Function(String said, String text) onLost;
 
   @override
   ConsumerState<_WhatMovedSheet> createState() => _WhatMovedSheetState();
@@ -201,6 +220,9 @@ class _WhatMovedSheet extends ConsumerStatefulWidget {
 class _WhatMovedSheetState extends ConsumerState<_WhatMovedSheet> {
   final _text = TextEditingController();
   bool _busy = false;
+
+  /// Words are on their way from the microphone.
+  bool _listening = false;
   String? _error;
 
   @override
@@ -228,14 +250,18 @@ class _WhatMovedSheetState extends ConsumerState<_WhatMovedSheet> {
 
   Future<void> _save() async {
     final text = _text.text.trim();
-    if (text.isEmpty || _busy) return;
+    if (text.isEmpty || _busy || _listening) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final undo = await widget.keep(text);
-      if (mounted) Navigator.of(context).pop(_Kept(undo));
+      // Never the page under a sheet already closing.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop();
+      }
+      widget.onKept(undo);
     } on Object catch (e) {
       final said = switch (e) {
         TriageException(closed: true) => 'Ten triaż jest już zamknięty',
@@ -247,7 +273,10 @@ class _WhatMovedSheetState extends ConsumerState<_WhatMovedSheet> {
         _ => 'Nie zapisano: PA nie odpowiada',
       };
       if (e case TriageException(closed: true)) widget.onClosedTriage();
-      if (!mounted) return;
+      if (!mounted) {
+        widget.onLost(said, text);
+        return;
+      }
       setState(() {
         _busy = false;
         _error = said;
@@ -259,7 +288,9 @@ class _WhatMovedSheetState extends ConsumerState<_WhatMovedSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dictation = ref.watch(dictationButtonProvider);
-    return Padding(
+    return PopScope(
+      canPop: !_busy,
+      child: Padding(
       padding: EdgeInsets.fromLTRB(
         16,
         0,
@@ -298,19 +329,23 @@ class _WhatMovedSheetState extends ConsumerState<_WhatMovedSheet> {
                     child: dictation?.call(
                       onText: _heard,
                       start: widget.speak,
+                      onBusy: (b) => setState(() => _listening = b),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
                   key: const Key('what-moved-save'),
-                  onPressed: _busy || _text.text.trim().isEmpty ? null : _save,
+                  onPressed: _busy || _listening || _text.text.trim().isEmpty
+                      ? null
+                      : _save,
                   child: const Text('Zapisz'),
                 ),
               ],
             ),
           ],
         ),
+      ),
       ),
     );
   }

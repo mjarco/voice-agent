@@ -32,15 +32,28 @@ class RecordingController extends StateNotifier<RecordingState>
   /// Where the words of a recording dictated into a field go (ADR-AUDIO-018);
   /// null when the recording is an utterance to personal-agent.
   void Function(String text)? _dictation;
+  bool _startingDictation = false;
+
+  /// The recorder is being stopped: a second tap does not transcribe twice.
+  bool _stopping = false;
 
   /// Records into a field: the words go to [onText], not to personal-agent.
   /// However the recording ends (the field's button, the headset), they stay
   /// the field's; [endDictation] gives it up.
   Future<void> startDictation(void Function(String text) onText) async {
-    if (state is RecordingError) state = const RecordingState.idle();
-    if (state is! RecordingIdle) return;
+    // A second try starts from the error itself: idle on the way would give
+    // the microphone back to listening beside this recording.
+    if (_startingDictation ||
+        (state is! RecordingIdle && state is! RecordingError)) {
+      return;
+    }
     _dictation = onText;
-    await startRecording();
+    _startingDictation = true;
+    try {
+      await startRecording();
+    } finally {
+      _startingDictation = false;
+    }
     if (!mounted) return;
     if (identical(_dictation, onText)) {
       if (state is! RecordingActive) _dictation = null;
@@ -60,6 +73,8 @@ class RecordingController extends StateNotifier<RecordingState>
     if (!mounted) return;
     if (identical(_dictation, onText)) {
       _dictation = null;
+      // [startDictation] ends it once the microphone has started.
+      if (_startingDictation) return;
       if (state is RecordingActive || state is RecordingPaused) {
         await cancelRecording();
       } else if (state is RecordingTranscribing) {
@@ -140,6 +155,8 @@ class RecordingController extends StateNotifier<RecordingState>
   /// If [silentOnEmpty] is true and the transcription result is empty,
   /// emits [RecordingIdle] without an error (used for press-and-hold).
   Future<void> stopAndTranscribe({bool silentOnEmpty = false}) async {
+    if (_stopping) return;
+    _stopping = true;
     // ADR-NET-008: the subject is the screen's at the release, before the
     // owner can leave it while the recording is transcribed.
     final subject = _ref.read(utteranceSubjectReaderProvider)().key;
@@ -149,6 +166,7 @@ class RecordingController extends StateNotifier<RecordingState>
       try {
         recordingResult = await _service.stop();
       } finally {
+        _stopping = false;
         // Given back even when the stop fails: an error state never
         // reaches the return to Listening that would ask for it again.
         unawaited(_ref.read(audioFocusProvider).abandon());

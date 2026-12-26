@@ -303,11 +303,7 @@ class RoutineDetailScreen extends ConsumerWidget {
                   ),
               ],
             ),
-            CommitmentProgress(
-              routineId: routineId,
-              onChanged: () =>
-                  container.invalidate(routineDetailProvider(routineId)),
-            ),
+            CommitmentProgress(routineId: routineId),
             if (steps.isNotEmpty) ...[
               const SizedBox(height: 24),
               Text('Kroki', style: theme.textTheme.titleSmall),

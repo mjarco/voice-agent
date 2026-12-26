@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/core/network/triage_port.dart';
+import 'package:pa_core/testing/fake_progress.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 
 class _Port implements TriagePort {
@@ -42,12 +44,26 @@ const _t = Triage(
   open: true,
 );
 
-Widget _app(_Port port, Widget child) => ProviderScope(
-      overrides: [triagePortProvider.overrideWithValue(port)],
+Widget _app(_Port port, Widget child, {FakeProgress? progress}) => ProviderScope(
+      overrides: [
+        triagePortProvider.overrideWithValue(port),
+        progressPortProvider.overrideWithValue(progress ?? FakeProgress()),
+      ],
       child: MaterialApp(home: Scaffold(body: child)),
     );
 
 void main() {
+  testWidgets('an older personal-agent has no "To się ruszyło"', (tester) async {
+    await tester.pumpWidget(_app(
+      _Port([_t]),
+      const TriageBar(matterId: 'm1'),
+      progress: FakeProgress()..error = ProgressException('x', unsupported: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('triage-moved')), findsNothing);
+    expect(find.byKey(const Key('triage-postpone')), findsOneWidget);
+  });
+
   testWidgets('To się ruszyło answers with a sentence', (tester) async {
     final port = _Port([_t]);
     await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));

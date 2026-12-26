@@ -159,8 +159,8 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
         // feature's button dictates into its field (ADR-AUDIO-018).
         progressPortProvider.overrideWithValue(ApiProgress(core.api)),
         dictationButtonProvider.overrideWithValue(
-          ({required onText, start = false}) =>
-              DictationButton(onText: onText, start: start),
+          ({required onText, start = false, onBusy}) =>
+              DictationButton(onText: onText, start: start, onBusy: onBusy),
         ),
 
         // Agenda feature wiring — same instance as the bg isolate will use.
