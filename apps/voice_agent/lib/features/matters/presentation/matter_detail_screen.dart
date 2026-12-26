@@ -695,6 +695,7 @@ String storyText(MatterEntry e) {
           .replaceFirst(RegExp(r'^done: '), '✓ ')
           .replaceFirst(RegExp(r'^skipped: '), 'pominięte: ')
           .replaceFirst(RegExp(r' \(\d{4}-\d{2}-\d{2}\)$'), ''),
+    MatterEntryKind.progress => 'Ruszone: ${e.text}',
     MatterEntryKind.unknown => e.text,
   };
 }

@@ -70,6 +70,11 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
 }
 
 class _Triages implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+
   TriageReason? postponed;
 
   @override

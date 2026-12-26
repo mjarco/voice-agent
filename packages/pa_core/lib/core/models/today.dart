@@ -1,3 +1,5 @@
+import 'package:pa_core/core/models/moved.dart';
+
 /// The owner's day as personal-agent composes it (`GET /api/v1/today?v=1`,
 /// ADR-API-124 of personal-agent). The words come composed, in Polish; the
 /// app only draws them. In core because Dziś shows it and the home-screen
@@ -287,6 +289,7 @@ class TodayItem {
     this.done,
     this.skip,
     this.undo,
+    this.moved,
   });
 
   final bool isTask;
@@ -300,6 +303,9 @@ class TodayItem {
   final TodayAction? skip;
   final TodayAction? undo;
 
+  /// Its last move of the past week; null when nothing moved.
+  final Moved? moved;
+
   factory TodayItem.fromMap(Map<String, dynamic> m) => TodayItem(
         isTask: m['kind'] == 'task',
         title: m['title'] as String? ?? '',
@@ -311,6 +317,7 @@ class TodayItem {
         done: TodayAction.maybe(m['done']),
         skip: TodayAction.maybe(m['skip']),
         undo: TodayAction.maybe(m['undo']),
+        moved: Moved.tryFromMap(m['moved']),
       );
 }
 
@@ -359,16 +366,25 @@ class TodayMatters {
 }
 
 class TodayMatter {
-  const TodayMatter({required this.id, required this.title, required this.line});
+  const TodayMatter({
+    required this.id,
+    required this.title,
+    required this.line,
+    this.moved,
+  });
 
   final String id;
   final String title;
   final String line;
 
+  /// Its last move of the past week; null when nothing moved.
+  final Moved? moved;
+
   factory TodayMatter.fromMap(Map<String, dynamic> m) => TodayMatter(
         id: m['id'] as String? ?? '',
         title: m['title'] as String? ?? '',
         line: m['line'] as String? ?? '',
+        moved: Moved.tryFromMap(m['moved']),
       );
 }
 

@@ -75,6 +75,20 @@ void main() {
     });
   });
 
+  test('moved sends what was done; an older PA has no such answer', () async {
+    api.nextResult = ApiSuccess(body: jsonEncode({'data': _triage}));
+    await triages.moved('t1', 'wysłałem');
+    expect(api.lastPath, '/triages/t1/moved');
+    expect(api.lastData, {'text': 'wysłałem', 'source': 'phone'});
+    api.nextResult = const ApiPermanentFailure(
+        statusCode: 404, message: 'Not Found', body: '404 page not found');
+    await expectLater(
+      triages.moved('t1', 'x'),
+      throwsA(isA<TriageException>()
+          .having((e) => e.unsupported, 'unsupported', true)),
+    );
+  });
+
   test('a closed triage is a refusal with PA\'s message', () async {
     api.nextResult = ApiPermanentFailure(
       statusCode: 409,

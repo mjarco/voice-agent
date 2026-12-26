@@ -23,14 +23,22 @@ abstract class TriagePort {
     required String text,
     required DateTime until,
   });
+
+  /// "To się ruszyło": what the owner did already, in [text]. It is kept as
+  /// progress of the triage's subject, and the triage closes. Throws
+  /// [TriageException].
+  Future<void> moved(String id, String text);
 }
 
 class TriageException implements Exception {
-  TriageException(this.message, {this.closed = false});
+  TriageException(this.message, {this.closed = false, this.unsupported = false});
   final String message;
 
   /// PA answered that the triage is closed already.
   final bool closed;
+
+  /// This personal-agent is older and has no such answer.
+  final bool unsupported;
 
   @override
   String toString() => message;

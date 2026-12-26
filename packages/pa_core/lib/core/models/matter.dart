@@ -14,6 +14,8 @@
 // Fields are read tolerantly: a missing or malformed optional one is empty,
 // never a TypeError. Only `id` is required.
 
+import 'package:pa_core/core/models/moved.dart';
+
 enum MatterStatus {
   proposed,
   active,
@@ -70,6 +72,7 @@ class MatterSummary {
     this.treeLastActivity,
     this.progress = MatterProgress.none,
     this.hasTree = false,
+    this.moved,
   });
 
   final String id;
@@ -123,6 +126,10 @@ class MatterSummary {
   /// offers neither.
   final bool hasTree;
 
+  /// The last move of its whole tree in the past week; null when nothing
+  /// moved.
+  final Moved? moved;
+
   bool get isMini => parentId != null;
 
   /// The titles from the top-level matter down to this one.
@@ -158,6 +165,7 @@ class MatterSummary {
             ? MatterProgress.fromMap(map['progress'] as Map<String, dynamic>)
             : MatterProgress.none,
         hasTree: map['children'] is List || map['progress'] is Map,
+        moved: Moved.tryFromMap(map['moved']),
       );
 
   /// Whole days since the last activity (or the last change) up to [now];
@@ -268,6 +276,9 @@ enum MatterEntryKind {
   joined,
   left,
   tick,
+
+  /// A joined commitment moved; undone on the commitment.
+  progress,
   unknown;
 
   static MatterEntryKind fromJson(dynamic value) => switch (value) {
@@ -279,6 +290,7 @@ enum MatterEntryKind {
         'joined' => joined,
         'left' => left,
         'tick' => tick,
+        'progress' => progress,
         _ => unknown,
       };
 
@@ -292,6 +304,7 @@ enum MatterEntryKind {
         joined => 'dołączono',
         left => 'odłączono',
         tick => 'odhaczono',
+        progress => 'ruszone',
         unknown => '',
       };
 }

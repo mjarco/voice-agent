@@ -50,6 +50,16 @@ class ApiTriages implements TriagePort {
     );
   }
 
+  @override
+  Future<void> moved(String id, String text) async {
+    _data(
+      await _api.postJson(
+        '/triages/$id/moved',
+        data: {'text': text, 'source': 'phone'},
+      ),
+    );
+  }
+
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -72,6 +82,7 @@ class ApiTriages implements TriagePort {
         throw TriageException(
           text is String && text.isNotEmpty ? text : message,
           closed: code == 409 || error?['code'] == 'triage_closed',
+          unsupported: (code == 404 || code == 405) && error == null,
         );
       case ApiTransientFailure(reason: final reason):
         throw TriageException(reason);

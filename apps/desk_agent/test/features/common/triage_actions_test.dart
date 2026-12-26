@@ -9,6 +9,11 @@ import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+
   _Port({this.closed = false});
   final bool closed;
   final postponed = <(String, TriageReason, String, DateTime)>[];

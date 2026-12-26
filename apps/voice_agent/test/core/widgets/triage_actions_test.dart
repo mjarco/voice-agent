@@ -6,6 +6,11 @@ import 'package:pa_core/core/network/triage_port.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final movedCalls = <(String, String)>[];
+
+  @override
+  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+
   _Port(this.open_);
   final List<Triage> open_;
   ({String id, TriageReason reason, String text, DateTime until})? postponed;
