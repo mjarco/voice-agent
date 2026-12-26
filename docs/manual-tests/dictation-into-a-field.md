@@ -1,7 +1,7 @@
 # Manual test plan: dictation into "Co się ruszyło?" (ADR-AUDIO-018)
 
 **Design:** [ADR-AUDIO-018](../decisions/ADR-AUDIO-018-dictation-into-a-field.md); workspace assignment `2026-12-26-p2-progress-apps`.
-**Overall status:** pending
+**Overall status:** in-progress (T1 and T3 need a voice)
 **Why now:** a recording that is not an utterance is new; only a device has the microphone, its focus and the listening session.
 **Time budget:** 10 minutes.
 **What we are testing:** speech lands in the field and nowhere else, and the microphone goes back to whoever had it.
@@ -10,15 +10,15 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 
 | Case | Status |
 |---|---|
-| S1 Dev build and a test personal-agent | pending |
+| S1 Dev build and a test personal-agent | passed (2026-12-26, Pixel, Android, build 0167430) |
 | T1 A sentence said on a commitment | pending |
-| T2 Leaving the sheet while recording | pending |
+| T2 Leaving the sheet while recording | passed (2026-12-26, Pixel, Android, build 0167430) |
 | T3 Listening is on | pending |
-| T4 The app sent to the background | pending |
+| T4 The app sent to the background | passed (2026-12-26, Pixel, Android, build 0167430) |
 
 ## Setup
 
-- **S1** The dev flavour of this branch on the Pixel, pointed at a personal-agent with ADR-CORE-152 that is not production; a Groq key in Settings. **Status:** pending
+- **S1** The dev flavour of this branch on the Pixel, pointed at a personal-agent with ADR-CORE-152 that is not production; a Groq key in Settings. **Status:** passed (2026-12-26, Pixel, Android, build 0167430)
 
 ## Test cases
 
@@ -39,7 +39,7 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 
 ### T2 Leaving the sheet while recording
 
-**Status:** pending
+**Status:** passed (2026-12-26, Pixel, Android, build 0167430)
 
 **Do:** open the sheet by the microphone, say a few words, swipe the sheet down.
 
@@ -63,7 +63,7 @@ Status legend: as in [p040-agenda-notifications.md](p040-agenda-notifications.md
 
 ### T4 The app sent to the background
 
-**Status:** pending
+**Status:** passed (2026-12-26, Pixel, Android, build 0167430)
 
 **Do:** while the sheet records, press Home; come back.
 
