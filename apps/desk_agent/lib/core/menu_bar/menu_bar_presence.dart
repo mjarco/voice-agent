@@ -12,7 +12,7 @@ import 'display_pick.dart';
 import 'window_mode.dart';
 
 const _popoverSize = Size(380, 480);
-const _fullSize = Size(1180, 760);
+const _fullSize = Size(1180, 800);
 
 const _iconIdle = 'assets/tray/tray_idle.png';
 const _iconAttention = 'assets/tray/tray_attention.png';
