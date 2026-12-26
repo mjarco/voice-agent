@@ -12,7 +12,10 @@ class _Port implements TriagePort {
   final movedCalls = <(String, String)>[];
 
   @override
-  Future<void> moved(String id, String text) async => movedCalls.add((id, text));
+  Future<void> moved(String id, String text) async {
+    if (closed) throw TriageException('closed', closed: true);
+    movedCalls.add((id, text));
+  }
 
   _Port({this.closed = false});
   final bool closed;
@@ -112,6 +115,21 @@ void main() {
     await t.pumpAndSettle();
     expect(port.movedCalls, [('t1', 'wysłałem')]);
     expect(find.textContaining('triaż zamknięty'), findsOneWidget);
+  });
+
+  testWidgets('a sentence PA refuses stays in the dialog', (t) async {
+    final c = ProviderContainer(
+        overrides: [deskTriagePortProvider.overrideWithValue(_Port(closed: true))]);
+    addTearDown(c.dispose);
+    await t.pumpWidget(_host(c, _loose()));
+    await t.tap(find.byKey(const Key('triage-moved-t1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('what-moved-text')), 'wysłałem');
+    await t.pump();
+    await t.tap(find.byKey(const Key('what-moved-save')));
+    await t.pumpAndSettle();
+    expect(find.text('Ten triaż jest już zamknięty'), findsOneWidget);
+    expect(find.text('wysłałem'), findsOneWidget);
   });
 
   testWidgets('Przełóż asks why and until when, then puts it off', (t) async {

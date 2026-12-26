@@ -82,20 +82,28 @@ Future<bool> triageMoved(
   Triage triage,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final text = await askWhatMoved(context, triage.title);
-  if (text == null) return false;
-  try {
-    await ref.read(deskTriagePortProvider).moved(triage.id, text);
+  final port = ref.read(deskTriagePortProvider);
+  // The row may be gone when the answer comes back.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final kept = await askWhatMoved(
+    context,
+    triage.title,
+    onSave: (text) async {
+      try {
+        await port.moved(triage.id, text);
+        return null;
+      } on Object catch (e) {
+        return _triageError(e);
+      }
+    },
+  );
+  container.invalidate(openTriagesProvider);
+  if (kept) {
     messenger?.showSnackBar(
       SnackBar(content: Text('Zapisane, triaż zamknięty: ${triage.title}')),
     );
-    ref.invalidate(openTriagesProvider);
-    return true;
-  } on Object catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text(_triageError(e))));
-    ref.invalidate(openTriagesProvider);
-    return false;
   }
+  return kept;
 }
 
 String _triageError(Object e) => switch (e) {

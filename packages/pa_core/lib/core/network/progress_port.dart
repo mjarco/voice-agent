@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/moved.dart';
 
+/// The longest sentence personal-agent keeps.
+const progressMaxLength = 1000;
+
 /// Port for progress in personal-agent (ADR-CORE-152 there): the owner says
 /// in a sentence what moved, and reads what moved lately.
 ///

@@ -10,9 +10,6 @@ import 'package:desk_agent/core/triage/triage_providers.dart';
 /// Where the sentence is asked for, in every place of the app.
 const whatMoved = 'Co się ruszyło?';
 
-/// The longest sentence personal-agent keeps.
-const progressMaxLength = 1000;
-
 /// The green of what moved, readable as text on a card in both themes.
 Color movedColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
@@ -113,17 +110,25 @@ class _ProgressFieldState extends State<ProgressField> {
   }
 }
 
-/// Asks "Co się ruszyło?" about [title] in a dialog; null when cancelled.
-Future<String?> askWhatMoved(BuildContext context, String title) =>
-    showDialog<String>(
+/// Asks "Co się ruszyło?" about [title] in a dialog and keeps the sentence
+/// with [onSave], which gives what went wrong, null when nothing did; then the
+/// sentence stays in the dialog. True when it was kept.
+Future<bool> askWhatMoved(
+  BuildContext context,
+  String title, {
+  required Future<String?> Function(String text) onSave,
+}) async =>
+    await showDialog<bool>(
       context: context,
-      builder: (_) => _WhatMovedDialog(title: title),
-    );
+      builder: (_) => _WhatMovedDialog(title: title, onSave: onSave),
+    ) ??
+    false;
 
 class _WhatMovedDialog extends StatefulWidget {
-  const _WhatMovedDialog({required this.title});
+  const _WhatMovedDialog({required this.title, required this.onSave});
 
   final String title;
+  final Future<String?> Function(String text) onSave;
 
   @override
   State<_WhatMovedDialog> createState() => _WhatMovedDialogState();
@@ -131,6 +136,8 @@ class _WhatMovedDialog extends StatefulWidget {
 
 class _WhatMovedDialogState extends State<_WhatMovedDialog> {
   final _text = TextEditingController();
+  bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -144,9 +151,20 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final text = _text.text.trim();
-    if (text.isNotEmpty) Navigator.of(context).pop(text);
+    if (text.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    final error = await widget.onSave(text);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
@@ -167,10 +185,14 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
               autofocus: true,
               maxLength: progressMaxLength,
               textCapitalization: TextCapitalization.sentences,
+              // The cursor stays, for a sentence that could not be kept.
+              onEditingComplete: () {},
               onSubmitted: (_) => _save(),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Co już zrobiono, jednym zdaniem',
                 counterText: '',
+                errorText: _error,
+                errorMaxLines: 3,
               ),
             ),
           ],
@@ -183,7 +205,7 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
         ),
         FilledButton(
           key: const Key('what-moved-save'),
-          onPressed: _text.text.trim().isEmpty ? null : _save,
+          onPressed: _busy || _text.text.trim().isEmpty ? null : _save,
           child: const Text('Zapisz'),
         ),
       ],
