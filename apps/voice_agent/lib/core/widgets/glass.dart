@@ -246,29 +246,42 @@ class GlassPill extends StatelessWidget {
     this.text, {
     super.key,
     this.warning = false,
+    this.danger = false,
     this.minWidth = 54,
   });
 
   final String text;
   final bool warning;
+
+  /// Over [warning]: a deadline that has passed.
+  final bool danger;
   final double minWidth;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       constraints: BoxConstraints(minWidth: minWidth, minHeight: 28),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: warning ? colors.warning : colors.chip,
+        color: danger
+            ? scheme.error
+            : warning
+            ? colors.warning
+            : colors.chip,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w600,
-          color: warning ? colors.onWarning : null,
+          color: danger
+              ? scheme.onError
+              : warning
+              ? colors.onWarning
+              : null,
         ),
       ),
     );

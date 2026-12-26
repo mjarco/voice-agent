@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/file_writes.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:voice_agent/features/files/data/file_picking.dart';
@@ -359,7 +361,13 @@ class _FileScreenState extends ConsumerState<FileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OpeningWatch(
+    kind: OpenedKind.file,
+    id: _path,
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final c = _content;
     return PopScope(
       canPop: !_dirty,

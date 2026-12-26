@@ -29,6 +29,11 @@ import 'package:voice_agent/core/home_widget/widget_tap_channel.dart';
 import 'package:voice_agent/core/notifications/arrival_tap_channel.dart';
 import 'package:voice_agent/core/notifications/data/local_notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
+import 'package:pa_core/features/nature/data/api_nature.dart';
+import 'package:pa_core/features/openings/data/api_openings.dart';
+import 'package:voice_agent/core/providers/recently_opened_provider.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
@@ -138,6 +143,8 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
   tapStream.listen(taps.add);
   arrivalTaps.routes.listen(taps.add);
 
+  final openings = ApiOpenings(core.api, client: 'phone');
+
   runApp(
     ProviderScope(
       overrides: [
@@ -158,6 +165,13 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
         // What moved: core port, feature-owned adapter; the recording
         // feature's button dictates into its field (ADR-AUDIO-018).
         progressPortProvider.overrideWithValue(ApiProgress(core.api)),
+        // Kinds and importance: core port, feature-owned adapter.
+        naturePortProvider.overrideWithValue(ApiNature(core.api)),
+        // What the owner opens: the phone's queue, and the list on Dziś.
+        openingsPortProvider.overrideWithValue(openings),
+        openingsLogProvider.overrideWith(
+          (ref) => startOpeningsLog(ref, openings),
+        ),
         dictationButtonProvider.overrideWithValue(
           ({required onText, start = false, onBusy}) =>
               DictationButton(onText: onText, start: start, onBusy: onBusy),

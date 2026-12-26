@@ -3,10 +3,21 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/network/openings_port.dart';
 import 'package:pa_core/core/openings/openings_log.dart';
 
 /// The log this app writes; null (a test, an app without one) writes nothing.
 final openingsLogProvider = Provider<OpeningsLog?>((ref) => null);
+
+/// The log an app binds [openingsLogProvider] to: what waited on the device
+/// goes out at the start and whenever the app comes back to the front.
+OpeningsLog startOpeningsLog(Ref ref, OpeningsPort port) {
+  final log = OpeningsLog(port);
+  final front = AppLifecycleListener(onResume: () => unawaited(log.flush()));
+  ref.onDispose(front.dispose);
+  unawaited(log.flush());
+  return log;
+}
 
 /// Counts the openings written, so "Ostatnio otwierane" reads itself again.
 final openingsChangesProvider = StateProvider<int>((ref) => 0);

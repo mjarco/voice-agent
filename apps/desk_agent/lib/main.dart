@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
-import 'package:pa_core/core/openings/openings_log.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -68,7 +67,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         openingsLogProvider.overrideWith(
-          (ref) => OpeningsLog(ref.watch(deskOpeningsPortProvider))..flush(),
+          (ref) => startOpeningsLog(ref, ref.watch(deskOpeningsPortProvider)),
         ),
       ],
       child: const DeskAgentApp(),

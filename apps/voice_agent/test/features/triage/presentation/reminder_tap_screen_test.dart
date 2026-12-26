@@ -24,6 +24,12 @@ Triage triageOf({String matterId = 'm1'}) => Triage(
     );
 
 class FakeTriagePort implements TriagePort {
+  final letGoCalls = <(String, String)>[];
+
+  @override
+  Future<void> letGo(String id, String text) async =>
+      letGoCalls.add((id, text));
+
   final movedCalls = <(String, String)>[];
 
   @override

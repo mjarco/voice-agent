@@ -292,8 +292,8 @@ class TodayItem {
     this.undo,
     this.moved,
     this.nature,
-    this.late = Lateness.none,
-  });
+    Lateness? late,
+  }) : late = late ?? (overdue ? Lateness.plain : Lateness.none);
 
   final bool isTask;
   final String title;

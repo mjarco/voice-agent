@@ -6,6 +6,8 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/triage.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
@@ -620,8 +622,8 @@ class _RoutineItemTile extends ConsumerWidget {
         key: Key('routine-item-${item.routineId}'),
         leading: triage != null
             ? const Icon(Icons.psychology_alt_outlined)
-            : item.overdue
-            ? Icon(Icons.warning, color: AppColors.of(context).warning)
+            : item.late.isLate
+            ? Icon(Icons.warning, color: lateColor(context, item.late))
             : Icon(
                 item.isOneOff ? Icons.task_alt : Icons.repeat,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -642,12 +644,21 @@ class _RoutineItemTile extends ConsumerWidget {
                     : 'routine',
               ),
               if (triage != null) Text(triage.why(DateTime.now())),
+              if (triage != null && triage.question.isNotEmpty)
+                Text(triage.question),
+              if (triage == null)
+                NatureMark(
+                  subject: NatureSubject.commitment,
+                  id: item.routineId,
+                  title: item.routineName,
+                  nature: item.nature,
+                ),
               if (item.isOneOff && window != null)
                 Text(
                   window.describeFrom(item.scheduledFor),
                   key: Key('routine-window-${item.routineId}'),
                 )
-              else if (item.overdue)
+              else if (item.late.isLate)
                 Text(
                   'since ${item.scheduledFor}',
                   key: Key('routine-since-${item.routineId}'),
@@ -682,6 +693,13 @@ class _RoutineItemTile extends ConsumerWidget {
                     icon: const Icon(Icons.trending_up),
                     label: const Text('To się ruszyło'),
                   ),
+                  if (triage.canLetGo)
+                    OutlinedButton.icon(
+                      key: Key('triage-let-go-${triage.id}'),
+                      onPressed: () => letTriageGo(context, ref, triage),
+                      icon: const Icon(Icons.air),
+                      label: const Text('Odpuszczam'),
+                    ),
                   OutlinedButton.icon(
                     key: Key('triage-postpone-${triage.id}'),
                     onPressed: () => postponeTriage(context, ref, triage),

@@ -89,9 +89,9 @@ class AgendaRoutineItem {
     this.matterTitle,
     this.moved,
     this.nature,
-    this.late = Lateness.none,
+    Lateness? late,
     this.isTriage = false,
-  });
+  }) : late = late ?? (overdue ? Lateness.plain : Lateness.none);
 
   final String routineId;
   final String routineName;
