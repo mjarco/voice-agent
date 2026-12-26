@@ -29,6 +29,48 @@ class RecordingController extends StateNotifier<RecordingState>
   StreamSubscription<Duration>? _elapsedSub;
   Duration _currentElapsed = Duration.zero;
 
+  /// Where the words of a recording dictated into a field go (ADR-AUDIO-018);
+  /// null when the recording is an utterance to personal-agent.
+  void Function(String text)? _dictation;
+
+  /// Records into a field: the words go to [onText], not to personal-agent.
+  /// However the recording ends (the field's button, the headset), they stay
+  /// the field's; [endDictation] gives it up.
+  Future<void> startDictation(void Function(String text) onText) async {
+    if (state is RecordingError) state = const RecordingState.idle();
+    if (state is! RecordingIdle) return;
+    _dictation = onText;
+    await startRecording();
+    if (!mounted) return;
+    if (identical(_dictation, onText)) {
+      if (state is! RecordingActive) _dictation = null;
+      return;
+    }
+    // Given up while the microphone was starting.
+    if (state is RecordingActive) {
+      await cancelRecording();
+    } else if (state is RecordingError) {
+      state = const RecordingState.idle();
+    }
+  }
+
+  /// The field of [onText] is gone: a recording is dropped, words still being
+  /// transcribed are not kept, an error is not left for another screen.
+  Future<void> endDictation(void Function(String text) onText) async {
+    if (!mounted) return;
+    if (identical(_dictation, onText)) {
+      _dictation = null;
+      if (state is RecordingActive || state is RecordingPaused) {
+        await cancelRecording();
+      } else if (state is RecordingTranscribing) {
+        state = const RecordingState.idle();
+      }
+    }
+    if (mounted && state is RecordingError) {
+      state = const RecordingState.idle();
+    }
+  }
+
   Duration get currentElapsed => _currentElapsed;
 
   @override
@@ -101,6 +143,7 @@ class RecordingController extends StateNotifier<RecordingState>
     // ADR-NET-008: the subject is the screen's at the release, before the
     // owner can leave it while the recording is transcribed.
     final subject = _ref.read(utteranceSubjectReaderProvider)().key;
+    final dictation = _dictation;
     try {
       final RecordingResult recordingResult;
       try {
@@ -113,13 +156,30 @@ class RecordingController extends StateNotifier<RecordingState>
       _cleanupSubscription();
 
       state = const RecordingState.transcribing();
-      unawaited(_ref.read(audioFeedbackServiceProvider).startProcessingFeedback());
+      // A dictation has no reply to end this sound; its button shows it.
+      if (dictation == null) {
+        unawaited(_ref.read(audioFeedbackServiceProvider).startProcessingFeedback());
+      }
 
       final transcriptResult = await _sttService.transcribe(
         recordingResult.filePath,
       );
 
       if (!mounted) return;
+
+      if (dictation != null) {
+        // Given up meanwhile: the state is no longer this recording's.
+        if (!identical(_dictation, dictation)) return;
+        _dictation = null;
+        final said = transcriptResult.text.trim();
+        if (said.isEmpty) {
+          state = const RecordingState.error('Nic nie usłyszałem');
+          return;
+        }
+        state = const RecordingState.idle();
+        dictation(said);
+        return;
+      }
 
       if (transcriptResult.text.trim().isEmpty) {
         if (silentOnEmpty) {
@@ -162,6 +222,10 @@ class RecordingController extends StateNotifier<RecordingState>
         state = RecordingState.error('Failed to enqueue transcript: $e');
       }
     } catch (e) {
+      if (dictation != null) {
+        if (!mounted || !identical(_dictation, dictation)) return;
+        _dictation = null;
+      }
       _cleanupSubscription();
       unawaited(_ref.read(audioFeedbackServiceProvider).playError());
       if (e is SttException) {
@@ -185,6 +249,7 @@ class RecordingController extends StateNotifier<RecordingState>
   }
 
   Future<void> cancelRecording() async {
+    _dictation = null;
     try {
       await _service.cancel();
     } catch (_) {

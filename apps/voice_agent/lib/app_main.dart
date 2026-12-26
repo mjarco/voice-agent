@@ -30,10 +30,12 @@ import 'package:voice_agent/core/notifications/arrival_tap_channel.dart';
 import 'package:voice_agent/core/notifications/data/local_notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
+import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/share/shared_text_channel.dart';
 import 'package:voice_agent/core/session_control/session_control_provider.dart';
 import 'package:voice_agent/core/session_control/toaster.dart';
@@ -41,8 +43,10 @@ import 'package:voice_agent/core/storage/storage_provider.dart';
 import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:pa_core/features/pins/data/api_pin_writer.dart';
+import 'package:pa_core/features/progress/data/api_progress.dart';
 import 'package:pa_core/features/shopping/data/api_shopping_proposals.dart';
 import 'package:pa_core/features/triage/data/api_triages.dart';
+import 'package:voice_agent/features/recording/presentation/dictation_button.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
 
 /// Optional hook for the dev flavor to wire telemetry between the
@@ -151,6 +155,13 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
             .overrideWithValue(ApiShoppingProposals(core.api)),
         // Triages of stuck matters: core port, feature-owned adapter (A2).
         triagePortProvider.overrideWithValue(ApiTriages(core.api)),
+        // What moved: core port, feature-owned adapter; the recording
+        // feature's button dictates into its field (ADR-AUDIO-018).
+        progressPortProvider.overrideWithValue(ApiProgress(core.api)),
+        dictationButtonProvider.overrideWithValue(
+          ({required onText, start = false}) =>
+              DictationButton(onText: onText, start: start),
+        ),
 
         // Agenda feature wiring — same instance as the bg isolate will use.
         agendaRepositoryProvider.overrideWithValue(agenda.repository),
