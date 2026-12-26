@@ -481,6 +481,13 @@ void main() {
     final talk = container.read(pageRequestProvider)! as TalkPageRequest;
     expect(talk.text, 'O zadaniu „Wybrać prezent”: ');
     expect(talk.matterId, 'c1');
+    // A click on the row opens the matter, as Enter does (owner, 2026-12-26).
+    await t.tap(find.text('Wybrać prezent'));
+    await t.pump();
+    expect(
+      (container.read(pageRequestProvider)! as MatterPageRequest).matterId,
+      'c1',
+    );
   });
 
   testWidgets('no next step from PA (or an older one): no hint', (t) async {
