@@ -53,6 +53,41 @@ Widget _app(_Port port, Widget child, {FakeProgress? progress}) => ProviderScope
     );
 
 void main() {
+  for (final (button, send) in [
+    ('triage-moved', 'what-moved-save'),
+    ('triage-postpone', 'triage-postpone-send'),
+  ]) {
+    testWidgets('$button opens over the tab bar, not under it', (tester) async {
+      await tester.pumpWidget(_app(
+        _Port([_t]),
+        Stack(
+          children: [
+            Navigator(
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) =>
+                    const Scaffold(body: TriageBar(matterId: 'm1')),
+              ),
+            ),
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                height: 80,
+                width: double.infinity,
+                child: ColoredBox(color: Colors.black),
+              ),
+            ),
+          ],
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(button)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(Key(send)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key(send)).hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('an older personal-agent has no "To się ruszyło"', (tester) async {
     await tester.pumpWidget(_app(
       _Port([_t]),

@@ -63,6 +63,8 @@ Future<bool> postponeTriage(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final answer = await showModalBottomSheet<_Postponement>(
     context: context,
+    // Over the floating tab bar, which would cover the sheet's button.
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => TriagePostponeSheet(title: triage.title),
