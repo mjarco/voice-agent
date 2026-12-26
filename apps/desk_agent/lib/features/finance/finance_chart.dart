@@ -87,9 +87,14 @@ class FinanceLineChart extends StatefulWidget {
     this.ends = false,
     this.zero = false,
     this.height = 210,
+    this.head = day,
   });
 
   final List<FinanceSeries> series;
+
+  /// The tip's first line for a point: its day, or a month for monthly
+  /// points.
+  final String Function(DateTime) head;
   final String Function(double) tick;
   final List<(String, String, Color?)> Function(DateTime day) tip;
 
@@ -212,7 +217,10 @@ class _FinanceLineChartState extends State<FinanceLineChart> {
                           : scale.x(hover) + 12,
                       width: _tipWidth,
                       child: IgnorePointer(
-                        child: _Tip(head: day(hover), rows: widget.tip(hover)),
+                        child: _Tip(
+                          head: widget.head(hover),
+                          rows: widget.tip(hover),
+                        ),
                       ),
                     ),
                 ],
@@ -535,6 +543,166 @@ class FinanceBars extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One month of [FinanceMonthBars].
+class MonthBar {
+  const MonthBar({
+    required this.month,
+    required this.income,
+    required this.expenses,
+  });
+
+  final DateTime month;
+  final double income;
+  final double expenses;
+}
+
+/// Income and expenses month by month: two columns a month from a common
+/// base, the month under them, and hovering a month says its numbers.
+class FinanceMonthBars extends StatelessWidget {
+  const FinanceMonthBars({
+    super.key,
+    required this.months,
+    this.selected,
+    this.height = 170,
+  });
+
+  final List<MonthBar> months;
+
+  /// The month shown elsewhere, marked under its columns.
+  final DateTime? selected;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FinanceColors.of(context);
+    final income = colors.series[0];
+    final expenses = colors.series[1];
+    final most = months.fold<double>(
+      0,
+      (m, b) => math.max(m, math.max(b.income, b.expenses)),
+    );
+    final style = theme.textTheme.labelSmall?.copyWith(color: colors.label);
+    Widget legend(Color c, String s) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 10, height: 10, color: c),
+        const SizedBox(width: 4),
+        Text(s, style: style),
+      ],
+    );
+    return Semantics(
+      label: 'Wpływy i wydatki w ostatnich miesiącach',
+      image: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              legend(income, 'Wpływy'),
+              const SizedBox(width: 12),
+              legend(expenses, 'Wydatki'),
+              const Spacer(),
+              if (most > 0) Text('najwyżej ${amountTick(most)}', style: style),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final b in months)
+                  Expanded(
+                    child: Tooltip(
+                      message:
+                          '${monthMark(b.month)} ${b.month.year}\n'
+                          'wpływy ${zl(b.income)}\n'
+                          'wydatki ${zl(b.expenses)}\n'
+                          'nadwyżka ${signedZl(b.income - b.expenses)}',
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (final (v, c) in [
+                                  (b.income, income),
+                                  (b.expenses, expenses),
+                                ])
+                                  Flexible(
+                                    child: FractionallySizedBox(
+                                      heightFactor: most > 0
+                                          ? math.max(0.005, v / most)
+                                          : 0.005,
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 14,
+                                        ),
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: c,
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                top: Radius.circular(3),
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Container(height: 1, color: colors.grid),
+                          const SizedBox(height: 4),
+                          Text(
+                            monthMark(b.month),
+                            style: style?.copyWith(
+                              fontWeight: b.month == selected
+                                  ? FontWeight.w700
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A bar filled to [pct] of its width (0–100, more shows full), red when
+/// [over].
+class FinanceFill extends StatelessWidget {
+  const FinanceFill({super.key, required this.pct, this.over = false});
+
+  final double pct;
+  final bool over;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FinanceColors.of(context);
+    final theme = Theme.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: (pct / 100).clamp(0, 1).toDouble(),
+        minHeight: 8,
+        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+        color: over ? colors.down : colors.series[2],
+      ),
     );
   }
 }
