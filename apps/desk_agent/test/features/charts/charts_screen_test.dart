@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/metrics/domain/metrics.dart';
 
 import 'package:desk_agent/config/desk_config.dart';
@@ -115,7 +116,10 @@ class FakeMetrics implements MetricsRepository {
         DayNumber(key: 'model_cost', unit: 'usd', value: 0.23),
       ],
       hours: const {'home': 22.33, 'elsewhere': 1.67},
-      places: const [(name: 'Dom', hours: 22.33), (name: 'Chwila', hours: 0.02)],
+      places: const [
+        (name: 'Dom', hours: 22.33),
+        (name: 'Chwila', hours: 0.02),
+      ],
       track: day.day == 25
           ? const [
               TrackPoint(at: '10:00', latitude: 52.1, longitude: 20.6),
@@ -200,6 +204,43 @@ void main() {
     expect(repo.days.last, _today);
     expect(find.text('sob, 26 gru 2026, jak dotąd'), findsOneWidget);
     expect(find.byType(FlutterMap), findsNothing);
+  });
+
+  testWidgets('two fingers on a trackpad scroll the page over the map, a '
+      'mouse drag moves the map', (tester) async {
+    await _pump(tester);
+    tester.view.physicalSize = const Size(1100, 700);
+    await tester.pumpAndSettle();
+    final map = find.byType(FlutterMap);
+    await tester.ensureVisible(map);
+    await tester.pumpAndSettle();
+    final position = Scrollable.of(tester.element(map)).position;
+    LatLng centre() =>
+        MapCamera.of(tester.element(find.byType(CircleLayer))).center;
+    final offset = position.pixels;
+    final before = centre();
+
+    final trackpad = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    await trackpad.panZoomStart(tester.getCenter(map));
+    for (var i = 1; i <= 20; i++) {
+      await trackpad.panZoomUpdate(
+        tester.getCenter(map),
+        pan: Offset(0, 10.0 * i),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await trackpad.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(position.pixels, lessThan(offset - 100));
+    expect(centre(), before);
+
+    await tester.ensureVisible(map);
+    await tester.pumpAndSettle();
+    await tester.drag(map, const Offset(60, 60), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(centre(), isNot(before));
   });
 
   testWidgets('another range is read again', (tester) async {

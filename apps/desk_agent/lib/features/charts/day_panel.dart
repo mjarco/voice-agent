@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -227,8 +228,9 @@ class _Track extends ConsumerWidget {
             padding: const EdgeInsets.all(28),
             maxZoom: 15,
           ),
-          // The wheel scrolls the page over the map; +/- is a double click
-          // or a pinch.
+          // The wheel scrolls the page over the map, and so do two fingers
+          // on a trackpad (_TrackpadScrollsPage); +/- is a double click or a
+          // pinch.
           interactionOptions: const InteractionOptions(
             flags:
                 InteractiveFlag.all &
@@ -265,8 +267,58 @@ class _Track extends ConsumerWidget {
           SimpleAttributionLayer.singleLink(
             text: '© OpenStreetMap contributors',
           ),
+          const _TrackpadScrollsPage(),
         ],
       ),
+    );
+  }
+}
+
+/// Hands a vertical two-finger scroll over the map to the page around it.
+///
+/// Flutter sends such a scroll as a drag, which the map would take for its
+/// own. This layer lies on the map, so its recognizer decides first; a pinch
+/// and a mouse drag still reach the map.
+class _TrackpadScrollsPage extends StatefulWidget {
+  const _TrackpadScrollsPage();
+
+  @override
+  State<_TrackpadScrollsPage> createState() => _TrackpadScrollsPageState();
+}
+
+class _TrackpadScrollsPageState extends State<_TrackpadScrollsPage> {
+  Drag? _drag;
+
+  @override
+  void dispose() {
+    _drag?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      gestures: {
+        VerticalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+              () => VerticalDragGestureRecognizer(
+                debugOwner: this,
+                supportedDevices: {PointerDeviceKind.trackpad},
+              ),
+              (recognizer) => recognizer
+                ..onStart = (details) {
+                  _drag = Scrollable.maybeOf(
+                    context,
+                    axis: Axis.vertical,
+                  )?.position.drag(details, () => _drag = null);
+                }
+                ..onUpdate = ((details) => _drag?.update(details))
+                ..onEnd = ((details) => _drag?.end(details))
+                ..onCancel = (() => _drag?.cancel()),
+            ),
+      },
+      child: const SizedBox.expand(),
     );
   }
 }
