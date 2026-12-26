@@ -62,8 +62,9 @@ abstract class MattersRepository {
   /// one (`matter_closed`), a proposed matter (`proposed`).
   Future<MatterDetail> moveMatter(String id, {String? parentId});
 
-  /// Changes only the fields given; an empty [nextStep] or [waitingFor]
-  /// clears it.
+  /// Changes only the fields given; an empty [nextStep], [waitingFor] or
+  /// [stateLine] clears it. [standing] pins the matter on Dziś or takes it
+  /// off (personal-agent's ADR-CORE-158).
   Future<MatterDetail> editMatter(
     String id, {
     String? title,
@@ -71,6 +72,8 @@ abstract class MattersRepository {
     MatterStatus? status,
     String? nextStep,
     String? waitingFor,
+    bool? standing,
+    String? stateLine,
   });
 
   Future<void> deleteMatter(String id);

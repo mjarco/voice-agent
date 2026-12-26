@@ -96,6 +96,52 @@ void main() {
     expect(find.text('Zostało 540 kcal'), findsOneWidget);
   });
 
+  // ADR-CORE-158 of personal-agent: the pinned matters come first, each
+  // with its line of state, apart from the other matters.
+  testWidgets('pinned matters come first, with their line', (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-21',
+      'title': 'Spokojny dzień',
+      'agenda': {
+        'items': [
+          {'kind': 'event', 'title': 'Spotkanie zespołu', 'time': '10:00'},
+        ],
+      },
+      'matters': {
+        'items': [
+          {'id': '1', 'title': 'Projekt X', 'line': 'czeka na Ciebie'},
+        ],
+        'pinned': [
+          {'id': 't', 'title': 'Trening', 'line': 'następny: dzień B'},
+        ],
+      },
+    });
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeTodayRepository(view: view),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Przypięte'), findsOneWidget);
+    expect(find.text('następny: dzień B'), findsOneWidget);
+    expect(t.getTopLeft(find.text('Trening')).dy,
+        lessThan(t.getTopLeft(find.text('Spotkanie zespołu')).dy));
+    expect(find.text('Projekt X'), findsOneWidget);
+    expect(
+      t.widget<ListTile>(find.ancestor(of: find.text('Trening'), matching: find.byType(ListTile))).onTap,
+      isNotNull,
+      reason: 'a click opens the pinned matter',
+    );
+  });
+
+  testWidgets('no pinned matter, no Przypięte', (t) async {
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeTodayRepository(view: _sampleView),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Przypięte'), findsNothing);
+  });
+
   testWidgets('an error shows the message and a retry', (t) async {
     await t.pumpWidget(await _host(
       apiBaseUrl: 'http://host:8898/api/v1',

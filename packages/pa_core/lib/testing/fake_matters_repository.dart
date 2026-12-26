@@ -108,10 +108,14 @@ class FakeMattersRepository implements MattersRepository {
     MatterStatus? status,
     String? nextStep,
     String? waitingFor,
+    bool? standing,
+    String? stateLine,
   }) async {
     _check(
       'edit $id title=$title keywords=$keywords status=${status?.name} '
-      'next=$nextStep waiting=$waitingFor',
+      'next=$nextStep waiting=$waitingFor'
+      '${standing == null ? '' : ' standing=$standing'}'
+      '${stateLine == null ? '' : ' line=$stateLine'}',
     );
     final old = details[id]!;
     final m = old.matter;
@@ -123,6 +127,12 @@ class FakeMattersRepository implements MattersRepository {
         status: status ?? m.status,
         nextStep: nextStep ?? m.nextStep,
         waitingFor: waitingFor ?? m.waitingFor,
+        standing: standing ?? m.standing,
+        standingAt: (standing ?? m.standing)
+            ? (m.standingAt ?? DateTime(2026, 12, 26, 12))
+            : null,
+        stateLine: stateLine ?? m.stateLine,
+        stateLineAt: stateLine != null ? DateTime(2026, 12, 26, 12) : m.stateLineAt,
         parentId: m.parentId,
         path: m.path,
         depth: m.depth,

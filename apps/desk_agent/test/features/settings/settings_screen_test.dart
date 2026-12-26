@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/chat_settings_provider.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
+import 'package:pa_core/testing/fake_chat_settings_repository.dart';
 
 class InMemoryTokenStore implements TokenStore {
   String? value;
@@ -46,5 +48,35 @@ void main() {
     expect(container.read(deskConfigProvider).apiBaseUrl,
         'http://host:8898/api/v1');
     expect(container.read(deskConfigProvider).apiToken, 'tok-123');
+  });
+
+  // ADR-CHAT-159 of personal-agent: the chats Dzień and Jedzenie are set
+  // here, each with its tools and instructions.
+  testWidgets('Rozmowy opens the settings of Jedzenie and saves them', (t) async {
+    t.view.physicalSize = const Size(1200, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final service = DeskConfigService(
+      prefs: await SharedPreferences.getInstance(),
+      tokenStore: InMemoryTokenStore(),
+    );
+    final settings = FakeChatSettingsRepository(defaults: const ['matters']);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        deskConfigServiceProvider.overrideWithValue(service),
+        chatSettingsRepositoryProvider.overrideWithValue(settings),
+      ],
+      child: const MaterialApp(home: SettingsScreen()),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('settings-chat-day')), findsOneWidget);
+    await t.tap(find.byKey(const Key('settings-chat-diet')));
+    await t.pumpAndSettle();
+    expect(find.text('Rozmowa: Jedzenie'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('chat-prompt')), 'Liczę białko, nie kalorie.');
+    await t.tap(find.byKey(const Key('chat-settings-save')));
+    await t.pumpAndSettle();
+    expect(settings.saves.single, 'diet groups=null prompt=Liczę białko, nie kalorie.');
   });
 }

@@ -251,6 +251,36 @@ void main() {
     expect(find.text('ZAKUPY'), findsNothing, reason: 'nothing to buy, no line');
   });
 
+  // ADR-CORE-158 of personal-agent: a pinned matter is first on Dziś, with
+  // its line of state, apart from the matters in progress; a tap opens it.
+  testWidgets('a pinned matter is first, with its line, and opens', (tester) async {
+    final view = TodayView.fromMap({
+      'day': '2026-11-15',
+      'title': 'Niedziela, 15 listopada',
+      'matters': {
+        'in_progress': 1,
+        'items': [{'id': 'm', 'title': 'Remont', 'line': 'czeka na Kasię'}],
+        'pinned': [
+          {'id': 't', 'title': 'Trening', 'line': 'następny: dzień B, przysiad 62,5 kg', 'line_at': '2026-11-14T19:00:00Z'},
+        ],
+      },
+    });
+    await _pump(tester, view);
+    expect(find.text('PRZYPIĘTE'), findsOneWidget);
+    expect(find.text('następny: dzień B, przysiad 62,5 kg'), findsOneWidget);
+    expect(find.text('SPRAWY W TOKU · 1'), findsOneWidget);
+    final pinned = tester.getTopLeft(find.text('Trening')).dy;
+    expect(pinned, lessThan(tester.getTopLeft(find.text('SPRAWY W TOKU · 1')).dy));
+    await tester.tap(find.byKey(const Key('pinned-t')));
+    await tester.pumpAndSettle();
+    expect(find.text('MATTER t'), findsOneWidget);
+  });
+
+  testWidgets('no pinned matter, no block', (tester) async {
+    await _pump(tester, _view());
+    expect(find.text('PRZYPIĘTE'), findsNothing);
+  });
+
   testWidgets('a swipe right runs done, left runs skip, and Cofnij undoes', (tester) async {
     final repo = await _pump(tester, _view());
     await tester.drag(find.text('Podlać kwiaty'), const Offset(500, 0));

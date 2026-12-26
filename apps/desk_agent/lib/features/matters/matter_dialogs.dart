@@ -107,6 +107,7 @@ Future<String?> askMatterText(
   String initial = '',
   bool multiline = false,
   String? hint,
+  int? maxLength,
 }) {
   return showDialog<String>(
     context: context,
@@ -115,6 +116,7 @@ Future<String?> askMatterText(
       initial: initial,
       multiline: multiline,
       hint: hint ?? title,
+      maxLength: maxLength,
     ),
   );
 }
@@ -125,12 +127,14 @@ class _TextDialog extends StatefulWidget {
     required this.initial,
     required this.multiline,
     required this.hint,
+    this.maxLength,
   });
 
   final String title;
   final String initial;
   final bool multiline;
   final String hint;
+  final int? maxLength;
 
   @override
   State<_TextDialog> createState() => _TextDialogState();
@@ -158,7 +162,8 @@ class _TextDialogState extends State<_TextDialog> {
           controller: _controller,
           autofocus: true,
           minLines: widget.multiline ? 3 : 1,
-          maxLines: widget.multiline ? 8 : 1,
+          maxLines: widget.multiline ? 16 : 1,
+          maxLength: widget.maxLength,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(hintText: widget.hint),
           onSubmitted: widget.multiline ? null : (_) => _save(),

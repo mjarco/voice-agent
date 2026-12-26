@@ -76,6 +76,7 @@ class TodayScreen extends ConsumerWidget {
                       padding: const EdgeInsets.only(top: 4, bottom: 16),
                       children: [
                         if (state.error != null) _ErrorLine(state.error!),
+                        _PinnedBlock(pinned: view.matters.pinned, open: open),
                         DayStoryBlock(now: clock()),
                         _FoodBlock(food: view.food, open: open),
                         _AgendaBlock(agenda: view.agenda, open: open),
@@ -520,6 +521,42 @@ class _SwipeBackground extends StatelessWidget {
           Text(label, style: TextStyle(color: onColor)),
         ],
       ),
+    );
+  }
+}
+
+// ── Przypięte ────────────────────────────────────────────────────────────────
+
+/// The matters pinned on Dziś (personal-agent's ADR-CORE-158): first on the
+/// screen, whatever their activity, each with its line of state; a tap opens
+/// the matter, its history and its chat.
+class _PinnedBlock extends StatelessWidget {
+  const _PinnedBlock({required this.pinned, required this.open});
+
+  final List<TodayMatter> pinned;
+  final Future<void> Function(String route) open;
+
+  @override
+  Widget build(BuildContext context) {
+    if (pinned.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('PRZYPIĘTE'),
+        GlassList(
+          children: [
+            for (final m in pinned)
+              GlassRow(
+                key: Key('pinned-${m.id}'),
+                leading: const Icon(Icons.push_pin_outlined, size: 20),
+                title: m.title,
+                subtitle: m.line.isEmpty ? null : m.line,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => open('/matter/${m.id}'),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

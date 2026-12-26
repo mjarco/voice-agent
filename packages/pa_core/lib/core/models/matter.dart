@@ -75,6 +75,10 @@ class MatterSummary {
     this.hasTree = false,
     this.moved,
     this.nature,
+    this.standing = false,
+    this.standingAt,
+    this.stateLine = '',
+    this.stateLineAt,
   });
 
   final String id;
@@ -136,6 +140,17 @@ class MatterSummary {
   /// or from an older server.
   final Nature? nature;
 
+  /// Pinned on Dziś (personal-agent's ADR-CORE-158): a matter that never
+  /// ends, always on the start screen with its line of state. False from an
+  /// older server.
+  final bool standing;
+  final DateTime? standingAt;
+
+  /// The one line of its state Dziś shows, written by its agent or the owner;
+  /// "" before any.
+  final String stateLine;
+  final DateTime? stateLineAt;
+
   bool get isMini => parentId != null;
 
   /// The titles from the top-level matter down to this one.
@@ -173,6 +188,10 @@ class MatterSummary {
         hasTree: map['children'] is List || map['progress'] is Map,
         moved: Moved.tryFromMap(map['moved']),
         nature: Nature.tryFromMap(map['nature']),
+        standing: map['standing'] == true,
+        standingAt: _time(map['standing_at']),
+        stateLine: _string(map['state_line']),
+        stateLineAt: _time(map['state_line_at']),
       );
 
   /// Whole days since the last activity (or the last change) up to [now];
