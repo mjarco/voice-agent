@@ -122,7 +122,7 @@ Future<void> letTriageGo(
   final container = ProviderScope.containerOf(context, listen: false);
   final why = await showDialog<String>(
     context: context,
-    builder: (_) => _LetGoDialog(title: triage.title),
+    builder: (_) => _LetGoDialog(triage: triage),
   );
   if (why == null) return;
   try {
@@ -137,9 +137,9 @@ Future<void> letTriageGo(
 }
 
 class _LetGoDialog extends StatefulWidget {
-  const _LetGoDialog({required this.title});
+  const _LetGoDialog({required this.triage});
 
-  final String title;
+  final Triage triage;
 
   @override
   State<_LetGoDialog> createState() => _LetGoDialogState();
@@ -165,9 +165,14 @@ class _LetGoDialogState extends State<_LetGoDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.title),
+          Text(widget.triage.title),
           const SizedBox(height: 8),
-          const Text('Trafi do archiwum. Możesz do tego wrócić.'),
+          Text(
+              widget.triage.subjectKind == 'matter'
+                  ? 'Sprawa się zamknie. Możesz ją potem otworzyć.'
+                  // PA does not bring back what is archived.
+                  : 'Trafi do archiwum na stałe.',
+            ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('let-go-text'),

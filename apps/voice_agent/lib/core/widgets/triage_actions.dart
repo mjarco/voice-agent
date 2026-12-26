@@ -135,7 +135,7 @@ Future<void> letTriageGo(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _LetGoSheet(title: triage.title),
+    builder: (_) => _LetGoSheet(triage: triage),
   );
   if (why == null) return;
   var said = 'Odpuszczone: ${triage.title}';
@@ -152,9 +152,9 @@ Future<void> letTriageGo(
 }
 
 class _LetGoSheet extends StatefulWidget {
-  const _LetGoSheet({required this.title});
+  const _LetGoSheet({required this.triage});
 
-  final String title;
+  final Triage triage;
 
   @override
   State<_LetGoSheet> createState() => _LetGoSheetState();
@@ -185,9 +185,14 @@ class _LetGoSheetState extends State<_LetGoSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Odpuszczasz?', style: theme.textTheme.titleLarge),
-            Text(widget.title),
+            Text(widget.triage.title),
             const SizedBox(height: 8),
-            const Text('Trafi do archiwum. Możesz do tego wrócić.'),
+            Text(
+              widget.triage.subjectKind == 'matter'
+                  ? 'Sprawa się zamknie. Możesz ją potem otworzyć.'
+                  // PA does not bring back what is archived.
+                  : 'Trafi do archiwum na stałe.',
+            ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('let-go-text'),
