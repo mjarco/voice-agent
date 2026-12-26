@@ -344,6 +344,7 @@ class _RoutineTile extends ConsumerWidget {
       subtitle: CommitmentSubtitle.maybe(
         note: item.overdue ? 'zaległe' : null,
         noteColor: theme.colorScheme.error,
+        moved: item.moved,
         matter: matterId == null
             ? null
             : CommitmentMatterLink(

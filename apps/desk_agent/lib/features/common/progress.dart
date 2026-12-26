@@ -1,0 +1,351 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/network/progress_port.dart';
+
+import 'package:desk_agent/core/progress/progress_providers.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart';
+import 'package:desk_agent/core/triage/triage_providers.dart';
+
+/// Where the sentence is asked for, in every place of the app.
+const whatMoved = 'Co się ruszyło?';
+
+/// The longest sentence personal-agent keeps.
+const progressMaxLength = 1000;
+
+/// The green of what moved, readable as text on a card in both themes.
+Color movedColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFF7BD88F)
+    : const Color(0xFF1B7F3B);
+
+/// The mark of a commitment or a matter that moved lately: PA's words beside
+/// a green sign, under whatever the row says of its term.
+class MovedLine extends StatelessWidget {
+  const MovedLine(this.moved, {super.key});
+
+  final Moved moved;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = movedColor(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        children: [
+          Icon(Icons.trending_up, size: 14, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              moved.line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The field "Co się ruszyło?" of a commitment and a matter: one sentence,
+/// kept with Enter or ⌘↩. The words stay in the field when they could not be
+/// kept.
+class ProgressField extends StatefulWidget {
+  const ProgressField({super.key, required this.onSay});
+
+  /// Keeps the sentence; false when it could not.
+  final Future<bool> Function(String text) onSay;
+
+  @override
+  State<ProgressField> createState() => _ProgressFieldState();
+}
+
+class _ProgressFieldState extends State<ProgressField> {
+  final _text = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _say() async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    final kept = await widget.onSay(text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (kept) _text.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SubmitScope(
+      onSubmit: _busy ? null : _say,
+      child: TextField(
+        key: const Key('progress-text'),
+        controller: _text,
+        maxLength: progressMaxLength,
+        textCapitalization: TextCapitalization.sentences,
+        // Enter keeps the sentence and the cursor stays for the next one.
+        onEditingComplete: () {},
+        onSubmitted: (_) => _say(),
+        decoration: InputDecoration(
+          hintText: whatMoved,
+          counterText: '',
+          isDense: true,
+          prefixIcon: Icon(Icons.trending_up, color: movedColor(context)),
+          suffixIcon: IconButton(
+            key: const Key('progress-save'),
+            tooltip: 'Zapisz',
+            icon: const Icon(Icons.check),
+            onPressed: _busy ? null : _say,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks "Co się ruszyło?" about [title] in a dialog; null when cancelled.
+Future<String?> askWhatMoved(BuildContext context, String title) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _WhatMovedDialog(title: title),
+    );
+
+class _WhatMovedDialog extends StatefulWidget {
+  const _WhatMovedDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_WhatMovedDialog> createState() => _WhatMovedDialogState();
+}
+
+class _WhatMovedDialogState extends State<_WhatMovedDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final text = _text.text.trim();
+    if (text.isNotEmpty) Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(whatMoved),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('what-moved-text'),
+              controller: _text,
+              autofocus: true,
+              maxLength: progressMaxLength,
+              textCapitalization: TextCapitalization.sentences,
+              onSubmitted: (_) => _save(),
+              decoration: const InputDecoration(
+                hintText: 'Co już zrobiono, jednym zdaniem',
+                counterText: '',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          key: const Key('what-moved-save'),
+          onPressed: _text.text.trim().isEmpty ? null : _save,
+          child: const Text('Zapisz'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Keeps [text] on the commitment [routineId] and offers Cofnij; [onChanged]
+/// reads the page again. On a triage's own commitment the sentence answers
+/// the triage, which has no undo.
+Future<bool> sayOnCommitment(
+  BuildContext context,
+  WidgetRef ref,
+  String routineId,
+  String text, {
+  required VoidCallback onChanged,
+}) {
+  final port = ref.read(deskProgressPortProvider);
+  return _say(context, onChanged, () async {
+    final entry = await port.sayOnCommitment(routineId, text);
+    return entry == null
+        ? null
+        : () => port.undoOnCommitment(routineId, entry.id);
+  });
+}
+
+/// Keeps [text] as a note of the matter [matterId] and offers Cofnij.
+Future<bool> sayOnMatter(
+  BuildContext context,
+  WidgetRef ref,
+  String matterId,
+  String text, {
+  required VoidCallback onChanged,
+}) {
+  final port = ref.read(deskProgressPortProvider);
+  return _say(context, onChanged, () async {
+    final id = await port.sayOnMatter(matterId, text);
+    return () => port.undoOnMatter(matterId, id);
+  });
+}
+
+/// Runs [write], which gives its undo or null for none, and says how it went.
+Future<bool> _say(
+  BuildContext context,
+  VoidCallback onChanged,
+  Future<Future<void> Function()?> Function() write,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final Future<void> Function()? undo;
+  try {
+    undo = await write();
+  } on ProgressException catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
+    return false;
+  }
+  onChanged();
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          undo == null ? 'Zapisane, triaż zamknięty' : 'Zapisane: ruszyło się',
+        ),
+        persist: false,
+        action: undo == null
+            ? null
+            : SnackBarAction(
+                label: 'Cofnij',
+                onPressed: () => undoProgress(messenger, undo!, onChanged),
+              ),
+      ),
+    );
+  return true;
+}
+
+/// Takes a sentence back; a failure is a snackbar.
+Future<void> undoProgress(
+  ScaffoldMessengerState? messenger,
+  Future<void> Function() undo,
+  VoidCallback onChanged,
+) async {
+  try {
+    await undo();
+  } on ProgressException catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text('Nie cofnięto: $e')));
+  }
+  onChanged();
+}
+
+/// "Co się ruszyło" on a commitment's page: the field, and what was said and
+/// saved before, each with its Usuń. Nothing on an older personal-agent.
+class CommitmentProgress extends ConsumerWidget {
+  const CommitmentProgress({
+    super.key,
+    required this.routineId,
+    required this.onChanged,
+  });
+
+  final String routineId;
+
+  /// Reads the page again.
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref
+        .watch(commitmentProgressProvider(routineId))
+        .valueOrNull;
+    if (entries == null) return const SizedBox.shrink();
+    // The page may be gone when an undo comes back.
+    final container = ProviderScope.containerOf(context, listen: false);
+    void changed() {
+      container.invalidate(commitmentProgressProvider(routineId));
+      // The sentence may have answered the commitment's triage.
+      container.invalidate(openTriagesProvider);
+      onChanged();
+    }
+
+    final port = ref.read(deskProgressPortProvider);
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProgressField(
+            onSay: (text) => sayOnCommitment(
+              context,
+              ref,
+              routineId,
+              text,
+              onChanged: changed,
+            ),
+          ),
+          for (final e in entries.take(30))
+            ListTile(
+              key: Key('progress-${e.id}'),
+              dense: true,
+              leading: Icon(
+                e.isFile ? Icons.description_outlined : Icons.trending_up,
+                color: movedColor(context),
+              ),
+              title: Text(e.text),
+              subtitle: e.createdAt == null ? null : Text(_when(e.createdAt!)),
+              trailing: IconButton(
+                key: Key('progress-remove-${e.id}'),
+                tooltip: 'Usuń',
+                icon: const Icon(Icons.close),
+                onPressed: () => undoProgress(
+                  ScaffoldMessenger.maybeOf(context),
+                  () => port.undoOnCommitment(routineId, e.id),
+                  changed,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _when(DateTime at) {
+    final d = at.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}.${two(d.month)} ${two(d.hour)}:${two(d.minute)}';
+  }
+}

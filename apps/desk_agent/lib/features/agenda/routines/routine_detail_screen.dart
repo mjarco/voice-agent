@@ -12,6 +12,7 @@ import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
 /// A routine's page (A10): its term, steps and ticks, and its actions —
@@ -229,6 +230,7 @@ class RoutineDetailScreen extends ConsumerWidget {
               ].join(' · '),
               style: theme.textTheme.bodySmall,
             ),
+            if (r.moved case final m?) MovedLine(m),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -300,6 +302,11 @@ class RoutineDetailScreen extends ConsumerWidget {
                     label: const Text('Do archiwum'),
                   ),
               ],
+            ),
+            CommitmentProgress(
+              routineId: routineId,
+              onChanged: () =>
+                  container.invalidate(routineDetailProvider(routineId)),
             ),
             if (steps.isNotEmpty) ...[
               const SizedBox(height: 24),

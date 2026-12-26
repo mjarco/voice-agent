@@ -99,6 +99,21 @@ void main() {
     expect(c.read(pageRequestProvider), isNull);
   });
 
+  testWidgets('To się ruszyło asks what was done and answers with it', (t) async {
+    final port = _Port();
+    final c = ProviderContainer(
+        overrides: [deskTriagePortProvider.overrideWithValue(port)]);
+    addTearDown(c.dispose);
+    await t.pumpWidget(_host(c, _loose()));
+    await t.tap(find.byKey(const Key('triage-moved-t1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('what-moved-text')), ' wysłałem ');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(port.movedCalls, [('t1', 'wysłałem')]);
+    expect(find.textContaining('triaż zamknięty'), findsOneWidget);
+  });
+
   testWidgets('Przełóż asks why and until when, then puts it off', (t) async {
     final port = _Port();
     final c = ProviderContainer(

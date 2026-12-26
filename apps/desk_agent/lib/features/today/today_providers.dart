@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/day_story.dart';
+import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
@@ -11,6 +12,7 @@ import 'package:pa_core/features/today/domain/today_repository.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/core/diet_writes.dart';
+import 'package:desk_agent/core/progress/progress_providers.dart';
 
 final todayRepositoryProvider = Provider<TodayRepository>((ref) {
   return ApiTodayRepository(ref.watch(apiClientProvider));
@@ -22,6 +24,20 @@ final todayRepositoryProvider = Provider<TodayRepository>((ref) {
 final todayProvider = FutureProvider.autoDispose<TodayView>((ref) {
   ref.watch(dietWritesProvider);
   return ref.watch(todayRepositoryProvider).fetchToday();
+});
+
+/// "Ostatnio ruszone": what moved in the last week, read again with the day.
+/// Empty when it cannot be read or personal-agent is older, so Dziś shows no
+/// card.
+final recentlyMovedProvider = FutureProvider.autoDispose<List<MovedRow>>((
+  ref,
+) async {
+  ref.watch(todayProvider);
+  try {
+    return await ref.watch(deskProgressPortProvider).moved();
+  } on Object {
+    return const [];
+  }
 });
 
 final dayStoryRepositoryProvider = Provider<DayStoryRepository>((ref) {

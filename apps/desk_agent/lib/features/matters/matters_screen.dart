@@ -5,6 +5,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
@@ -262,6 +263,11 @@ class _MatterCard extends ConsumerWidget {
                 ],
               ),
               ..._detail(theme),
+              if (matter.moved case final m?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: MovedLine(m),
+                ),
               MatterProgressView(matter: matter),
               if (children.isNotEmpty)
                 Padding(
