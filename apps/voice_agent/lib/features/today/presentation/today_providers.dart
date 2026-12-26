@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/progress_port.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
+import 'package:voice_agent/core/providers/recently_opened_provider.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
 import 'package:pa_core/features/today/data/api_day_story_repository.dart';
@@ -37,6 +40,14 @@ final recentlyMovedProvider = FutureProvider<List<MovedRow>>((ref) async {
   } on ProgressException {
     return const [];
   }
+});
+
+/// "Ostatnio otwierane", read again with the day and after each opening PA
+/// took. What was read stays when it cannot be read now.
+final recentlyOpenedProvider = FutureProvider<List<OpenedRow>>((ref) async {
+  ref.watch(todayNotifierProvider.select((s) => s.view));
+  ref.watch(openingsChangesProvider);
+  return await ref.watch(openingsPortProvider)?.recent() ?? const [];
 });
 
 final dayStoryRepositoryProvider = Provider<DayStoryRepository>(

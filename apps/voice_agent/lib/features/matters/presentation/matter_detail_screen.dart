@@ -8,6 +8,7 @@ import 'package:voice_agent/core/widgets/nature.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
@@ -349,7 +350,10 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
             t.late.isLate ? '! ${t.when}' : t.when,
             style: t.late.isLate
                 ? TextStyle(
-                    color: lateColor(context, t.late),
+                    // A server without kinds: red, as before them.
+                    color: t.late == Lateness.plain
+                        ? Theme.of(context).colorScheme.error
+                        : lateColor(context, t.late),
                     fontWeight: FontWeight.bold,
                   )
                 : null,

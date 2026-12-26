@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/nature.dart';
@@ -19,8 +21,11 @@ Color? lateColor(BuildContext context, Lateness late) => switch (late) {
     Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFFFFB95C)
         : const Color(0xFF9A5B00),
-  Lateness.red ||
-  Lateness.plain => Theme.of(context).colorScheme.error,
+  // The dark scheme's own red is a pale pink, too near the orange.
+  Lateness.red || Lateness.plain =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFFF6B5E)
+        : Theme.of(context).colorScheme.error,
 };
 
 /// Keeps the owner's word and says how it went. True when it was kept.
@@ -195,7 +200,8 @@ class NatureEditor extends StatelessWidget {
   final Nature? nature;
   final ValueChanged<String> onKind;
   final ValueChanged<String> onImportance;
-  final void Function(String key, String text) onAnswer;
+  /// True when it was kept; else the same words go out again later.
+  final Future<bool> Function(String key, String text) onAnswer;
 
   /// In a form each letter is told: its save may come with the cursor still
   /// in the field.
@@ -284,7 +290,7 @@ class _Answer extends StatefulWidget {
   });
 
   final NatureField field;
-  final ValueChanged<String> onSay;
+  final Future<bool> Function(String text) onSay;
   final bool eager;
 
   @override
@@ -301,8 +307,9 @@ class _AnswerState extends State<_Answer> {
     super.didUpdateWidget(old);
     final value = widget.field.value;
     if (value == old.field.value) return;
-    // Read again from PA; what is being typed stays.
-    if (_text.text.trim() == _said) _text.text = value;
+    // Read again from PA; what is being typed stays, its cursor too.
+    final typed = _text.text.trim();
+    if (typed != value && typed == _said) _text.text = value;
     _said = value;
   }
 
@@ -319,10 +326,16 @@ class _AnswerState extends State<_Answer> {
   }
 
   void _say() {
+    unawaited(_send());
+  }
+
+  Future<void> _send() async {
     final text = _text.text.trim();
     if (text == _said) return;
+    final before = _said;
     _said = text;
-    widget.onSay(text);
+    final kept = await widget.onSay(text);
+    if (!kept && mounted && _said == text) _said = before;
   }
 
   @override

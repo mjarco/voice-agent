@@ -10,16 +10,18 @@ import 'package:pa_core/core/openings/openings_log.dart';
 final openingsLogProvider = Provider<OpeningsLog?>((ref) => null);
 
 /// The log an app binds [openingsLogProvider] to: what waited on the device
-/// goes out at the start and whenever the app comes back to the front.
+/// goes out at the start and whenever the app comes back to the front. The
+/// app's root watches the provider, so this does not wait for the first page.
 OpeningsLog startOpeningsLog(Ref ref, OpeningsPort port) {
-  final log = OpeningsLog(port);
+  final changes = ref.read(openingsChangesProvider.notifier);
+  final log = OpeningsLog(port, onSent: () => changes.state++);
   final front = AppLifecycleListener(onResume: () => unawaited(log.flush()));
   ref.onDispose(front.dispose);
   unawaited(log.flush());
   return log;
 }
 
-/// Counts the openings written, so "Ostatnio otwierane" reads itself again.
+/// Counts the sendings PA took, so "Ostatnio otwierane" reads itself again.
 final openingsChangesProvider = StateProvider<int>((ref) => 0);
 
 /// The thing counted last, so that one stay is one opening: a page covered by
@@ -60,6 +62,9 @@ class _OpeningWatchState extends ConsumerState<OpeningWatch> {
   int _seconds = 0;
   bool _shown = false;
 
+  /// The key this page put in [_counted], if it did.
+  String? _mine;
+
   String get _key => '${widget.kind.name} ${widget.id}';
 
   @override
@@ -74,13 +79,22 @@ class _OpeningWatchState extends ConsumerState<OpeningWatch> {
   @override
   void didUpdateWidget(OpeningWatch old) {
     super.didUpdateWidget(old);
-    if (old.kind != widget.kind || old.id != widget.id) _seconds = 0;
+    if (old.kind != widget.kind || old.id != widget.id) {
+      _seconds = 0;
+      _forget();
+    }
+  }
+
+  /// The stay this page counted is over; one another page counted is not.
+  void _forget() {
+    if (_mine != null && _counted.key == _mine) _counted.key = null;
+    _mine = null;
   }
 
   @override
   void dispose() {
     _clock?.cancel();
-    if (_counted.key == _key) _counted.key = null;
+    _forget();
     super.dispose();
   }
 
@@ -90,18 +104,16 @@ class _OpeningWatchState extends ConsumerState<OpeningWatch> {
         state == null ||
         state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
-    if (!_shown || !awake || widget.id == null) return;
+    if (!_shown || !awake || widget.id == null) {
+      // Short looks do not add up.
+      _seconds = 0;
+      return;
+    }
     if (_counted.key == _key) return;
     if (++_seconds < OpeningsLog.moment.inSeconds) return;
     _seconds = 0;
-    _counted.key = _key;
-    unawaited(_write());
-  }
-
-  Future<void> _write() async {
-    final container = ProviderScope.containerOf(context, listen: false);
-    await container.read(openingsLogProvider)?.opened(widget.kind, widget.id!);
-    container.read(openingsChangesProvider.notifier).state++;
+    _counted.key = _mine = _key;
+    unawaited(ref.read(openingsLogProvider)?.opened(widget.kind, widget.id!));
   }
 
   @override

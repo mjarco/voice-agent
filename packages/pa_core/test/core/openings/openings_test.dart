@@ -133,5 +133,64 @@ void main() {
       await stay(t, 6);
       expect(pa.sent, ['conversation c1']);
     });
+
+    testWidgets('short looks do not add up', (t) async {
+      await pump(t, page(OpenedKind.matter, 'm1'));
+      await stay(t, 3);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await stay(t, 3);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await stay(t, 3);
+      expect(pa.sent, isEmpty);
+      await stay(t, 3);
+      expect(pa.sent, ['matter m1']);
+    });
+
+    testWidgets('the same thing twice on the stack is one stay', (t) async {
+      await pump(t, page(OpenedKind.matter, 'm1'));
+      await stay(t, 6);
+      nav.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => page(OpenedKind.matter, 'm1')),
+      );
+      await t.pumpAndSettle();
+      await stay(t, 6);
+      nav.currentState!.pop();
+      await t.pumpAndSettle();
+      await stay(t, 8);
+      expect(pa.sent, ['matter m1']);
+    });
+
+    testWidgets('a page that changed its thing and closed holds back neither', (
+      t,
+    ) async {
+      await pump(t, page(OpenedKind.file, 'a.md'));
+      await stay(t, 6);
+      await pump(t, page(OpenedKind.file, 'b.md'));
+      await stay(t, 2);
+      await pump(t, const SizedBox());
+      await pump(t, page(OpenedKind.file, 'a.md'));
+      await stay(t, 6);
+      expect(pa.sent, ['file a.md', 'file a.md']);
+    });
+
+    testWidgets('the root alone sends what waited, and tells the list', (
+      t,
+    ) async {
+      pa.answer = OpeningsSent.later;
+      await OpeningsLog(pa).opened(OpenedKind.matter, 'm1');
+      pa
+        ..answer = OpeningsSent.settled
+        ..batches.clear();
+      final c = ProviderContainer(
+        overrides: [
+          openingsLogProvider.overrideWith((ref) => startOpeningsLog(ref, pa)),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.read(openingsLogProvider);
+      await t.pump();
+      expect(pa.sent, ['matter m1']);
+      expect(c.read(openingsChangesProvider), 1);
+    });
   });
 }

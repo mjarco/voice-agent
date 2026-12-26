@@ -23,7 +23,8 @@ Color? lateColor(BuildContext context, Lateness late) => switch (late) {
 
 /// Keeps the owner's word and says how it went; what PA then knows, or null.
 /// Takes the container and the messenger, not the page: an answer left by
-/// leaving the page still goes out.
+/// leaving the page still goes out. [tell] says a refusal instead of the
+/// messenger, whose words a sheet would cover.
 Future<Nature?> sayNature(
   ProviderContainer container,
   ScaffoldMessengerState? messenger,
@@ -32,6 +33,7 @@ Future<Nature?> sayNature(
   String? kind,
   String? importance,
   Map<String, String>? details,
+  void Function(String why)? tell,
 }) async {
   try {
     final kept = await container
@@ -48,7 +50,10 @@ Future<Nature?> sayNature(
     container.read(agendaChangesProvider.notifier).state++;
     return kept;
   } on NatureException catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
+    final why = 'Nie zapisano: $e';
+    tell == null
+        ? messenger?.showSnackBar(SnackBar(content: Text(why)))
+        : tell(why);
     return null;
   }
 }
@@ -187,6 +192,7 @@ class _NatureSheet extends StatelessWidget {
             id: id,
             words: words,
             nature: nature,
+            inSheet: true,
           ),
         ],
       ),
@@ -231,6 +237,7 @@ class _SavedNature extends StatefulWidget {
     required this.id,
     required this.words,
     required this.nature,
+    this.inSheet = false,
   });
 
   final NatureSubject subject;
@@ -238,12 +245,16 @@ class _SavedNature extends StatefulWidget {
   final NatureWords words;
   final Nature? nature;
 
+  /// In a sheet a refusal is said above the choice.
+  final bool inSheet;
+
   @override
   State<_SavedNature> createState() => _SavedNatureState();
 }
 
 class _SavedNatureState extends State<_SavedNature> {
   late Nature? _nature = widget.nature;
+  String? _refused;
 
   @override
   void didUpdateWidget(_SavedNature old) {
@@ -255,7 +266,7 @@ class _SavedNatureState extends State<_SavedNature> {
   Widget build(BuildContext context) {
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    Future<void> say({
+    Future<bool> say({
       String? kind,
       String? importance,
       Map<String, String>? details,
@@ -268,16 +279,42 @@ class _SavedNatureState extends State<_SavedNature> {
         kind: kind,
         importance: importance,
         details: details,
+        tell: widget.inSheet && mounted
+            ? (why) => mounted
+                  ? setState(() => _refused = why)
+                  : messenger?.showSnackBar(SnackBar(content: Text(why)))
+            : null,
       );
-      if (kept != null && mounted) setState(() => _nature = kept);
+      if (kept != null && mounted) {
+        setState(() {
+          _nature = kept;
+          _refused = null;
+        });
+      }
+      return kept != null;
     }
 
-    return NatureEditor(
+    final editor = NatureEditor(
       words: widget.words,
       nature: _nature,
       onKind: (v) => unawaited(say(kind: v)),
       onImportance: (v) => unawaited(say(importance: v)),
-      onAnswer: (key, text) => unawaited(say(details: {key: text})),
+      onAnswer: (key, text) => say(details: {key: text}),
+    );
+    final refused = _refused;
+    if (refused == null) return editor;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          refused,
+          key: const Key('nature-refused'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        const SizedBox(height: 8),
+        editor,
+      ],
     );
   }
 }
@@ -298,7 +335,8 @@ class NatureEditor extends StatelessWidget {
   final Nature? nature;
   final ValueChanged<String> onKind;
   final ValueChanged<String> onImportance;
-  final void Function(String key, String text) onAnswer;
+  /// True when it was kept; else the same words go out again later.
+  final Future<bool> Function(String key, String text) onAnswer;
 
   /// In a form each letter is told: its save may come with the cursor still
   /// in the field.
@@ -388,7 +426,7 @@ class _Answer extends StatefulWidget {
   });
 
   final NatureField field;
-  final ValueChanged<String> onSay;
+  final Future<bool> Function(String text) onSay;
   final bool eager;
 
   @override
@@ -405,8 +443,9 @@ class _AnswerState extends State<_Answer> {
     super.didUpdateWidget(old);
     final value = widget.field.value;
     if (value == old.field.value) return;
-    // Read again from PA; what is being typed stays.
-    if (_text.text.trim() == _said) _text.text = value;
+    // Read again from PA; what is being typed stays, its cursor too.
+    final typed = _text.text.trim();
+    if (typed != value && typed == _said) _text.text = value;
     _said = value;
   }
 
@@ -423,10 +462,16 @@ class _AnswerState extends State<_Answer> {
   }
 
   void _say() {
+    unawaited(_send());
+  }
+
+  Future<void> _send() async {
     final text = _text.text.trim();
     if (text == _said) return;
+    final before = _said;
     _said = text;
-    widget.onSay(text);
+    final kept = await widget.onSay(text);
+    if (!kept && mounted && _said == text) _said = before;
   }
 
   @override

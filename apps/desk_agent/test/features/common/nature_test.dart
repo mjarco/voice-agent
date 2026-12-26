@@ -11,6 +11,7 @@ import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
+import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
@@ -183,10 +184,46 @@ void main() {
       find.byKey(const Key('nature-answer-occasion')),
       'w Castoramie',
     );
+    // The same kind again, or another and back, keeps the answer.
+    for (final kind in ['errand', 'idea', 'errand']) {
+      await t.tap(find.byKey(Key('nature-choice-$kind')));
+      await t.pumpAndSettle();
+    }
     expect(pa.calls, isEmpty, reason: 'nothing before the save');
     await t.tap(find.byKey(const Key('routine-save')));
     await t.pumpAndSettle();
     expect(pa.calls.single, endsWith('kind=errand {occasion: w Castoramie}'));
+  });
+
+  testWidgets('a word said on a commitment\'s page does not take the page '
+      'from under the next answer', (t) async {
+    final pa = FakeNature();
+    final repo = FakeRoutinesRepository()
+      ..detail = sampleRoutine(
+        nature: const Nature(
+          kind: 'deadline',
+          kindBy: 'owner',
+          fields: [
+            NatureField(key: 'demanded_by', label: 'Kto wymaga?'),
+            NatureField(key: 'missing', label: 'Czego brakuje?'),
+          ],
+        ),
+      );
+    await _pump(t, pa, const RoutineDetailScreen(routineId: 'rtn-1'), [
+      routinesRepositoryProvider.overrideWithValue(repo),
+      routinesClockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
+    ]);
+    final missing = find.byKey(const Key('nature-answer-missing'));
+    await t.enterText(
+      find.byKey(const Key('nature-answer-demanded_by')),
+      'urząd',
+    );
+    await t.enterText(missing, 'zaśw');
+    await t.pump();
+    expect(missing, findsOneWidget);
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(missing).controller!.text, 'zaśw');
+    expect(pa.calls.single, endsWith('{demanded_by: urząd}'));
   });
 
   testWidgets('Ostatnio otwierane: five at first, a gone one does not open', (
@@ -228,5 +265,80 @@ void main() {
       await t.tap(find.byKey(Key('opened-$id')));
     }
     expect(opened, ['docs/a.md', 'm5']);
+  });
+
+  testWidgets('an answer refused goes out again unchanged', (t) async {
+    final pa = FakeNature();
+    await _pump(t, pa, const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ));
+    final answer = find.byKey(const Key('nature-answer-demanded_by'));
+    pa.error = NatureException('offline');
+    await t.enterText(answer, 'urząd');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(pa.calls, isEmpty);
+    pa.error = null;
+    await t.enterText(answer, 'urząd');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(pa.calls, ['matter m1 {demanded_by: urząd}']);
+  });
+
+  testWidgets('the choice comes when PA can be reached again', (t) async {
+    final pa = FakeNature()
+      ..error = NatureException('offline', unreachable: true);
+    await _pump(t, pa, const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ));
+    expect(find.byType(ChoiceChip), findsNothing);
+    pa.error = null;
+    await t.pump(const Duration(seconds: 31));
+    await t.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsWidgets);
+    expect(pa.asked, 2);
+  });
+
+  testWidgets('in a form the cursor stays inside the word', (t) async {
+    final pa = FakeNature();
+    var nature = _guess;
+    await _pump(
+      t,
+      pa,
+      StatefulBuilder(
+        builder: (_, setState) => NatureEditor(
+          inForm: true,
+          words: natureWordsForTests,
+          nature: nature,
+          onKind: (_) {},
+          onImportance: (_) {},
+          onAnswer: (key, text) async {
+            setState(
+              () => nature = Nature(
+                kind: 'deadline',
+                fields: [NatureField(key: key, label: 'Kto?', value: text)],
+              ),
+            );
+            return true;
+          },
+        ),
+      ),
+    );
+    await t.showKeyboard(find.byKey(const Key('nature-answer-demanded_by')));
+    t.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'abcd',
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+    );
+    await t.pumpAndSettle();
+    final field = t.widget<TextField>(
+      find.byKey(const Key('nature-answer-demanded_by')),
+    );
+    expect(field.controller!.selection.baseOffset, 2);
   });
 }

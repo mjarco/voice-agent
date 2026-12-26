@@ -12,14 +12,8 @@ final deskNaturePortProvider = Provider<NaturePort>((ref) {
   return ApiNature(ref.watch(apiClientProvider));
 });
 
-/// The kinds to choose from; null when they cannot be read or personal-agent
-/// is older, so nothing offers a choice.
-final natureWordsProvider = FutureProvider.autoDispose<NatureWords?>((
-  ref,
-) async {
-  try {
-    return await ref.watch(deskNaturePortProvider).words();
-  } on NatureException {
-    return null;
-  }
-});
+/// The kinds to choose from; null while they cannot be read or
+/// personal-agent is older, so nothing offers a choice.
+final natureWordsProvider = FutureProvider.autoDispose<NatureWords?>(
+  (ref) => readNatureWords(ref, ref.watch(deskNaturePortProvider)),
+);

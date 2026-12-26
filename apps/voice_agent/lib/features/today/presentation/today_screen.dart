@@ -8,7 +8,6 @@ import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/network/nature_port.dart';
-import 'package:voice_agent/core/providers/recently_opened_provider.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';

@@ -8,12 +8,14 @@ abstract class OpeningsPort {
   /// may leave the device.
   Future<OpeningsSent> send(List<Opening> openings);
 
-  /// "Ostatnio otwierane", the latest first; empty when it cannot be read or
-  /// personal-agent is older.
+  /// "Ostatnio otwierane", the latest first; empty on an older
+  /// personal-agent. Throws [OpeningsUnread] when it cannot be read now.
   Future<List<OpenedRow>> recent();
 
   static const maxBatch = 200;
 }
+
+class OpeningsUnread implements Exception {}
 
 enum OpeningsSent {
   /// Kept, or refused for good: PA would never take them.

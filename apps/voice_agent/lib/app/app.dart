@@ -8,6 +8,7 @@ import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/home_widget/home_widget_provider.dart';
 import 'package:voice_agent/core/home_widget/widget_tap_channel.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/theme/app_theme.dart';
@@ -143,6 +144,8 @@ class _AppState extends ConsumerState<App> {
 
   @override
   Widget build(BuildContext context) {
+    // Openings that waited on the device go out at the start.
+    ref.watch(openingsLogProvider);
     // Warm-path notification taps (ADR-PLATFORM-008). Routes every emission
     // for the lifetime of the app.
     ref.listen<AsyncValue<String>>(notificationTapStreamProvider, (prev, next) {

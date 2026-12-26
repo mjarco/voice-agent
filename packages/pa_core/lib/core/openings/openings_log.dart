@@ -10,8 +10,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// a queue kept on the device, sent at once when it can be and with its own
 /// times when it could not.
 class OpeningsLog {
-  OpeningsLog(this._port, {DateTime Function() clock = DateTime.now})
-    : _clock = clock;
+  OpeningsLog(
+    this._port, {
+    DateTime Function() clock = DateTime.now,
+    void Function()? onSent,
+  }) : _clock = clock,
+       _onSent = onSent;
 
   /// How long a thing stays in view before it counts; passing through does
   /// not.
@@ -24,6 +28,9 @@ class OpeningsLog {
 
   final OpeningsPort _port;
   final DateTime Function() _clock;
+
+  /// Told after each part that left the device.
+  final void Function()? _onSent;
   final _random = Random.secure();
   Future<void> _turn = Future.value();
   bool _sending = false;
@@ -56,6 +63,7 @@ class OpeningsLog {
         if (await _port.send(batch) == OpeningsSent.later) return;
         final gone = {for (final o in batch) o.id};
         await _change((all) => [for (final o in all) if (!gone.contains(o.id)) o]);
+        _onSent?.call();
       }
     } finally {
       _sending = false;

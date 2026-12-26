@@ -142,6 +142,8 @@ class RootWindow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Create the tray presence and keep its icon in step with the day.
     ref.watch(menuBarPresenceProvider);
+    // Openings that waited on the device go out at the start.
+    ref.watch(openingsLogProvider);
     // Keep agenda reminders reconciled with the OS notification queue (A6).
     ref.watch(deskReminderSchedulerProvider);
     // Start at login: on once at the first run, then as Settings says (A8).

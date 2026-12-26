@@ -200,6 +200,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             ],
           ),
           body: detail.when(
+            // Read again after a word on a row, the page stays.
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(message: '$e', onRetry: _reload),
             data: _body,
@@ -539,6 +541,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         ),
       ],
       children: tasks.when(
+        // Read again after a word on a row, the page stays.
+        skipLoadingOnReload: true,
         loading: () => [const LinearProgressIndicator()],
         error: (e, _) => [
           ListTile(

@@ -56,7 +56,7 @@ class ApiNature implements NaturePort {
           unsupported: (code == 404 || code == 405) && error == null,
         );
       case ApiTransientFailure(reason: final reason):
-        throw NatureException(reason);
+        throw NatureException(reason, unreachable: true);
       case ApiNotConfigured():
         throw NatureException('Brak adresu personal-agent');
     }

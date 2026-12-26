@@ -146,13 +146,9 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
                   path: ':id',
                   builder: (_, state) {
                     final id = state.pathParameters['id']!;
-                    return OpeningWatch(
-                      kind: OpenedKind.conversation,
-                      id: id,
-                      child: ThreadScreen(
-                        conversationId: id,
-                        actionCard: (a) => MealActionCard(action: a),
-                      ),
+                    return ThreadScreen(
+                      conversationId: id,
+                      actionCard: (a) => MealActionCard(action: a),
                     );
                   },
                 ),
@@ -308,21 +304,16 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
       builder: (_, state) {
         final q = state.uri.queryParameters;
         final id = state.pathParameters['id']!;
-        return OpeningWatch(
-          kind: OpenedKind.conversation,
-          // A new one has no id in PA yet.
-          id: id == 'new' ? null : id,
-          child: ThreadScreen(
-            conversationId: id,
-            subject: q['matter'] != null
-                ? UtteranceSubject.matter(q['matter']!)
-                : q['subject'] == 'diet'
-                    ? UtteranceSubject.diet
-                    : UtteranceSubject.day,
-            actionCard: (a) => MealActionCard(action: a),
-            // Typed in the conversation field: the thread sends it.
-            initialText: state.extra is String ? state.extra! as String : null,
-          ),
+        return ThreadScreen(
+          conversationId: id,
+          subject: q['matter'] != null
+              ? UtteranceSubject.matter(q['matter']!)
+              : q['subject'] == 'diet'
+                  ? UtteranceSubject.diet
+                  : UtteranceSubject.day,
+          actionCard: (a) => MealActionCard(action: a),
+          // Typed in the conversation field: the thread sends it.
+          initialText: state.extra is String ? state.extra! as String : null,
         );
       },
     ),

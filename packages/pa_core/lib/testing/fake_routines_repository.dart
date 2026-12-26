@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/nature.dart';
 import 'dart:async';
 
 import 'package:pa_core/core/models/routine.dart';
@@ -21,12 +22,14 @@ Routine sampleRoutine({
   List<RoutineStep> steps = const [],
   bool existing = false,
   DateTime? updatedAt,
+  Nature? nature,
 }) {
   final k = kind ??
       (dueOn != null ? RoutineKind.oneOff : RoutineKind.recurring);
   return Routine(
     id: id,
     name: name,
+    nature: nature,
     kind: k,
     rrule: k == RoutineKind.recurring ? rrule : '',
     dueOn: dueOn,

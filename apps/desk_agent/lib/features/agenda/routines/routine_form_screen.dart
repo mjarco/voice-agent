@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
@@ -48,6 +50,9 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   /// The kind, importance and answers of a new one, said before it exists; an
   /// existing one is corrected on its page.
   Nature _nature = const Nature();
+
+  /// Every answer typed, by key: another kind and back keeps them.
+  final Map<String, String> _answers = {};
   String? _validation;
   RoutineFormField? _invalid;
 
@@ -314,9 +319,9 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     }
   }
 
-  /// Keeps what was said of a new one, then closes the form. The commitment
-  /// itself is saved by then, so a failure is only told.
-  Future<void> _leave(Routine saved) async {
+  /// Closes the form and keeps what was said of a new one behind it: the
+  /// commitment itself is saved by then, so a failure is only told.
+  void _leave(Routine saved) {
     final n = _nature;
     final navigator = Navigator.of(context);
     final answers = {
@@ -324,7 +329,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         if (f.value.isNotEmpty) f.key: f.value,
     };
     if (!_isEdit && (n.kind.isNotEmpty || n.importance.isNotEmpty)) {
-      await sayNature(
+      unawaited(sayNature(
         ProviderScope.containerOf(context, listen: false),
         ScaffoldMessenger.maybeOf(context),
         NatureSubject.commitment,
@@ -332,9 +337,9 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         kind: n.kind.isEmpty ? null : n.kind,
         importance: n.importance.isEmpty ? null : n.importance,
         details: answers.isEmpty ? null : answers,
-      );
+      ));
     }
-    if (mounted) navigator.pop(saved);
+    navigator.pop(saved);
   }
 
   Nature _with({String? kind, String? importance, List<NatureField>? fields}) =>
@@ -351,19 +356,29 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     words: words,
     nature: _nature,
     onKind: (v) => setState(
-      () => _nature = _with(kind: v, fields: words.kind(v)?.fields ?? const []),
-    ),
-    onImportance: (v) => setState(() => _nature = _with(importance: v)),
-    onAnswer: (key, text) => setState(
       () => _nature = _with(
+        kind: v,
         fields: [
-          for (final f in _nature.fields)
-            f.key == key
-                ? NatureField(key: key, label: f.label, value: text)
-                : f,
+          for (final f in words.kind(v)?.fields ?? const <NatureField>[])
+            NatureField(key: f.key, label: f.label, value: _answers[f.key] ?? ''),
         ],
       ),
     ),
+    onImportance: (v) => setState(() => _nature = _with(importance: v)),
+    onAnswer: (key, text) async {
+      _answers[key] = text;
+      setState(
+        () => _nature = _with(
+          fields: [
+            for (final f in _nature.fields)
+              f.key == key
+                  ? NatureField(key: key, label: f.label, value: text)
+                  : f,
+          ],
+        ),
+      );
+      return true;
+    },
   );
 
   Future<DateTime?> _pickDay(DateTime? initial, DateTime first) =>
@@ -379,7 +394,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(routineFormControllerProvider(widget.editId));
     return SubmitScope(
-      onSubmit: state.saving || state.loading ? null : _save,
+      onSubmit: state.saving || state.loading || state.saved != null
+          ? null : _save,
       child: _page(context, state),
     );
   }
@@ -406,7 +422,9 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(
               key: const Key('routine-save'),
-              onPressed: state.saving || state.loading ? null : _save,
+              onPressed:
+                  state.saving || state.loading || state.saved != null
+                  ? null : _save,
               child: state.saving
                   ? const SizedBox(
                       width: 16,

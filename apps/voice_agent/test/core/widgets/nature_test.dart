@@ -132,4 +132,94 @@ void main() {
     );
     expect(lateColor(context, Lateness.none), isNull);
   });
+
+  testWidgets('an answer refused goes out again unchanged', (t) async {
+    final pa = FakeNature();
+    await _pump(t, pa, const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ));
+    final answer = find.byKey(const Key('nature-answer-demanded_by'));
+    pa.error = NatureException('offline');
+    await t.enterText(answer, 'urząd');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(pa.calls, isEmpty);
+    pa.error = null;
+    await t.enterText(answer, 'urząd');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(pa.calls, ['matter m1 {demanded_by: urząd}']);
+  });
+
+  testWidgets('the choice comes when PA can be reached again', (t) async {
+    final pa = FakeNature()
+      ..error = NatureException('offline', unreachable: true);
+    await _pump(t, pa, const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ));
+    expect(find.byType(ChoiceChip), findsNothing);
+    pa.error = null;
+    await t.pump(const Duration(seconds: 31));
+    await t.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsWidgets);
+    expect(pa.asked, 2);
+  });
+
+  testWidgets('in a form the cursor stays inside the word', (t) async {
+    final pa = FakeNature();
+    var nature = _guess;
+    await _pump(
+      t,
+      pa,
+      StatefulBuilder(
+        builder: (_, setState) => NatureEditor(
+          inForm: true,
+          words: natureWordsForTests,
+          nature: nature,
+          onKind: (_) {},
+          onImportance: (_) {},
+          onAnswer: (key, text) async {
+            setState(
+              () => nature = Nature(
+                kind: 'deadline',
+                fields: [NatureField(key: key, label: 'Kto?', value: text)],
+              ),
+            );
+            return true;
+          },
+        ),
+      ),
+    );
+    await t.showKeyboard(find.byKey(const Key('nature-answer-demanded_by')));
+    t.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'abcd',
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+    );
+    await t.pumpAndSettle();
+    final field = t.widget<TextField>(
+      find.byKey(const Key('nature-answer-demanded_by')),
+    );
+    expect(field.controller!.selection.baseOffset, 2);
+  });
+
+  testWidgets('a refusal in the sheet is said in the sheet', (t) async {
+    final pa = FakeNature();
+    await _pump(t, pa, mark);
+    await t.tap(find.byKey(const Key('nature-r1')));
+    await t.pumpAndSettle();
+    pa.error = NatureException('offline');
+    await t.tap(find.byKey(const Key('nature-choice-idea')));
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(const Key('nature-refused')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+  });
 }

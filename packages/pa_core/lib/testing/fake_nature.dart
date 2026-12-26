@@ -5,6 +5,9 @@ import 'package:pa_core/core/network/nature_port.dart';
 /// as a line in [calls] and throws [error] from every call when set.
 class FakeNature implements NaturePort {
   final calls = <String>[];
+
+  /// How many times the words were asked for.
+  int asked = 0;
   NatureException? error;
 
   @override
@@ -30,6 +33,7 @@ class FakeNature implements NaturePort {
 
   @override
   Future<NatureWords> words() async {
+    asked++;
     if (error != null) throw error!;
     return natureWordsForTests;
   }

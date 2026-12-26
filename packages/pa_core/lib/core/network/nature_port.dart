@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/nature.dart';
 
@@ -35,7 +37,11 @@ abstract class NaturePort {
 }
 
 class NatureException implements Exception {
-  NatureException(this.message, {this.unsupported = false});
+  NatureException(
+    this.message, {
+    this.unsupported = false,
+    this.unreachable = false,
+  });
 
   /// PA's own words when it refused.
   final String message;
@@ -43,8 +49,35 @@ class NatureException implements Exception {
   /// This personal-agent is older and knows no kinds.
   final bool unsupported;
 
+  /// PA did not answer: the same may work later. A missing address or a
+  /// refused token waits for its correction, which makes a new client.
+  final bool unreachable;
+
   @override
   String toString() => message;
+}
+
+/// The words of [port], for each app's own autoDispose provider: null on an
+/// older personal-agent, and while PA cannot be reached, when [ref] asks
+/// again every [every] until it can. One failure at the start must not take
+/// the choice away until a restart.
+Future<NatureWords?> readNatureWords(
+  Ref ref,
+  NaturePort port, {
+  Duration every = const Duration(seconds: 30),
+}) async {
+  var gone = false;
+  Timer? again;
+  ref.onDispose(() {
+    gone = true;
+    again?.cancel();
+  });
+  try {
+    return await port.words();
+  } on NatureException catch (e) {
+    if (e.unreachable && !gone) again = Timer(every, ref.invalidateSelf);
+    return null;
+  }
 }
 
 /// Default-throws provider (ADR-ARCH-004): bound on the root `ProviderScope`.

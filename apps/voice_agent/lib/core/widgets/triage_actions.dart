@@ -179,33 +179,35 @@ class _LetGoSheetState extends State<_LetGoSheet> {
         16,
         16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Odpuszczasz?', style: theme.textTheme.titleLarge),
-          Text(widget.title),
-          const SizedBox(height: 8),
-          const Text('Trafi do archiwum. Możesz do tego wrócić.'),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('let-go-text'),
-            controller: _why,
-            maxLength: 500,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Dlaczego (nieobowiązkowe)',
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Odpuszczasz?', style: theme.textTheme.titleLarge),
+            Text(widget.title),
+            const SizedBox(height: 8),
+            const Text('Trafi do archiwum. Możesz do tego wrócić.'),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('let-go-text'),
+              controller: _why,
+              maxLength: 500,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                hintText: 'Dlaczego (nieobowiązkowe)',
+              ),
             ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: const Key('let-go-send'),
-              onPressed: () => Navigator.of(context).pop(_why.text.trim()),
-              child: const Text('Odpuszczam'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('let-go-send'),
+                onPressed: () => Navigator.of(context).pop(_why.text.trim()),
+                child: const Text('Odpuszczam'),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -33,6 +33,8 @@ class ApiOpenings implements OpeningsPort {
   @override
   Future<List<OpenedRow>> recent() async {
     final result = await _api.get('/activity/opened');
+    // The screen keeps the list it has.
+    if (result is ApiTransientFailure) throw OpeningsUnread();
     if (result is! ApiSuccess) return const [];
     try {
       final json = jsonDecode(result.body ?? '');

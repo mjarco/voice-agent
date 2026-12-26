@@ -59,6 +59,8 @@ class TodayScreen extends ConsumerWidget {
           const Divider(height: 1),
           Expanded(
             child: today.when(
+              // Read again after a word on a row, the page stays.
+              skipLoadingOnReload: true,
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => SectionError(
                 message: '$e',
