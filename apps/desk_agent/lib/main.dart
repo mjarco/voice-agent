@@ -26,6 +26,7 @@ import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/files/favourites_panel.dart';
+import 'package:desk_agent/features/charts/charts_screen.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
@@ -342,6 +343,8 @@ class HomeShell extends ConsumerWidget {
         return PlacesScreen(onOpenSettings: openSettings);
       case DeskSection.pliki:
         return FilesScreen(onOpenSettings: openSettings);
+      case DeskSection.wykresy:
+        return ChartsScreen(onOpenSettings: openSettings);
     }
   }
 }

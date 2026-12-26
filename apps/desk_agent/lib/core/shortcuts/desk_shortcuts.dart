@@ -157,7 +157,8 @@ class DeskShortcut {
 
 /// The first letters of the sections, for the Ctrl+letter family (M2: "dodaj
 /// jeszcze rodzinę skrótów ctrl+znak"): Dziś, Agenda, Sprawy, Zakupy,
-/// Rozmowy, Jedzenie, Pinezki, Miejsca; Pliki by its L (P is Pinezki's; F5).
+/// Rozmowy, Jedzenie, Pinezki, Miejsca; Pliki by its L (P is Pinezki's; F5);
+/// Wykresy.
 const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.dzis: LogicalKeyboardKey.keyD,
   DeskSection.agenda: LogicalKeyboardKey.keyA,
@@ -168,6 +169,7 @@ const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.pinezki: LogicalKeyboardKey.keyP,
   DeskSection.miejsca: LogicalKeyboardKey.keyM,
   DeskSection.pliki: LogicalKeyboardKey.keyL,
+  DeskSection.wykresy: LogicalKeyboardKey.keyW,
 };
 
 const List<LogicalKeyboardKey> _digits = [
@@ -186,7 +188,9 @@ const List<LogicalKeyboardKey> _digits = [
 /// (the table of the exploration's 06 §3, accepted in M2). No shortcut is
 /// global: they work while desk-agent's window is the key window.
 final List<DeskShortcut> deskShortcuts = [
-  for (final s in DeskSection.values)
+  // Nine digits: the tenth section, Wykresy, has its letter only (⌘0 is the
+  // text's normal size).
+  for (final s in DeskSection.values.take(_digits.length))
     DeskShortcut(
       SingleActivator(_digits[s.index], meta: true),
       DeskIntent(DeskCommand.section, section: s),

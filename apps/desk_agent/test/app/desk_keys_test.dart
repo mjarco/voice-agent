@@ -46,6 +46,11 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit9, meta: true);
     expect(shown(), DeskSection.pliki);
 
+    // Ten sections fit the window's first size, Settings too: the rail does
+    // not scroll (F10's window, 1180×760).
+    final settings = tester.getRect(find.byTooltip('Ustawienia'));
+    expect(settings.bottom, lessThanOrEqualTo(760));
+
     for (final entry in sectionLetters.entries) {
       await press(tester, entry.value, control: true);
       expect(shown(), entry.key, reason: 'Ctrl+${entry.value.keyLabel}');
@@ -309,7 +314,7 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 9 + 9 + 23);
+    expect(deskShortcuts.length, 9 + 10 + 23);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
