@@ -72,6 +72,7 @@ class FakeMetrics implements MetricsRepository {
             MetricPoint(
               at: DateTime(2026, 12, 14),
               parts: const {'home': 150, 'office': 8, 'elsewhere': 10},
+              asleep: const {'home': 45, 'elsewhere': 4},
             ),
           ],
         ),
@@ -116,6 +117,7 @@ class FakeMetrics implements MetricsRepository {
         DayNumber(key: 'model_cost', unit: 'usd', value: 0.23),
       ],
       hours: const {'home': 22.33, 'elsewhere': 1.67},
+      asleep: const {'home': 7.33},
       places: const [
         (name: 'Dom', hours: 22.33),
         (name: 'Chwila', hours: 0.02),
@@ -181,6 +183,7 @@ void main() {
     expect(find.text('pt, 25 gru 2026'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('Chwila'), findsNothing);
+    expect(find.textContaining('Od północy do północy: Sen 7 h 20 min · Dom 15 h'), findsOneWidget);
     // The cost's usual is a day's share of 30.
     expect(find.text('0,32 \$'), findsOneWidget);
   });
@@ -276,6 +279,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tydzień od'), findsOneWidget);
     expect(find.text('14,37 \$'), findsOneWidget);
+    // 49 hours slept, taken out of home and of elsewhere.
+    for (final hours in [
+      '49 h 00 min',
+      '105 h 00 min',
+      '8 h 00 min',
+      '6 h 00 min',
+    ]) {
+      expect(find.text(hours), findsOneWidget);
+    }
   });
 
   testWidgets('an error is said, with a retry', (tester) async {

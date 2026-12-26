@@ -2,12 +2,27 @@
 /// series to draw, with keys and numbers only. The words are the app's.
 library;
 
+import 'dart:math' as math;
+
 double? _num(Object? v) => v is num ? v.toDouble() : null;
 
 Map<String, double> _parts(Object? v) => {
   if (v is Map)
     for (final e in v.entries)
       if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+};
+
+/// [parts] with the hours [asleep] taken out of the places they were slept at
+/// and put together under `sleep`.
+Map<String, double> awakeParts(
+  Map<String, double> parts,
+  Map<String, double> asleep,
+) => {
+  'sleep': [
+    for (final k in parts.keys) asleep[k] ?? 0.0,
+  ].fold(0, (a, b) => a + b),
+  for (final MapEntry(:key, :value) in parts.entries)
+    key: math.max(0, value - (asleep[key] ?? 0)),
 };
 
 List<T> _list<T>(Object? v, T Function(Map<String, dynamic>) of) => [
@@ -26,6 +41,7 @@ class MetricPoint {
     this.trend,
     this.partial = false,
     this.parts = const {},
+    this.asleep = const {},
     this.unpriced = 0,
   });
 
@@ -37,6 +53,7 @@ class MetricPoint {
     trend: _num(m['trend']),
     partial: m['partial'] == true,
     parts: _parts(m['parts']),
+    asleep: _parts(m['asleep']),
     unpriced: (m['unpriced'] as num?)?.toInt() ?? 0,
   );
 
@@ -56,6 +73,9 @@ class MetricPoint {
 
   /// Of a week: hours by place.
   final Map<String, double> parts;
+
+  /// How much of each of the [parts] was slept.
+  final Map<String, double> asleep;
 
   /// Of a month: model calls with no known price.
   final int unpriced;
@@ -239,6 +259,7 @@ class MetricsDay {
     this.partial = false,
     this.numbers = const [],
     this.hours,
+    this.asleep = const {},
     this.places = const [],
     this.track = const [],
   });
@@ -248,6 +269,7 @@ class MetricsDay {
     partial: m['partial'] == true,
     numbers: _list(m['numbers'], DayNumber.fromMap),
     hours: m['hours'] is Map ? _parts(m['hours']) : null,
+    asleep: _parts(m['asleep']),
     places: _list(
       m['places'],
       (p) => (
@@ -264,6 +286,9 @@ class MetricsDay {
 
   /// Hours by place; null when the log holds nothing of the day.
   final Map<String, double>? hours;
+
+  /// How much of each of the [hours] was slept.
+  final Map<String, double> asleep;
   final List<({String name, double hours})> places;
   final List<TrackPoint> track;
 }
