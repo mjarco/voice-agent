@@ -177,7 +177,8 @@ class _TodayBody extends ConsumerWidget {
           icon: Icons.topic_outlined,
           title: 'Sprawy',
           children: [
-            // Enter on a matter opens its page (A24 D4).
+            // Enter or a click on a matter opens its page (A24 D4; the
+            // click on the owner's word, 2026-12-26).
             for (final (i, m) in view.matters.items.indexed)
               KeyRow(
                 index: mattersStart + i,
@@ -185,6 +186,7 @@ class _TodayBody extends ConsumerWidget {
                 onOpen: () => openMatter(m.id),
                 child: ListTile(
                   dense: true,
+                  onTap: () => openMatter(m.id),
                   title: Text(m.title),
                   subtitle: m.line.isEmpty && m.moved == null && m.nature == null
                       ? null
@@ -435,6 +437,10 @@ class _NextStepCard extends ConsumerWidget {
           child: ListTile(
             key: const Key('today-next-step'),
             dense: true,
+            onTap: () => requestPage(
+              ref,
+              MatterPageRequest(step.matterId, onClosed: reread),
+            ),
             leading: const Icon(Icons.subdirectory_arrow_right),
             title: Text(step.title),
             subtitle: CommitmentSubtitle.maybe(

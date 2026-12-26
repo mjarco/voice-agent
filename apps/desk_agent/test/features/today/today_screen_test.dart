@@ -131,6 +131,11 @@ void main() {
       isNotNull,
       reason: 'a click opens the pinned matter',
     );
+    expect(
+      t.widget<ListTile>(find.ancestor(of: find.text('Projekt X'), matching: find.byType(ListTile))).onTap,
+      isNotNull,
+      reason: 'a click opens any matter of Dziś (owner, 2026-12-26)',
+    );
   });
 
   testWidgets('no pinned matter, no Przypięte', (t) async {
