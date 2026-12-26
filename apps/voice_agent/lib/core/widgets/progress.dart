@@ -63,7 +63,10 @@ class ProgressField extends ConsumerWidget {
     void open({bool speak = false}) => unawaited(
       sayWhatMoved(context, ref, title: title, keep: keep, speak: speak),
     );
-    return Padding(
+    // Its own node for a screen reader, apart from the history under it.
+    return Semantics(
+      container: true,
+      child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Material(
         color: Colors.transparent,
@@ -103,6 +106,7 @@ class ProgressField extends ConsumerWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -385,7 +389,9 @@ class CommitmentProgress extends ConsumerWidget {
           },
         ),
         for (final e in entries.take(30))
-          ListTile(
+          Semantics(
+            container: true,
+            child: ListTile(
             key: Key('progress-${e.id}'),
             dense: true,
             leading: Icon(
@@ -400,6 +406,7 @@ class CommitmentProgress extends ConsumerWidget {
               icon: const Icon(Icons.close),
               onPressed: () => _remove(context, port, e.id),
             ),
+          ),
           ),
       ],
     );

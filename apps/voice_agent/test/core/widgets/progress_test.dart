@@ -66,6 +66,11 @@ void main() {
     await t.pumpAndSettle();
     expect(port.calls, ['commitment r1: umówiłem się']);
     expect(find.byKey(const Key('progress-p1')), findsOneWidget);
+    // A screen reader reads the field and the sentence apart.
+    expect(
+      t.getSemantics(find.byKey(const Key('progress-field'))).label,
+      whatMoved,
+    );
     expect(c.read(progressChangesProvider), 1);
     await t.tap(find.text('Cofnij'));
     await t.pumpAndSettle();
