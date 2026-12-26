@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 
@@ -142,7 +144,7 @@ class MatterProgressView extends StatelessWidget {
                     value: p.done / total,
                     minHeight: dense ? 3 : 4,
                     backgroundColor: scheme.surfaceContainerHighest,
-                    color: p.overdue > 0 ? scheme.error : scheme.primary,
+                    color: lateColor(context, p.late) ?? scheme.primary,
                   ),
                 ),
               ),
@@ -150,7 +152,7 @@ class MatterProgressView extends StatelessWidget {
           Text(
             progressLine(p),
             style: style?.copyWith(
-              color: p.overdue > 0 ? scheme.error : scheme.onSurfaceVariant,
+              color: lateColor(context, p.late) ?? scheme.onSurfaceVariant,
             ),
           ),
           if (next != null)
@@ -296,6 +298,12 @@ class _MiniMatterRowState extends State<MiniMatterRow> {
                                 : node.children.length,
                           ),
                           style: theme.textTheme.bodySmall,
+                        ),
+                      if (m.nature != null)
+                        NatureMark(
+                          subject: NatureSubject.matter,
+                          id: m.id,
+                          nature: m.nature,
                         ),
                       if (m.moved case final moved?) MovedLine(moved),
                       MatterProgressView(matter: m, dense: true),

@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
+import 'package:pa_core/core/openings/openings_log.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -17,6 +19,7 @@ import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
+import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
@@ -61,7 +64,16 @@ Future<void> main() async {
       await windowManager.focus();
     });
   }
-  runApp(const ProviderScope(child: DeskAgentApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        openingsLogProvider.overrideWith(
+          (ref) => OpeningsLog(ref.watch(deskOpeningsPortProvider))..flush(),
+        ),
+      ],
+      child: const DeskAgentApp(),
+    ),
+  );
 }
 
 /// The desk-agent window. A desktop (macOS/Linux) client of personal-agent that

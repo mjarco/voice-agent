@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/nature.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/network/nature_port.dart';
+import 'package:pa_core/testing/fake_nature.dart';
+import 'package:pa_core/testing/fake_openings.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
+
+import 'package:desk_agent/core/nature/nature_providers.dart';
+import 'package:desk_agent/core/openings/openings_providers.dart';
+import 'package:desk_agent/core/progress/progress_providers.dart';
+import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
+import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/features/today/opened_card.dart';
+
+const _guess = Nature(
+  kind: 'deadline',
+  kindLabel: 'Termin',
+  kindBy: 'agent',
+  importance: 'high',
+  importanceLabel: 'Ważne',
+  importanceBy: 'owner',
+  fields: [NatureField(key: 'demanded_by', label: 'Kto wymaga?')],
+  needsDate: true,
+);
+
+Future<ProviderContainer> _pump(
+  WidgetTester t,
+  FakeNature pa,
+  Widget child, [
+  List<Override> more = const [],
+]) async {
+  t.view.physicalSize = const Size(1200, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final c = ProviderContainer(
+    overrides: [deskNaturePortProvider.overrideWithValue(pa), ...more],
+  );
+  addTearDown(c.dispose);
+  await t.pumpWidget(
+    UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp(home: Scaffold(body: child)),
+    ),
+  );
+  await t.pumpAndSettle();
+  return c;
+}
+
+void main() {
+  const mark = NatureMark(
+    subject: NatureSubject.commitment,
+    id: 'r1',
+    nature: _guess,
+  );
+
+  testWidgets('a guess carries a question mark; one move confirms it', (
+    t,
+  ) async {
+    final pa = FakeNature();
+    final c = await _pump(t, pa, mark);
+    expect(find.text('Termin ? · Ważne'), findsOneWidget);
+    await t.tap(find.byKey(const Key('nature-r1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nature-deadline-r1')));
+    await t.pumpAndSettle();
+    expect(pa.calls, ['commitment r1 kind=deadline']);
+    expect(c.read(progressChangesProvider), 1, reason: 'lists read again');
+
+    await t.tap(find.byKey(const Key('nature-r1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nature-low-r1')));
+    await t.pumpAndSettle();
+    expect(pa.calls.last, 'commitment r1 importance=low');
+  });
+
+  testWidgets('nothing known draws nothing', (t) async {
+    final pa = FakeNature();
+    await _pump(
+      t,
+      pa,
+      const NatureMark(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: null,
+      ),
+    );
+    expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets('a refusal is said', (t) async {
+    final pa = FakeNature();
+    await _pump(t, pa, mark);
+    await t.tap(find.byKey(const Key('nature-r1')));
+    await t.pumpAndSettle();
+    pa.error = NatureException('offline');
+    await t.tap(find.byKey(const Key('nature-idea-r1')));
+    await t.pumpAndSettle();
+    expect(find.text('Nie zapisano: offline'), findsOneWidget);
+  });
+
+  testWidgets('the page: a click on the guess, an answer with Enter and one '
+      'left by the cursor', (t) async {
+    final pa = FakeNature();
+    await _pump(
+      t,
+      pa,
+      const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ),
+    );
+    expect(find.byKey(const Key('nature-needs-date')), findsOneWidget);
+    await t.tap(find.byKey(const Key('nature-choice-deadline')));
+    await t.pumpAndSettle();
+    final answer = find.byKey(const Key('nature-answer-demanded_by'));
+    await t.enterText(answer, 'urząd');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    await t.enterText(answer, 'bank');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await t.pumpAndSettle();
+    expect(pa.calls, [
+      'matter m1 kind=deadline',
+      'matter m1 {demanded_by: urząd}',
+      'matter m1 {demanded_by: bank}',
+    ]);
+  });
+
+  testWidgets('an answer goes out when the page is left', (t) async {
+    final pa = FakeNature();
+    await _pump(
+      t,
+      pa,
+      const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: _guess,
+      ),
+    );
+    await t.enterText(
+      find.byKey(const Key('nature-answer-demanded_by')),
+      'urząd',
+    );
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    expect(pa.calls, ['matter m1 {demanded_by: urząd}']);
+  });
+
+  testWidgets('an older personal-agent offers no choice', (t) async {
+    final pa = FakeNature()
+      ..error = NatureException('Not Found', unsupported: true);
+    await _pump(
+      t,
+      pa,
+      const NatureSection(
+        subject: NatureSubject.matter,
+        id: 'm1',
+        nature: null,
+      ),
+    );
+    expect(find.byType(ChoiceChip), findsNothing);
+  });
+
+  testWidgets('a new commitment keeps what was said of it after its save', (
+    t,
+  ) async {
+    final pa = FakeNature();
+    final repo = FakeRoutinesRepository();
+    await _pump(t, pa, const RoutineFormScreen(), [
+      routinesRepositoryProvider.overrideWithValue(repo),
+      routinesClockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
+    ]);
+    await t.enterText(find.byKey(const Key('routine-name')), 'Kupić wkręty');
+    await t.ensureVisible(find.byKey(const Key('nature-choice-errand')));
+    await t.tap(find.byKey(const Key('nature-choice-errand')));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('nature-answer-occasion')),
+      'w Castoramie',
+    );
+    expect(pa.calls, isEmpty, reason: 'nothing before the save');
+    await t.tap(find.byKey(const Key('routine-save')));
+    await t.pumpAndSettle();
+    expect(pa.calls.single, endsWith('kind=errand {occasion: w Castoramie}'));
+  });
+
+  testWidgets('Ostatnio otwierane: five at first, a gone one does not open', (
+    t,
+  ) async {
+    final opened = <String>[];
+    await _pump(
+      t,
+      FakeNature(),
+      SingleChildScrollView(
+        child: OpenedCard(firstIndex: 0, onOpen: (r) => opened.add(r.id)),
+      ),
+      [
+        deskOpeningsPortProvider.overrideWithValue(
+          FakeOpenings(
+            rows: [
+              const OpenedRow(
+                kind: OpenedKind.file,
+                id: 'docs/a.md',
+                title: 'a.md',
+              ),
+              const OpenedRow(
+                kind: OpenedKind.matter,
+                id: 'm0',
+                title: 'Stara',
+                gone: true,
+              ),
+              for (var i = 1; i < 6; i++)
+                OpenedRow(kind: OpenedKind.matter, id: 'm$i', title: 'S$i'),
+            ],
+          ),
+        ),
+      ],
+    );
+    expect(find.byKey(const Key('opened-m4')), findsNothing);
+    await t.tap(find.byKey(const Key('opened-more')));
+    await t.pumpAndSettle();
+    for (final id in ['docs/a.md', 'm0', 'm5']) {
+      await t.tap(find.byKey(Key('opened-$id')));
+    }
+    expect(opened, ['docs/a.md', 'm5']);
+  });
+}

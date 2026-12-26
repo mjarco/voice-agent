@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
@@ -12,6 +15,7 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
@@ -136,7 +140,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         !proposed &&
         d.matter.hasTree &&
         d.matter.status != MatterStatus.closed;
-    return ShortcutScope(
+    return OpeningWatch(
+      kind: OpenedKind.matter,
+      id: _id,
+      child: ShortcutScope(
       key: _scopeKey,
       onRefresh: _reload,
       onNew: canNewMini ? () => _newMini(d.matter.title) : null,
@@ -198,6 +205,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             data: _body,
           ),
         ),
+      ),
       ),
     );
   }
@@ -332,6 +340,18 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     ],
                   ),
           ),
+          if (!proposed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: NatureSection(
+                  subject: NatureSubject.matter,
+                  id: _id,
+                  nature: m.nature,
+                ),
+              ),
+            ),
           _field(
             'next-step',
             'Następny krok',
@@ -576,7 +596,6 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   );
 
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
-    final scheme = Theme.of(context).colorScheme;
     return ListTile(
       key: Key('matter-task-${t.id}'),
       dense: true,
@@ -584,14 +603,26 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       leading: SizedBox(
         width: 110,
         child: Text(
-          t.overdue ? '! ${t.when}' : t.when,
-          style: t.overdue
-              ? TextStyle(color: scheme.error, fontWeight: FontWeight.bold)
+          t.late.isLate ? '! ${t.when}' : t.when,
+          style: t.late.isLate
+              ? TextStyle(
+                  color: lateColor(context, t.late),
+                  fontWeight: FontWeight.bold,
+                )
               : null,
         ),
       ),
       title: Text(t.routine.name),
-      subtitle: t.routine.moved == null ? null : MovedLine(t.routine.moved!),
+      subtitle: CommitmentSubtitle.maybe(
+        moved: t.routine.moved,
+        mark: t.routine.nature == null
+            ? null
+            : NatureMark(
+                subject: NatureSubject.commitment,
+                id: t.id,
+                nature: t.routine.nature,
+              ),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

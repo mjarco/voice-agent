@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/openings/opening_watch.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
@@ -12,6 +15,7 @@ import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
@@ -104,9 +108,13 @@ class RoutineDetailScreen extends ConsumerWidget {
 
   // ⌘R reads the routine again (A29).
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ShortcutScope(
-    onRefresh: () => ref.invalidate(routineDetailProvider(routineId)),
-    child: _page(context, ref),
+  Widget build(BuildContext context, WidgetRef ref) => OpeningWatch(
+    kind: OpenedKind.commitment,
+    id: routineId,
+    child: ShortcutScope(
+      onRefresh: () => ref.invalidate(routineDetailProvider(routineId)),
+      child: _page(context, ref),
+    ),
   );
 
   Widget _page(BuildContext context, WidgetRef ref) {
@@ -231,7 +239,15 @@ class RoutineDetailScreen extends ConsumerWidget {
               style: theme.textTheme.bodySmall,
             ),
             if (r.moved case final m?) MovedLine(m),
-            const SizedBox(height: 16),
+            // PA's own triage has no kind; an ended one needs none.
+            if (live && !r.isTriage)
+              NatureSection(
+                subject: NatureSubject.commitment,
+                id: r.id,
+                nature: r.nature,
+              )
+            else
+              const SizedBox(height: 16),
             Wrap(
               spacing: 8,
               runSpacing: 8,

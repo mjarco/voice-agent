@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
@@ -9,6 +10,7 @@ import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 
@@ -184,6 +186,12 @@ class _Row extends ConsumerWidget {
                   matterClosedLabel,
               ].join(' · '),
             ),
+            if (r.nature != null)
+              NatureMark(
+                subject: NatureSubject.commitment,
+                id: r.id,
+                nature: r.nature,
+              ),
             if (r.moved case final m?) MovedLine(m),
           ],
         ),

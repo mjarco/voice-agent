@@ -130,6 +130,7 @@ class CommitmentSubtitle extends StatelessWidget {
     this.noteColor,
     this.matter,
     this.moved,
+    this.mark,
   });
 
   final String? note;
@@ -137,14 +138,18 @@ class CommitmentSubtitle extends StatelessWidget {
   final Widget? matter;
   final Moved? moved;
 
+  /// Its kind and importance ([NatureMark]), before the rest of the line.
+  final Widget? mark;
+
   /// Null when there is nothing to say, so the row keeps its single line.
   static Widget? maybe({
     String? note,
     Color? noteColor,
     Widget? matter,
     Moved? moved,
+    Widget? mark,
   }) {
-    if ((note == null || note.isEmpty) && matter == null) {
+    if ((note == null || note.isEmpty) && matter == null && mark == null) {
       return moved == null ? null : MovedLine(moved);
     }
     return CommitmentSubtitle(
@@ -152,6 +157,7 @@ class CommitmentSubtitle extends StatelessWidget {
       noteColor: noteColor,
       matter: matter,
       moved: moved,
+      mark: mark,
     );
   }
 
@@ -160,6 +166,7 @@ class CommitmentSubtitle extends StatelessWidget {
     final n = note;
     final row = Row(
       children: [
+        if (mark case final k?) ...[Flexible(child: k), const SizedBox(width: 8)],
         if (n != null && n.isNotEmpty)
           Text(n, style: TextStyle(color: noteColor)),
         if (n != null && n.isNotEmpty && matter != null)

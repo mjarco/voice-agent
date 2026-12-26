@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/moved.dart';
+import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
@@ -11,7 +13,10 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/common/progress.dart';
+import 'package:desk_agent/features/today/opened_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
@@ -91,6 +96,7 @@ class _TodayBody extends ConsumerWidget {
     final pendingStart = stepIndex + (step == null ? 0 : 1);
     final mattersStart = pendingStart + pending.length;
     final movedStart = mattersStart + view.matters.items.length;
+    final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
@@ -153,12 +159,18 @@ class _TodayBody extends ConsumerWidget {
                 child: ListTile(
                   dense: true,
                   title: Text(m.title),
-                  subtitle: m.line.isEmpty && m.moved == null
+                  subtitle: m.line.isEmpty && m.moved == null && m.nature == null
                       ? null
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (m.line.isNotEmpty) Text(m.line),
+                            if (m.nature != null)
+                              NatureMark(
+                                subject: NatureSubject.matter,
+                                id: m.id,
+                                nature: m.nature,
+                              ),
                             if (m.moved case final moved?) MovedLine(moved),
                           ],
                         ),
@@ -166,7 +178,19 @@ class _TodayBody extends ConsumerWidget {
               ),
           ],
         ),
-        _MovedCard(firstIndex: movedStart),
+        _MovedCard(
+          firstIndex: movedStart,
+          onOpen: (row) => _openAgain(context, ref, switch (row.subject) {
+            MovedSubject.matter => OpenedKind.matter,
+            MovedSubject.commitment => OpenedKind.commitment,
+            MovedSubject.conversation => OpenedKind.conversation,
+          }, row.id),
+        ),
+        OpenedCard(
+          // After every row "Ostatnio ruszone" can have, with its button.
+          firstIndex: movedStart + moved + 1,
+          onOpen: (row) => _openAgain(context, ref, row.kind, row.id),
+        ),
         SectionCard(
           icon: Icons.shopping_cart_outlined,
           title: 'Zakupy',
@@ -237,7 +261,6 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final theme = Theme.of(context);
     final done = item.done;
     final skip = item.skip;
     // The task's matter, from the day's agenda (the day view has none).
@@ -277,11 +300,19 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
             dense: true,
             leading: Icon(
               item.isTask ? Icons.check_circle_outline : Icons.schedule,
-              color: item.overdue ? theme.colorScheme.error : null,
+              color: lateColor(context, item.late),
             ),
             title: Text(item.title),
             subtitle: CommitmentSubtitle.maybe(
               note: item.note,
+              noteColor: lateColor(context, item.late),
+              mark: item.nature == null || item.routineId.isEmpty
+                  ? null
+                  : NatureMark(
+                      subject: NatureSubject.commitment,
+                      id: item.routineId,
+                      nature: item.nature,
+                    ),
               moved: item.moved,
               matter: matterId == null
                   ? null
@@ -410,13 +441,54 @@ class _NextStepCard extends ConsumerWidget {
   }
 }
 
+/// Goes back to a thing of "Ostatnio ruszone" or "Ostatnio otwierane"; Dziś is
+/// read again when its page closes.
+Future<void> _openAgain(
+  BuildContext context,
+  WidgetRef ref,
+  OpenedKind kind,
+  String id,
+) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  void reread() => container.invalidate(todayProvider);
+  switch (kind) {
+    case OpenedKind.matter:
+      requestPage(ref, MatterPageRequest(id, onClosed: reread));
+    case OpenedKind.commitment:
+      requestPage(ref, RoutinePageRequest(id, onClosed: reread));
+    case OpenedKind.file:
+      openTreePath(context, ref, id, isDir: false);
+    case OpenedKind.conversation:
+      // A row carries no session, which a thread needs to go on: the
+      // conversation is found in PA's list first, as a matter's page does.
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      try {
+        final all = await ref.read(chatRepositoryProvider).listConversations();
+        final found = all.where((c) => c.conversationId == id).firstOrNull;
+        if (!context.mounted) return;
+        if (found == null) {
+          messenger?.showSnackBar(
+            const SnackBar(content: Text('Tej rozmowy już nie ma')),
+          );
+          return;
+        }
+        requestPage(ref, ConversationPageRequest(found, onClosed: reread));
+      } on Object catch (e) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('Nie otwarto rozmowy: $e')),
+        );
+      }
+  }
+}
+
 /// "Ostatnio ruszone": the way back to what was worked on lately. The first
 /// [_shown] rows, the rest behind a button that is a row of the keys too.
 class _MovedCard extends ConsumerStatefulWidget {
-  const _MovedCard({required this.firstIndex});
+  const _MovedCard({required this.firstIndex, required this.onOpen});
 
   /// The first row's place for the list keys.
   final int firstIndex;
+  final void Function(MovedRow row) onOpen;
 
   @override
   ConsumerState<_MovedCard> createState() => _MovedCardState();
@@ -425,37 +497,6 @@ class _MovedCard extends ConsumerStatefulWidget {
 class _MovedCardState extends ConsumerState<_MovedCard> {
   static const _shown = 5;
   bool _all = false;
-
-  Future<void> _open(MovedRow row) async {
-    final container = ProviderScope.containerOf(context, listen: false);
-    void reread() => container.invalidate(todayProvider);
-    switch (row.subject) {
-      case MovedSubject.matter:
-        requestPage(ref, MatterPageRequest(row.id, onClosed: reread));
-      case MovedSubject.commitment:
-        requestPage(ref, RoutinePageRequest(row.id, onClosed: reread));
-      case MovedSubject.conversation:
-        // A row carries no session, which a thread needs to go on: the
-        // conversation is found in PA's list first, as a matter's page does.
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        try {
-          final all = await ref.read(chatRepositoryProvider).listConversations();
-          final found = all.where((c) => c.conversationId == row.id).firstOrNull;
-          if (!mounted) return;
-          if (found == null) {
-            messenger?.showSnackBar(
-              const SnackBar(content: Text('Tej rozmowy już nie ma')),
-            );
-            return;
-          }
-          requestPage(ref, ConversationPageRequest(found, onClosed: reread));
-        } on Object catch (e) {
-          messenger?.showSnackBar(
-            SnackBar(content: Text('Nie otwarto rozmowy: $e')),
-          );
-        }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -474,7 +515,7 @@ class _MovedCardState extends ConsumerState<_MovedCard> {
           KeyRow(
             index: widget.firstIndex + i,
             id: 'moved-${row.subject.name}-${row.id}',
-            onOpen: () => _open(row),
+            onOpen: () => widget.onOpen(row),
             child: ListTile(
               key: Key('moved-${row.id}'),
               dense: true,
@@ -495,7 +536,7 @@ class _MovedCardState extends ConsumerState<_MovedCard> {
                           ? null
                           : TextStyle(color: color),
                     ),
-              onTap: () => _open(row),
+              onTap: () => widget.onOpen(row),
             ),
           ),
         if (more > 0)

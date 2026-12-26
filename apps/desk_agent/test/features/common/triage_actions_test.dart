@@ -9,6 +9,12 @@ import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
 class _Port implements TriagePort {
+  final letGoCalls = <(String, String)>[];
+
+  @override
+  Future<void> letGo(String id, String text) async =>
+      letGoCalls.add((id, text));
+
   final movedCalls = <(String, String)>[];
 
   @override
@@ -130,6 +136,39 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Ten triaż jest już zamknięty'), findsOneWidget);
     expect(find.text('wysłałem'), findsOneWidget);
+  });
+
+  testWidgets('an idea asks its own question and may be let go; another kind '
+      'may not', (t) async {
+    final port = _Port();
+    final c = ProviderContainer(
+        overrides: [deskTriagePortProvider.overrideWithValue(port)]);
+    addTearDown(c.dispose);
+    final idea = Triage.fromMap(const {
+      'id': 't1',
+      'subject_kind': 'task',
+      'title': 'Obraz na ścianę',
+      'open': true,
+      'question': 'Nadal cię to ciągnie?',
+      'can_let_go': true,
+    });
+    await t.pumpWidget(_host(c, idea));
+    expect(find.textContaining('Nadal cię to ciągnie?'), findsOneWidget);
+    await t.tap(find.byKey(const Key('triage-let-go-t1')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Anuluj'));
+    await t.pumpAndSettle();
+    expect(port.letGoCalls, isEmpty, reason: 'asked first');
+    await t.tap(find.byKey(const Key('triage-let-go-t1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('let-go-text')), ' już nie ');
+    await t.tap(find.byKey(const Key('let-go-send')));
+    await t.pumpAndSettle();
+    expect(port.letGoCalls, [('t1', 'już nie')]);
+    expect(find.text('Odpuszczone: Obraz na ścianę'), findsOneWidget);
+
+    await t.pumpWidget(_host(c, _loose()));
+    expect(find.byKey(const Key('triage-let-go-t1')), findsNothing);
   });
 
   testWidgets('Przełóż asks why and until when, then puts it off', (t) async {

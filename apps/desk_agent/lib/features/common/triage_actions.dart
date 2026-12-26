@@ -109,6 +109,95 @@ Future<bool> triageMoved(
   return true;
 }
 
+/// "Odpuszczam": an ordinary answer for an idea. Asks why, which may stay
+/// empty, and lets the subject go: PA archives the task or closes the matter,
+/// and closes [triage].
+Future<void> letTriageGo(
+  BuildContext context,
+  WidgetRef ref,
+  Triage triage,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final port = ref.read(deskTriagePortProvider);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final why = await showDialog<String>(
+    context: context,
+    builder: (_) => _LetGoDialog(title: triage.title),
+  );
+  if (why == null) return;
+  try {
+    await port.letGo(triage.id, why);
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Odpuszczone: ${triage.title}')),
+    );
+  } on Object catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text(_triageError(e))));
+  }
+  container.read(progressChangesProvider.notifier).state++;
+}
+
+class _LetGoDialog extends StatefulWidget {
+  const _LetGoDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_LetGoDialog> createState() => _LetGoDialogState();
+}
+
+class _LetGoDialogState extends State<_LetGoDialog> {
+  final _why = TextEditingController();
+
+  @override
+  void dispose() {
+    _why.dispose();
+    super.dispose();
+  }
+
+  void _letGo() => Navigator.of(context).pop(_why.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Odpuszczasz?'),
+    content: SizedBox(
+      width: 460,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.title),
+          const SizedBox(height: 8),
+          const Text('Trafi do archiwum. Możesz do tego wrócić.'),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('let-go-text'),
+            controller: _why,
+            autofocus: true,
+            maxLength: 500,
+            textCapitalization: TextCapitalization.sentences,
+            onSubmitted: (_) => _letGo(),
+            decoration: const InputDecoration(
+              hintText: 'Dlaczego (nieobowiązkowe)',
+              counterText: '',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Anuluj'),
+      ),
+      FilledButton(
+        key: const Key('let-go-send'),
+        onPressed: _letGo,
+        child: const Text('Odpuszczam'),
+      ),
+    ],
+  );
+}
+
 String _triageError(Object e) => switch (e) {
       TriageException(unsupported: true) =>
         'Ten personal-agent jest starszy i nie zna tej odpowiedzi',
@@ -274,7 +363,11 @@ class TriageButtons extends ConsumerWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 8,
         children: [
-          Text('Triaż: ${triage.why(DateTime.now())}',
+          Text(
+              [
+                'Triaż: ${triage.why(DateTime.now())}',
+                if (triage.question.isNotEmpty) triage.question,
+              ].join(' · '),
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.tertiary)),
           TextButton.icon(
@@ -291,6 +384,13 @@ class TriageButtons extends ConsumerWidget {
             icon: const Icon(Icons.trending_up, size: 18),
             label: const Text('To się ruszyło'),
           ),
+          if (triage.canLetGo)
+            TextButton.icon(
+              key: Key('triage-let-go-${triage.id}'),
+              onPressed: () => letTriageGo(context, ref, triage),
+              icon: const Icon(Icons.air, size: 18),
+              label: const Text('Odpuszczam'),
+            ),
           TextButton.icon(
             key: Key('triage-postpone-${triage.id}'),
             onPressed: () async {
