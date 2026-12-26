@@ -8,6 +8,7 @@ import 'package:pa_core/core/network/triage_port.dart';
 import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 
 /// The owner's first line of a triage talk: PA's first question answers it.
 const triageStarter = 'Triaż: zajmijmy się tą sprawą.';
@@ -95,6 +96,23 @@ Future<bool> postponeTriage(
     if (e.closed) ref.read(agendaChangesProvider.notifier).state++;
     return false;
   }
+}
+
+/// "To się ruszyło": asks what was done already and answers [triage] with
+/// it. PA keeps the sentence on the triage's subject and closes the triage;
+/// true when it did.
+Future<bool> triageMoved(BuildContext context, WidgetRef ref, Triage triage) {
+  final port = ref.read(triagePortProvider);
+  return sayWhatMoved(
+    context,
+    ref,
+    title: triage.title,
+    type: false,
+    keep: (text) async {
+      await port.moved(triage.id, text);
+      return null;
+    },
+  );
 }
 
 String _label(DateTime d) =>
@@ -247,7 +265,8 @@ class _TriagePostponeSheetState extends State<TriagePostponeSheet> {
 }
 
 /// The bar of an open triage on Sprawa and on its thread: why PA took the
-/// matter, "Porozmawiaj" (off on the thread itself) and "Przełóż".
+/// matter, "Porozmawiaj" (off on the thread itself), "To się ruszyło" and
+/// "Przełóż".
 class TriageBar extends ConsumerWidget {
   const TriageBar({super.key, required this.matterId, this.talk = true});
 
@@ -266,21 +285,35 @@ class TriageBar extends ConsumerWidget {
       key: const Key('triage-bar'),
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.psychology_alt_outlined),
-          const SizedBox(width: 12),
-          Expanded(child: Text('Triaż · ${triage.why(now)}')),
-          if (talk)
-            TextButton(
-              key: const Key('triage-talk'),
-              onPressed: () => openTriageTalk(context, ref, triage),
-              child: const Text('Porozmawiaj'),
-            ),
-          TextButton(
-            key: const Key('triage-postpone'),
-            onPressed: () => postponeTriage(context, ref, triage),
-            child: const Text('Przełóż'),
+          Row(
+            children: [
+              const Icon(Icons.psychology_alt_outlined),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Triaż · ${triage.why(now)}')),
+            ],
+          ),
+          Wrap(
+            children: [
+              if (talk)
+                TextButton(
+                  key: const Key('triage-talk'),
+                  onPressed: () => openTriageTalk(context, ref, triage),
+                  child: const Text('Porozmawiaj'),
+                ),
+              TextButton(
+                key: const Key('triage-moved'),
+                onPressed: () => triageMoved(context, ref, triage),
+                child: const Text('To się ruszyło'),
+              ),
+              TextButton(
+                key: const Key('triage-postpone'),
+                onPressed: () => postponeTriage(context, ref, triage),
+                child: const Text('Przełóż'),
+              ),
+            ],
           ),
         ],
       ),

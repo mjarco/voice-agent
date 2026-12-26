@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
@@ -303,8 +305,9 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
   /// saved edit changes the row, so the day is read again and the routines'
   /// section is told.
   Future<void> _handleEdit(AgendaRoutineItem item) async {
-    final saved = await context
-        .push<Routine>('/agenda/routines/${item.routineId}/edit');
+    final saved = await context.push<Routine>(
+      '/agenda/routines/${item.routineId}/edit',
+    );
     if (!mounted || saved == null) return;
     ref.read(agendaNotifierProvider.notifier).refresh();
     ref.read(agendaTickedProvider.notifier).state++;
@@ -554,6 +557,23 @@ class _MeetingTile extends StatelessWidget {
 /// A routine due: a recurring one's day or a one-off task in its window.
 /// Swiping skips it; the expanded row lists its steps, ticks it off and
 /// opens its form.
+/// A task's subtitle with what moved lately under it.
+class _WithMoved extends StatelessWidget {
+  const _WithMoved({required this.moved, required this.child});
+  final Moved? moved;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = moved;
+    if (m == null) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [child, MovedLine(m)],
+    );
+  }
+}
+
 class _RoutineItemTile extends ConsumerWidget {
   const _RoutineItemTile({
     required this.item,
@@ -606,30 +626,33 @@ class _RoutineItemTile extends ConsumerWidget {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
         title: Text(item.routineName),
-        subtitle: Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (item.startTime != null) Text(item.startTime!),
-            _StatusBadge(
-              label: triage != null
-                  ? 'triaż'
-                  : item.isOneOff
-                  ? 'task'
-                  : 'routine',
-            ),
-            if (triage != null) Text(triage.why(DateTime.now())),
-            if (item.isOneOff && window != null)
-              Text(
-                window.describeFrom(item.scheduledFor),
-                key: Key('routine-window-${item.routineId}'),
-              )
-            else if (item.overdue)
-              Text(
-                'since ${item.scheduledFor}',
-                key: Key('routine-since-${item.routineId}'),
+        subtitle: _WithMoved(
+          moved: item.moved,
+          child: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (item.startTime != null) Text(item.startTime!),
+              _StatusBadge(
+                label: triage != null
+                    ? 'triaż'
+                    : item.isOneOff
+                    ? 'task'
+                    : 'routine',
               ),
-          ],
+              if (triage != null) Text(triage.why(DateTime.now())),
+              if (item.isOneOff && window != null)
+                Text(
+                  window.describeFrom(item.scheduledFor),
+                  key: Key('routine-window-${item.routineId}'),
+                )
+              else if (item.overdue)
+                Text(
+                  'since ${item.scheduledFor}',
+                  key: Key('routine-since-${item.routineId}'),
+                ),
+            ],
+          ),
         ),
         children: [
           ...item.steps.map(
@@ -650,6 +673,12 @@ class _RoutineItemTile extends ConsumerWidget {
                     onPressed: () => openTriageTalk(context, ref, triage),
                     icon: const Icon(Icons.forum_outlined),
                     label: const Text('Porozmawiaj'),
+                  ),
+                  OutlinedButton.icon(
+                    key: Key('triage-moved-${triage.id}'),
+                    onPressed: () => triageMoved(context, ref, triage),
+                    icon: const Icon(Icons.trending_up),
+                    label: const Text('To się ruszyło'),
                   ),
                   OutlinedButton.icon(
                     key: Key('triage-postpone-${triage.id}'),

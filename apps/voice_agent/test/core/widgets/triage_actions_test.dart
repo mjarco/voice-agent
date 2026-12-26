@@ -48,6 +48,20 @@ Widget _app(_Port port, Widget child) => ProviderScope(
     );
 
 void main() {
+  testWidgets('To się ruszyło answers with a sentence', (tester) async {
+    final port = _Port([_t]);
+    await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('triage-moved')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('what-moved-text')), 'kupiłem kran');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('what-moved-save')));
+    await tester.pumpAndSettle();
+    expect(port.movedCalls, [('t1', 'kupiłem kran')]);
+    expect(find.text('Zapisane, triaż zamknięty'), findsOneWidget);
+  });
+
   testWidgets('Przełóż waits for a reason and a day, then puts it off', (tester) async {
     final port = _Port([_t]);
     await tester.pumpWidget(_app(port, const TriageBar(matterId: 'm1')));

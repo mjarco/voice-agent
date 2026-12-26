@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/network/progress_port.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_notifier.dart';
@@ -82,6 +85,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
     // A turn answered, said here or written in a thread opened from here,
     // may have written into the matter.
     ref.listen<int>(agentTurnsProvider, (_, _) => unawaited(_refresh()));
+    ref.listen<int>(progressChangesProvider, (_, _) => unawaited(_refresh()));
 
     return Scaffold(
       appBar: AppBar(
@@ -158,6 +162,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
                 statusLine(m, _now()),
                 key: const Key('matter-status'),
               ),
+              subtitle: m.moved == null ? null : MovedLine(m.moved!),
               trailing: proposed
                   ? null
                   : PopupMenuButton<MatterStatus>(
@@ -198,6 +203,15 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
             ),
           ],
         ),
+        if (!proposed)
+          ProgressField(
+            title: m.title,
+            keep: (text) async {
+              final port = ref.read(progressPortProvider);
+              final id = await port.sayOnMatter(m.id, text);
+              return () => port.undoOnMatter(m.id, id);
+            },
+          ),
         if (!proposed) ..._agenda(),
         _Header(
           text: 'Historia',
@@ -331,6 +345,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
           ),
         ),
         title: Text(t.routine.name),
+        subtitle: t.routine.moved == null ? null : MovedLine(t.routine.moved!),
         onTap: () => context.push('/routine/${t.id}'),
       ),
     );

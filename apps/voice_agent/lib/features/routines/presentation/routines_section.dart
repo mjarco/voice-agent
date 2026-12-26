@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_state.dart';
@@ -243,6 +244,7 @@ class _RoutineCard extends StatelessWidget {
                       key: Key('routine-schedule-${routine.id}'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (routine.moved case final m?) MovedLine(m),
                     if (routine.isRecurring &&
                         routine.nextDue != null &&
                         !routine.ended)

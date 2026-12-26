@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
+import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_notifier.dart';
@@ -36,6 +38,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
         ref.watch(routineDetailNotifierProvider(widget.routineId));
     final notifier =
         ref.read(routineDetailNotifierProvider(widget.routineId).notifier);
+    ref.listen<int>(progressChangesProvider, (_, _) => notifier.refresh());
 
     return Scaffold(
       appBar: AppBar(
@@ -82,6 +85,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
             routine: routine,
             today: formatRoutineDay(ref.read(routinesClockProvider)()),
           ),
+          CommitmentProgress(routineId: routine.id, title: routine.name),
           if (routine.steps.isNotEmpty) ...[
             const Divider(),
             _StepsSection(steps: routine.steps),
@@ -335,6 +339,7 @@ class _StatusSection extends StatelessWidget {
             Text('Next: ${routine.nextDue}',
                 key: const Key('detail-next-due'),
                 style: Theme.of(context).textTheme.bodyMedium),
+          if (routine.moved case final m?) MovedLine(m),
         ],
       ),
     );
