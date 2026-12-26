@@ -71,6 +71,8 @@ class ApiMattersRepository implements MattersRepository {
     MatterStatus? status,
     String? nextStep,
     String? waitingFor,
+    bool? standing,
+    String? stateLine,
   }) async {
     final result = await _apiClient.patch('/matters/$id', data: {
       'title': ?title,
@@ -78,6 +80,8 @@ class ApiMattersRepository implements MattersRepository {
       'status': ?status?.toJson(),
       'next_step': ?nextStep,
       'waiting_for': ?waitingFor,
+      'standing': ?standing,
+      'state_line': ?stateLine,
       'source': _source,
     });
     return _detail(result);

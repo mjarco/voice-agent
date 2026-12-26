@@ -94,6 +94,7 @@ and focused on a single decision. See any existing ADR for reference.
 | [ADR-NET-009](ADR-NET-009-diet-subject-and-meal-card.md) | The diet's screens are Jedzenie; a meal a reply logged stands as a card with Popraw and Cofnij | Accepted |
 | [ADR-NET-010](ADR-NET-010-day-story-and-evening-queue.md) | The day's story and the evening queue | Accepted |
 | [ADR-NET-011](ADR-NET-011-glasses-documents.md) | voice-agent writes documents for the glasses: a shop's arrival, a meal with its Cofnij, an utterance queued | Accepted |
+| [ADR-NET-012](ADR-NET-012-pinned-matters-and-chat-settings.md) | Pinned matters first on Dziś of both apps; each chat's tools and instructions set in desk-agent | Accepted |
 
 ### NOTIF — Local Notifications
 

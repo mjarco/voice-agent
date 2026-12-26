@@ -88,17 +88,31 @@ class _TodayBody extends ConsumerWidget {
         ref.watch(eveningPendingProvider).valueOrNull ??
         const <PendingUtterance>[];
     // One sequence for the list keys, in the order the blocks stand (A28
-    // D5): the agenda, the next step, the words for the evening, the
+    // D5): the pinned matters (ADR-CORE-158 of personal-agent), the agenda,
+    // the next step, the words for the evening, the
     // matters, what moved lately. A row's buttons are its reactions, reached by Tab on the row
     // under the cursor (D4); an open triage's two buttons belong to its
     // commitment's row.
+    final pinned = view.matters.pinned;
     final agenda = view.agenda.items;
+    final agendaStart = pinned.length;
     final step = view.nextStep;
-    final stepIndex = agenda.length;
+    final stepIndex = agendaStart + agenda.length;
     final pendingStart = stepIndex + (step == null ? 0 : 1);
     final mattersStart = pendingStart + pending.length;
     final movedStart = mattersStart + view.matters.items.length;
     final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
+    void openMatter(String id) {
+      final container = ProviderScope.containerOf(context, listen: false);
+      requestPage(
+        ref,
+        MatterPageRequest(
+          id,
+          onClosed: () => container.invalidate(todayProvider),
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
@@ -107,6 +121,26 @@ class _TodayBody extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(view.title, style: theme.textTheme.titleLarge),
           ),
+        // First on the page, whatever their activity, each with its line of
+        // state; Enter opens the matter (its history and its chat).
+        if (pinned.isNotEmpty)
+          SectionCard(
+            icon: Icons.push_pin_outlined,
+            title: 'Przypięte',
+            children: [
+              for (final (i, m) in pinned.indexed)
+                KeyRow(
+                  index: i,
+                  id: 'pinned-${m.id}',
+                  onOpen: () => openMatter(m.id),
+                  child: ListTile(
+                    dense: true,
+                    title: Text(m.title),
+                    subtitle: m.line.isEmpty ? null : Text(m.line),
+                  ),
+                ),
+            ],
+          ),
         SectionCard(
           icon: Icons.event_note_outlined,
           title: 'Agenda',
@@ -114,7 +148,7 @@ class _TodayBody extends ConsumerWidget {
           children: [
             for (final (i, item) in agenda.indexed)
               _AgendaTile(
-                index: i,
+                index: agendaStart + i,
                 item: item,
                 triage: triages[item.routineId],
               ),
@@ -145,19 +179,7 @@ class _TodayBody extends ConsumerWidget {
               KeyRow(
                 index: mattersStart + i,
                 id: 'matter-${m.id}',
-                onOpen: () {
-                  final container = ProviderScope.containerOf(
-                    context,
-                    listen: false,
-                  );
-                  requestPage(
-                    ref,
-                    MatterPageRequest(
-                      m.id,
-                      onClosed: () => container.invalidate(todayProvider),
-                    ),
-                  );
-                },
+                onOpen: () => openMatter(m.id),
                 child: ListTile(
                   dense: true,
                   title: Text(m.title),

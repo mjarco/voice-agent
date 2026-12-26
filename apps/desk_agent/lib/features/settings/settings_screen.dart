@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
+import 'package:desk_agent/features/common/chat_settings_dialog.dart';
+import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 
 import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -111,6 +113,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const Divider(height: 48),
               const _RemindersSection(),
               const Divider(height: 48),
+              const _ChatsSection(),
+              const Divider(height: 48),
               const _StartSection(),
             ],
           ),
@@ -177,6 +181,39 @@ class _RemindersSection extends ConsumerWidget {
         ),
         Text(
           'Na ile minut przed startem zadzwonić. 0 = w momencie startu.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+/// The tools and the owner's instructions of the chats Dzień and Jedzenie
+/// (personal-agent's ADR-CHAT-159); a matter's chat is set on its page.
+class _ChatsSection extends StatelessWidget {
+  const _ChatsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Rozmowy', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        for (final (key, chat, title, subtitle) in const [
+          ('day', DayChat(), 'Dzień', 'Rozmowa o całym dniu, w Rozmowach i z telefonu.'),
+          ('diet', DietChat(), 'Jedzenie', 'Rozmowa w Jedzeniu: posiłki, menu, cel.'),
+        ])
+          ListTile(
+            key: Key('settings-chat-$key'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            subtitle: Text(subtitle),
+            trailing: const Icon(Icons.tune),
+            onTap: () => showChatSettings(context, chat: chat, title: 'Rozmowa: $title'),
+          ),
+        Text(
+          'Narzędzia i instrukcje rozmowy o sprawie ustawiasz na stronie sprawy.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

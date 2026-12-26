@@ -158,7 +158,7 @@ class _TextDialogState extends State<_TextDialog> {
           controller: _controller,
           autofocus: true,
           minLines: widget.multiline ? 3 : 1,
-          maxLines: widget.multiline ? 8 : 1,
+          maxLines: widget.multiline ? 16 : 1,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(hintText: widget.hint),
           onSubmitted: widget.multiline ? null : (_) => _save(),

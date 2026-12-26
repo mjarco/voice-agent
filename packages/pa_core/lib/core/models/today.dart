@@ -364,16 +364,23 @@ class TodayMatters {
     required this.inProgress,
     required this.items,
     required this.more,
+    this.pinned = const [],
   });
 
   final int inProgress;
   final List<TodayMatter> items;
   final int more;
 
+  /// The matters pinned on Dziś (personal-agent's ADR-CORE-158), shown first
+  /// whatever their activity, each with its line of state; not repeated in
+  /// [items]. Empty from an older server.
+  final List<TodayMatter> pinned;
+
   factory TodayMatters.fromMap(Map<String, dynamic> m) => TodayMatters(
         inProgress: (m['in_progress'] as num?)?.toInt() ?? 0,
         items: [for (final e in _list(m['items'])) TodayMatter.fromMap(e)],
         more: (m['more'] as num?)?.toInt() ?? 0,
+        pinned: [for (final e in _list(m['pinned'])) TodayMatter.fromMap(e)],
       );
 }
 
@@ -384,11 +391,16 @@ class TodayMatter {
     required this.line,
     this.moved,
     this.nature,
+    this.lineAt,
   });
 
   final String id;
   final String title;
   final String line;
+
+  /// When a pinned matter's line of state was written; null for a line taken
+  /// from its history.
+  final DateTime? lineAt;
 
   /// Its last move of the past week; null when nothing moved.
   final Moved? moved;
@@ -403,6 +415,7 @@ class TodayMatter {
         line: m['line'] as String? ?? '',
         moved: Moved.tryFromMap(m['moved']),
         nature: Nature.tryFromMap(m['nature']),
+        lineAt: DateTime.tryParse(m['line_at'] as String? ?? '')?.toLocal(),
       );
 }
 

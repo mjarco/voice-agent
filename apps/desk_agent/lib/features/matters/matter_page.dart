@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/network/nature_port.dart';
@@ -9,6 +10,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -181,6 +183,32 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 icon: const Icon(Icons.refresh),
                 onPressed: _reload,
               ),
+              // Pinned on Dziś (personal-agent's ADR-CORE-158): first on the
+              // start screen, with its line of state.
+              if (d != null && !proposed && d.matter.status != MatterStatus.closed)
+                IconButton(
+                  key: const Key('matter-pin'),
+                  tooltip: d.matter.standing ? 'Odepnij z Dziś' : 'Przypnij na Dziś',
+                  isSelected: d.matter.standing,
+                  icon: const Icon(Icons.push_pin_outlined),
+                  selectedIcon: const Icon(Icons.push_pin),
+                  onPressed: () => _run(
+                    d.matter.standing ? 'odpiąć' : 'przypiąć',
+                    (r) => r.editMatter(_id, standing: !d.matter.standing),
+                  ),
+                ),
+              // Its chat's tools and the owner's instructions (ADR-CHAT-159).
+              if (d != null && !proposed)
+                IconButton(
+                  key: const Key('matter-chat-settings'),
+                  tooltip: 'Ustawienia rozmowy o sprawie',
+                  icon: const Icon(Icons.tune),
+                  onPressed: () => showChatSettings(
+                    context,
+                    chat: MatterChat(_id),
+                    title: 'Rozmowa o sprawie: ${d.matter.title}',
+                  ),
+                ),
               // An older PA has no tree (no move route): not offered (A27).
               if (d != null && !proposed && d.matter.hasTree)
                 IconButton(
@@ -353,6 +381,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   nature: m.nature,
                 ),
               ),
+            ),
+          // A pinned matter's line on Dziś; its agent keeps it, the owner
+          // may correct it.
+          if (m.standing)
+            _field(
+              'state-line',
+              'Linijka stanu na Dziś',
+              m.stateLine,
+              (r, v) => r.editMatter(_id, stateLine: v),
             ),
           _field(
             'next-step',
@@ -1087,7 +1124,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       context,
       title: 'Dodaj wpis',
       multiline: true,
-      hint: 'Co się wydarzyło, jednym zdaniem',
+      // A report (a workout, a lesson) is one entry, kept whole (ADR-CORE-158).
+      hint: 'Co się wydarzyło: jedno zdanie albo cała relacja',
     );
     if (text == null || text.isEmpty || !mounted) return;
     await _run('dodać wpisu', (r) => r.addEntry(_id, text));
