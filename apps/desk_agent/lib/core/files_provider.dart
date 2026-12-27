@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/data/api_files_repository.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 /// The owner's file tree in personal-agent (F5, ADR-API-144/145/146): `docs`
@@ -17,13 +18,19 @@ final filesRepositoryProvider = Provider<FilesRepository>(
 /// A folder of the tree; `''` is the top with its two roots.
 final folderListingProvider = FutureProvider.autoDispose
     .family<FolderListing, String>(
-      (ref, path) => ref.watch(filesRepositoryProvider).list(path),
+      (ref, path) {
+        watchAreas(ref, [PaArea.files]);
+        return ref.watch(filesRepositoryProvider).list(path);
+      },
     );
 
 /// The folder of a matter or a commitment (path null while it has none).
 final ownerFolderProvider = FutureProvider.autoDispose
     .family<OwnerFolder, FilesOwner>(
-      (ref, owner) => ref.watch(filesRepositoryProvider).folderOf(owner),
+      (ref, owner) {
+        watchAreas(ref, [PaArea.files]);
+        return ref.watch(filesRepositoryProvider).folderOf(owner);
+      },
     );
 
 /// A file's bytes, for an image in a markdown file and the image page.

@@ -387,6 +387,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('matters-new')));
       await t.pumpAndSettle();
+      // The button makes the matter: "Utwórz", not "Otwórz".
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('matter-form-save')),
+          matching: find.text('Utwórz'),
+        ),
+        findsOneWidget,
+      );
       await t.tap(find.byKey(const Key('matter-form-save')));
       await t.pump();
       expect(find.text('Sprawa potrzebuje tytułu'), findsOneWidget);
@@ -550,7 +558,8 @@ void main() {
       expect(find.byKey(const Key('matter-mini-block')), findsOneWidget);
     });
 
-    testWidgets('⌘N opens a mini matter on the page; ↓ Enter opens a mini '
+    testWidgets('⌘N adds a task on the page, ⌘⇧N opens a mini matter; ↓ '
+        'Enter opens a mini '
         "matter, then the history's conversations follow (A24 keys)", (
       t,
     ) async {
@@ -576,6 +585,11 @@ void main() {
       );
       await t.pumpAndSettle();
       await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.text('Dodaj zadanie'), findsWidgets);
+      expect(find.text('Nowa mini sprawa w: Prezenty'), findsNothing);
+      await t.tap(find.text('Anuluj'));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
       expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
       await t.tap(find.text('Anuluj'));
       await t.pumpAndSettle();
@@ -591,7 +605,30 @@ void main() {
       expect(find.byKey(const Key('matter-path-root')), findsOneWidget);
     });
 
-    testWidgets('a closed matter takes no ⌘N', (t) async {
+    testWidgets('"Zamknij sprawę" closes after a yes; a closed one opens '
+        'again', (t) async {
+      final repo = treePage();
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-reopen')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-close')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-close-dialog')), findsOneWidget);
+      await t.tap(find.text('Zamknij'));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('edit root'));
+      expect(repo.calls.last, contains('status=closed'));
+      expect(find.byKey(const Key('matter-close')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-reopen')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('status=active'));
+      expect(find.byKey(const Key('matter-close')), findsOneWidget);
+    });
+
+    testWidgets('a closed matter takes no ⌘⇧N', (t) async {
       final repo = treePage();
       final c = _m(
         'root',
@@ -611,7 +648,7 @@ void main() {
         await _host(repo, home: const MatterPage(matterId: 'root')),
       );
       await t.pumpAndSettle();
-      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
       expect(find.textContaining('Nowa mini sprawa'), findsNothing);
     });
 
@@ -866,6 +903,19 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.calls, ['entry m1 Glazurnik oddzwoni', 'delete-entry m1 e1']);
       expect(find.text('Byłem w sklepie'), findsNothing);
+    });
+
+    testWidgets("a task's name stops at PA's 120 characters", (t) async {
+      final repo = await open(t);
+      await t.tap(find.byKey(const Key('matter-add-task')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('matter-task-name')), 'a' * 130);
+      await t.pump();
+      expect(find.text('120/120'), findsOneWidget);
+      await t.tap(find.byKey(const Key('matter-task-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('a' * 120));
+      expect(repo.calls.last, isNot(contains('a' * 121)));
     });
 
     testWidgets('a task is added with a day, ticked off and undone', (t) async {

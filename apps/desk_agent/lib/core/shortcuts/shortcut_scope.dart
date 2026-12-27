@@ -17,6 +17,8 @@ class ShortcutScope extends ConsumerStatefulWidget {
   const ShortcutScope({
     super.key,
     this.onNew,
+    this.onNewOther,
+    this.newOtherLabel,
     this.onFocusField,
     this.onRefresh,
     this.onFavourite,
@@ -51,6 +53,10 @@ class ShortcutScope extends ConsumerStatefulWidget {
 
   /// ⌘N: something new in the section.
   final VoidCallback? onNew;
+
+  /// ⌘⇧N: the second kind of new thing here, and its name for ⌘/ and ⌘K.
+  final VoidCallback? onNewOther;
+  final String? newOtherLabel;
 
   /// ⌘L: the cursor to the conversation field or the add field.
   final VoidCallback? onFocusField;

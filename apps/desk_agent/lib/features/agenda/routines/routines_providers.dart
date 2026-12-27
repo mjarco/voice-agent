@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
@@ -19,6 +20,7 @@ final routinesRepositoryProvider = Provider<RoutinesRepository>((ref) {
 /// Every routine, archived and ended ones too.
 final routinesProvider = FutureProvider.autoDispose<List<Routine>>((ref) {
   ref.watch(progressChangesProvider);
+  watchAreas(ref, [PaArea.commitments]);
   return ref.watch(routinesRepositoryProvider).fetchRoutines();
 });
 
@@ -29,6 +31,7 @@ final routineDetailProvider = FutureProvider.autoDispose
       id,
     ) async {
       ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.commitments]);
       final repo = ref.watch(routinesRepositoryProvider);
       final results = await Future.wait([
         repo.fetchRoutineDetail(id),

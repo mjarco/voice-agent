@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/triage.dart';
 import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/triage/data/api_triages.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
@@ -19,6 +20,7 @@ final openTriagesProvider =
     FutureProvider.autoDispose<TriagesByRoutine>((ref) async {
   // A sentence may have answered a triage.
   ref.watch(progressChangesProvider);
+  watchAreas(ref, [PaArea.matters, PaArea.commitments]);
   try {
     final list = await ref.watch(deskTriagePortProvider).open();
     return {for (final t in list) if (t.routineId.isNotEmpty) t.routineId: t};

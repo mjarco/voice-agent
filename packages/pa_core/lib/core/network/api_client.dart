@@ -301,6 +301,14 @@ class ApiClient {
 
   static String? _bodyText(dynamic data) {
     if (data == null) return null;
-    return data is String ? data : jsonEncode(data);
+    if (data is String) return data;
+    // A refused stream (an SSE route answering 4xx/5xx) carries its body as
+    // a ResponseBody, which has no JSON form: no body then.
+    if (data is ResponseBody) return null;
+    try {
+      return jsonEncode(data);
+    } on JsonUnsupportedObjectError {
+      return null;
+    }
   }
 }

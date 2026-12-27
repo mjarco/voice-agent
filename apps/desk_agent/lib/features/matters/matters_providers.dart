@@ -10,6 +10,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:pa_core/features/pins/data/api_pins_repository.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
@@ -26,6 +27,7 @@ final mattersProvider =
       ({List<MatterSummary> proposed, List<MatterSummary> matters})
     >((ref) async {
       ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.matters, PaArea.commitments]);
       final repo = ref.watch(mattersRepositoryProvider);
       final results = await Future.wait([
         repo.fetchMatters(filter: MatterFilter.proposed),
@@ -38,6 +40,7 @@ final mattersProvider =
 final matterDetailProvider = FutureProvider.autoDispose
     .family<MatterDetail, String>((ref, id) {
       ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.matters, PaArea.commitments, PaArea.conversations]);
       return ref.watch(mattersRepositoryProvider).fetchMatter(id);
     });
 
@@ -46,6 +49,7 @@ final matterDetailProvider = FutureProvider.autoDispose
 final matterTasksProvider = FutureProvider.autoDispose
     .family<List<MatterTask>, String>((ref, id) async {
       ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.matters, PaArea.commitments]);
       final routines = await ref
           .watch(mattersRepositoryProvider)
           .fetchTasks(id);
@@ -64,6 +68,7 @@ final linkCandidatesProvider =
     FutureProvider.autoDispose<
       ({List<Routine> routines, List<PinSummary> pins})
     >((ref) async {
+      watchAreas(ref, [PaArea.commitments, PaArea.pins]);
       final client = ref.watch(apiClientProvider);
       final results = await Future.wait([
         ApiRoutinesRepository(client).fetchRoutines(),

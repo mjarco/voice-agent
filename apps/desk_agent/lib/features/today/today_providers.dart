@@ -12,6 +12,7 @@ import 'package:pa_core/features/today/data/api_today_repository.dart';
 import 'package:pa_core/features/today/domain/day_story_repository.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
@@ -27,6 +28,7 @@ final todayRepositoryProvider = Provider<TodayRepository>((ref) {
 final todayProvider = FutureProvider.autoDispose<TodayView>((ref) {
   ref.watch(dietWritesProvider);
   ref.watch(progressChangesProvider);
+  watchAreas(ref, [PaArea.matters, PaArea.commitments, PaArea.calendar, PaArea.diet, PaArea.shopping, PaArea.today, PaArea.health]);
   return ref.watch(todayRepositoryProvider).fetchToday();
 });
 
@@ -51,6 +53,7 @@ final recentlyOpenedProvider = FutureProvider.autoDispose<List<OpenedRow>>((
 ) {
   ref.watch(todayProvider);
   ref.watch(openingsChangesProvider);
+  watchAreas(ref, [PaArea.openings]);
   return ref.watch(deskOpeningsPortProvider).recent();
 });
 
@@ -63,6 +66,10 @@ final dayStoryRepositoryProvider = Provider<DayStoryRepository>((ref) {
 /// Empty when it cannot be read, so Dziś simply shows no card.
 final eveningPendingProvider =
     FutureProvider.autoDispose<List<PendingUtterance>>((ref) async {
+  // Waiting utterances live with the conversations (pending_utterances).
+  // Not "today": reading the story may write it, and its notice would
+  // read it again.
+  watchAreas(ref, const [PaArea.conversations]);
   final now = DateTime.now();
   final day = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
       '${now.day.toString().padLeft(2, '0')}';

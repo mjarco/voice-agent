@@ -90,6 +90,8 @@ class TreeImage extends ConsumerWidget {
     return ref
         .watch(fileContentProvider(path))
         .when(
+          // Keeps what it shows while it reads again (a change notice, ⌘R).
+          skipLoadingOnReload: true,
           loading: () => const SizedBox(
             width: 24,
             height: 24,

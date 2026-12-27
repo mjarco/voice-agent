@@ -3,6 +3,9 @@ import 'package:pa_core/features/money/domain/money.dart';
 
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
+import 'package:desk_agent/core/text_limit.dart';
+import 'package:pa_core/core/models/field_limits.dart';
+import 'package:flutter/services.dart';
 
 /// The controls that settle a movement, or type a new one: rodzaj, konto,
 /// konto docelowe of a transfer, kategoria (the suggested one picked),
@@ -338,6 +341,10 @@ class _MovementFormState extends State<MovementForm> {
                   child: TextField(
                     key: Key('movement-counterparty-$id'),
                     controller: _counterparty,
+                    maxLength: PaLimits.movementCounterparty,
+                    maxLengthEnforcement: MaxLengthEnforcement.none,
+                    inputFormatters: [RuneLimit(PaLimits.movementCounterparty)],
+                    buildCounter: nearLimitCounter,
                     decoration: deco('Kontrahent'),
                     onSubmitted: (_) => _save(),
                   ),
@@ -347,6 +354,10 @@ class _MovementFormState extends State<MovementForm> {
                   child: TextField(
                     key: Key('movement-note-$id'),
                     controller: _note,
+                    maxLength: PaLimits.movementNote,
+                    maxLengthEnforcement: MaxLengthEnforcement.none,
+                    inputFormatters: [RuneLimit(PaLimits.movementNote)],
+                    buildCounter: nearLimitCounter,
                     decoration: deco('Notatka'),
                     onSubmitted: (_) => _save(),
                   ),

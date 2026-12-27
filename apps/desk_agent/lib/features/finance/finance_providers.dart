@@ -6,6 +6,7 @@ import 'package:pa_core/features/finance/domain/gem.dart';
 import 'package:pa_core/features/money/data/api_money_repository.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 final financeRepositoryProvider = Provider<FinanceRepository>(
@@ -13,9 +14,10 @@ final financeRepositoryProvider = Provider<FinanceRepository>(
 );
 
 /// The ledger valued day by day (`GET /finance`).
-final financeReportProvider = FutureProvider.autoDispose<FinanceReport>(
-  (ref) => ref.watch(financeRepositoryProvider).report(),
-);
+final financeReportProvider = FutureProvider.autoDispose<FinanceReport>((ref) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref.watch(financeRepositoryProvider).report();
+});
 
 /// The ranges of the header, as the web page's presets.
 enum FinancePreset {
@@ -64,29 +66,37 @@ final gemRepositoryProvider = Provider<GemRepository>(
 );
 
 /// GEM: the rule, its last signal and the accounts against it.
-final gemReportProvider = FutureProvider.autoDispose<GemReport>(
-  (ref) => ref.watch(gemRepositoryProvider).report(),
-);
+final gemReportProvider = FutureProvider.autoDispose<GemReport>((ref) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref.watch(gemRepositoryProvider).report();
+});
 
 final moneyRepositoryProvider = Provider<MoneyRepository>(
   (ref) => ApiMoneyRepository(ref.watch(apiClientProvider)),
 );
 
-final moneyAccountsProvider = FutureProvider.autoDispose<List<MoneyAccount>>(
-  (ref) => ref.watch(moneyRepositoryProvider).accounts(),
-);
+final moneyAccountsProvider = FutureProvider.autoDispose<List<MoneyAccount>>((
+  ref,
+) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref.watch(moneyRepositoryProvider).accounts();
+});
 
 final moneyCategoriesProvider = FutureProvider.autoDispose<List<MoneyCategory>>(
-  (ref) => ref.watch(moneyRepositoryProvider).categories(),
+  (ref) {
+    watchAreas(ref, [PaArea.finance]);
+    return ref.watch(moneyRepositoryProvider).categories();
+  },
 );
 
 /// "Do doprecyzowania": the movements with something to settle.
 final clarifyMovementsProvider =
-    FutureProvider.autoDispose<List<MoneyMovement>>(
-      (ref) => ref
+    FutureProvider.autoDispose<List<MoneyMovement>>((ref) {
+      watchAreas(ref, [PaArea.finance]);
+      return ref
           .watch(moneyRepositoryProvider)
-          .movements(const MovementsQuery(clarify: true)),
-    );
+          .movements(const MovementsQuery(clarify: true));
+    });
 
 /// The month of Ruchy and Budżet, its 1st day; kept while the app runs.
 final moneyMonthProvider = StateProvider<DateTime>((ref) {
@@ -98,8 +108,11 @@ final moneyMonthProvider = StateProvider<DateTime>((ref) {
 final movementsAccountProvider = StateProvider<int?>((ref) => null);
 final movementsStateProvider = StateProvider<String?>((ref) => null);
 
-final movementsProvider = FutureProvider.autoDispose<List<MoneyMovement>>(
-  (ref) => ref
+final movementsProvider = FutureProvider.autoDispose<List<MoneyMovement>>((
+  ref,
+) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref
       .watch(moneyRepositoryProvider)
       .movements(
         MovementsQuery.month(
@@ -107,13 +120,15 @@ final movementsProvider = FutureProvider.autoDispose<List<MoneyMovement>>(
           accountId: ref.watch(movementsAccountProvider),
           state: ref.watch(movementsStateProvider),
         ),
-      ),
-);
+      );
+});
 
-final budgetProvider = FutureProvider.autoDispose<Budget>(
-  (ref) =>
-      ref.watch(moneyRepositoryProvider).budget(ref.watch(moneyMonthProvider)),
-);
+final budgetProvider = FutureProvider.autoDispose<Budget>((ref) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref
+      .watch(moneyRepositoryProvider)
+      .budget(ref.watch(moneyMonthProvider));
+});
 
 /// After a write to the ledger: everything that shows it reads again.
 void moneyChangedBy(void Function(ProviderOrFamily) invalidate) {

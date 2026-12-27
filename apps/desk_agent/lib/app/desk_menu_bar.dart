@@ -152,6 +152,7 @@ List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
       label: 'Sekcja',
       menus: [
         item(of(DeskCommand.newItem)),
+        item(of(DeskCommand.newOther)),
         item(of(DeskCommand.focusField)),
         item(of(DeskCommand.submit)),
         item(of(DeskCommand.refresh)),
