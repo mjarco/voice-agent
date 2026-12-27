@@ -76,6 +76,19 @@ enum DeskCommand {
   textBigger,
   textSmaller,
   textNormal,
+
+  /// ⌘T: a new tab, with the ⌘K picker open (Z2 D6).
+  newTab,
+
+  /// ⌘W: close the tab shown (not with an unsaved edit, not the last).
+  closeTab,
+
+  /// ⇧⌘] (⌘}) and ⇧⌘[ (⌘{): the next and the previous tab, round.
+  nextTab,
+  previousTab,
+
+  /// ⇧⌘T: the tab closed last, back.
+  reopenTab,
 }
 
 /// The intent every desk shortcut sends: [command], and for a section switch
@@ -124,6 +137,7 @@ enum DeskShortcutGroup {
   list('Lista'),
   answer('Odpowiedź agenta'),
   view('Widok'),
+  tabs('Zakładki'),
   window('Okno');
 
   const DeskShortcutGroup(this.label);
@@ -340,6 +354,50 @@ final List<DeskShortcut> deskShortcuts = [
     DeskShortcutGroup.view,
   ),
   const DeskShortcut(
+    // A held key opens one tab, closes one (Z2 D7).
+    SingleActivator(
+      LogicalKeyboardKey.keyT,
+      meta: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.newTab),
+    'Nowa zakładka',
+    DeskShortcutGroup.tabs,
+  ),
+  const DeskShortcut(
+    SingleActivator(
+      LogicalKeyboardKey.keyW,
+      meta: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.closeTab),
+    'Zamknij zakładkę',
+    DeskShortcutGroup.tabs,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
+    DeskIntent(DeskCommand.nextTab),
+    'Następna zakładka',
+    DeskShortcutGroup.tabs,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+    DeskIntent(DeskCommand.previousTab),
+    'Poprzednia zakładka',
+    DeskShortcutGroup.tabs,
+  ),
+  const DeskShortcut(
+    SingleActivator(
+      LogicalKeyboardKey.keyT,
+      meta: true,
+      shift: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.reopenTab),
+    'Otwórz ostatnio zamkniętą zakładkę',
+    DeskShortcutGroup.tabs,
+  ),
+  const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.comma, meta: true),
     DeskIntent(DeskCommand.settings),
     'Ustawienia…',
@@ -369,6 +427,17 @@ const Map<SingleActivator, DeskIntent> _aliases = {
   ),
   SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true): DeskIntent(
     DeskCommand.textSmaller,
+  ),
+  // ⌘} and ⌘{ as a layout may send them: the shifted key's own character.
+  SingleActivator(LogicalKeyboardKey.braceRight, meta: true, shift: true):
+      DeskIntent(DeskCommand.nextTab),
+  SingleActivator(LogicalKeyboardKey.braceLeft, meta: true, shift: true):
+      DeskIntent(DeskCommand.previousTab),
+  SingleActivator(LogicalKeyboardKey.braceRight, meta: true): DeskIntent(
+    DeskCommand.nextTab,
+  ),
+  SingleActivator(LogicalKeyboardKey.braceLeft, meta: true): DeskIntent(
+    DeskCommand.previousTab,
   ),
 };
 
@@ -403,6 +472,7 @@ String _keyName(LogicalKeyboardKey k) {
   if (k == LogicalKeyboardKey.space) return 'Spacja';
   if (k == LogicalKeyboardKey.backspace) return '⌫';
   if (k == LogicalKeyboardKey.bracketLeft) return '[';
+  if (k == LogicalKeyboardKey.bracketRight) return ']';
   if (k == LogicalKeyboardKey.comma) return ',';
   if (k == LogicalKeyboardKey.slash) return '/';
   if (k == LogicalKeyboardKey.equal) return '+';

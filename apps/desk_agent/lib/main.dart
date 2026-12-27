@@ -22,7 +22,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
-import 'package:desk_agent/core/tabs/desk_tabs.dart';
+import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
@@ -205,7 +205,10 @@ class _TabBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      DeskTabBar(onNewTab: () => ref.read(deskTabsProvider).open());
+      DeskTabBar(
+        // As ⌘T: the new tab with the picker.
+        onNewTab: () => DeskCommands(ref).run(const DeskIntent(DeskCommand.newTab)),
+      );
 }
 
 /// Pushes [pages] on the navigator of [key] one a frame, so each is laid

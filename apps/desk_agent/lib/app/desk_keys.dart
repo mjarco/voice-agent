@@ -13,6 +13,7 @@ import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
@@ -51,6 +52,8 @@ class DeskCommands {
 
   ShortcutTargets get _targets => _ref.read(shortcutTargetsProvider);
 
+  DeskTabs get _tabs => _ref.read(deskTabsProvider);
+
   bool allowed(DeskIntent intent) {
     if (_dialogOpen) return false;
     if (intent.yieldsToText && focusInText()) return false;
@@ -82,7 +85,13 @@ class DeskCommands {
       DeskCommand.shortcuts ||
       DeskCommand.palette ||
       DeskCommand.escape ||
-      DeskCommand.back => true,
+      DeskCommand.back ||
+      DeskCommand.newTab => true,
+      // The last tab is not closed: ⌘W does nothing there (Z2 D6).
+      DeskCommand.closeTab ||
+      DeskCommand.nextTab ||
+      DeskCommand.previousTab => _tabs.tabs.length > 1,
+      DeskCommand.reopenTab => _tabs.closed.isNotEmpty,
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
@@ -285,12 +294,30 @@ class DeskCommands {
       case DeskCommand.delete:
         final list = _targets.list;
         list?.act(list.current?.row.onDelete);
+      case DeskCommand.newTab:
+        _newTab();
+      case DeskCommand.closeTab:
+        _tabs.closeAsked(_tabs.active);
+      case DeskCommand.nextTab:
+        _tabs.next();
+      case DeskCommand.previousTab:
+        _tabs.previous();
+      case DeskCommand.reopenTab:
+        _tabs.reopen();
       case DeskCommand.textBigger:
       case DeskCommand.textSmaller:
       case DeskCommand.textNormal:
       // Run above, in the popover too.
     }
     return true;
+  }
+
+  /// ⌘T (Z2 D6): a new tab on Dziś, and over it the ⌘K picker, to say
+  /// where it goes. The picker opens once the new tab is the window's.
+  Future<void> _newTab() async {
+    _tabs.open();
+    await WidgetsBinding.instance.endOfFrame;
+    showCommandPalette(_ref, here: _hereActions());
   }
 
   /// ⌘L (A29): from outside a text field, the field the view names for it
@@ -630,7 +657,8 @@ class _ShortcutListState extends State<ShortcutList> {
         'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
         'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
         'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
-        'Esc zamyka. Ta lista przewija się strzałkami.',
+        'Esc zamyka. ⇧⌘] i ⇧⌘[ to ⌘} i ⌘{. Ta lista przewija się '
+        'strzałkami.',
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.outline,
         ),

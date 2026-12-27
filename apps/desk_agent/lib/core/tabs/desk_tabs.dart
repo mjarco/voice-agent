@@ -80,6 +80,15 @@ class DeskTabs extends ChangeNotifier {
 
   final ProviderContainer _root;
   final List<DeskTab> _tabs = [];
+
+  /// The tabs closed, the last one last, for ⇧⌘T (Z2 D6).
+  final List<ViewSeed> _closed = [];
+
+  /// How many closed tabs ⇧⌘T can bring back.
+  static const closedLimit = 10;
+
+  /// The closed tabs, the last closed last.
+  List<ViewSeed> get closed => List.unmodifiable(_closed);
   late int _active;
   var _nextId = 0;
   bool _disposed = false;
@@ -161,6 +170,8 @@ class DeskTabs extends ChangeNotifier {
   bool close(DeskTab tab) {
     final i = _tabs.indexOf(tab);
     if (i < 0 || _tabs.length == 1) return false;
+    _closed.add(tab.snapshot);
+    if (_closed.length > closedLimit) _closed.removeAt(0);
     _tabs.removeAt(i);
     if (_active > i || _active == _tabs.length) _active--;
     _tabs[_active].built = true;
@@ -171,6 +182,13 @@ class DeskTabs extends ChangeNotifier {
       tab.focus.dispose();
     });
     return true;
+  }
+
+  /// ⇧⌘T: the tab closed last opens again, next to the one shown, with its
+  /// section and pages; null when none was closed.
+  DeskTab? reopen() {
+    if (_closed.isEmpty) return null;
+    return open(_closed.removeLast());
   }
 
   /// Closes [tab] as ⌘W and its × ask (Z2 D5): not while it has an unsaved

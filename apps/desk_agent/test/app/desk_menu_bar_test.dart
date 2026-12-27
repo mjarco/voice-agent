@@ -33,6 +33,7 @@ void main() {
         'Edycja',
         'Sekcja',
         'Idź',
+        'Zakładki',
         'Lista',
         'Widok',
         'Okno',
@@ -78,7 +79,7 @@ void main() {
       for (final m in deskMenus((_) => null))
         ...m.toChannelRepresentation(delegate, getId: (_) => ++id),
     ];
-    expect(out, hasLength(8));
+    expect(out, hasLength(9));
     expect(out.first['label'], 'desk-agent');
   });
 }

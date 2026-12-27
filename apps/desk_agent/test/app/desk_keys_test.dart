@@ -315,7 +315,9 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    expect(deskShortcuts.length, 9 + 11 + 23);
+    // The sections' digits and letters, then the rest; the tabs' five
+    // (Z2 D7).
+    expect(deskShortcuts.length, 9 + 11 + 23 + 5);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
@@ -327,6 +329,9 @@ void main() {
         DeskCommand.delete,
         DeskCommand.submit,
         DeskCommand.copyItem,
+        DeskCommand.newTab,
+        DeskCommand.closeTab,
+        DeskCommand.reopenTab,
       }.contains(s.intent.command);
       expect(s.activator.includeRepeats, !once, reason: s.keys);
     }

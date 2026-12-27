@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
@@ -220,5 +221,96 @@ void main() {
     expect(tabs.closeAsked(first), isTrue);
     await tester.pumpAndSettle();
     expect(tabs.tabs, hasLength(1));
+  });
+
+  testWidgets('⌘T opens a new tab with the picker; ⌘W closes it; on the '
+      'last tab ⌘W does nothing', (tester) async {
+    final c = await pumpTabs(tester);
+    final tabs = c.read(deskTabsProvider);
+    await press(tester, LogicalKeyboardKey.keyT, meta: true);
+    expect(tabs.tabs, hasLength(2));
+    expect(tabs.activeIndex, 1);
+    // The picker, over the new tab: a section picked goes there.
+    expect(find.byKey(const Key('command-palette')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('command-palette-field')),
+      'Zakupy',
+    );
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(tabs.active.section, DeskSection.zakupy);
+    expect(tabs.tabs.first.section, DeskSection.dzis);
+
+    await press(tester, LogicalKeyboardKey.keyW, meta: true);
+    expect(tabs.tabs, hasLength(1));
+    await press(tester, LogicalKeyboardKey.keyW, meta: true);
+    expect(tabs.tabs, hasLength(1));
+  });
+
+  testWidgets('⇧⌘] and ⇧⌘[ go round the tabs; ⇧⌘T brings the closed one '
+      'back with its section and page', (tester) async {
+    final c = await pumpTabs(tester);
+    final tabs = c.read(deskTabsProvider);
+    tabs
+      ..open()
+      ..open();
+    await tester.pumpAndSettle();
+    expect(tabs.activeIndex, 2);
+    await press(tester, LogicalKeyboardKey.bracketRight, meta: true, shift: true);
+    expect(tabs.activeIndex, 0);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true, shift: true);
+    expect(tabs.activeIndex, 2);
+
+    // The last tab on Agenda with a page, closed and brought back.
+    await press(tester, LogicalKeyboardKey.digit2, meta: true);
+    await openPage(tester, c, 'Strona zamknięta');
+    await press(tester, LogicalKeyboardKey.keyW, meta: true);
+    expect(tabs.tabs, hasLength(2));
+    expect(find.text('Strona zamknięta'), findsNothing);
+    await press(tester, LogicalKeyboardKey.keyT, meta: true, shift: true);
+    expect(tabs.tabs, hasLength(3));
+    expect(tabs.active.section, DeskSection.agenda);
+    expect(tabs.active.pages, [isA<SettingsPageRequest>()]);
+    expect(tabs.closed, isEmpty);
+  });
+
+  test('the tab keys are in the one table, each key once', () {
+    final keys = [for (final s in deskShortcuts) s.activator];
+    for (final k in keys) {
+      expect(
+        keys.where((o) =>
+            o.trigger == k.trigger &&
+            o.meta == k.meta &&
+            o.shift == k.shift &&
+            o.control == k.control &&
+            o.alt == k.alt),
+        hasLength(1),
+        reason: describeKeys(k),
+      );
+    }
+    String keysOf(DeskCommand c) => shortcutFor(DeskIntent(c)).keys;
+    expect(keysOf(DeskCommand.newTab), '⌘T');
+    expect(keysOf(DeskCommand.closeTab), '⌘W');
+    expect(keysOf(DeskCommand.nextTab), '⇧⌘]');
+    expect(keysOf(DeskCommand.previousTab), '⇧⌘[');
+    expect(keysOf(DeskCommand.reopenTab), '⇧⌘T');
+    for (final c in [
+      DeskCommand.newTab,
+      DeskCommand.closeTab,
+      DeskCommand.nextTab,
+      DeskCommand.previousTab,
+      DeskCommand.reopenTab,
+    ]) {
+      expect(shortcutFor(DeskIntent(c)).group, DeskShortcutGroup.tabs);
+    }
+    // ⌘} as a layout may send it, the shifted key's own character.
+    expect(
+      deskKeyBindings[const SingleActivator(
+        LogicalKeyboardKey.braceRight,
+        meta: true,
+        shift: true,
+      )],
+      const DeskIntent(DeskCommand.nextTab),
+    );
   });
 }

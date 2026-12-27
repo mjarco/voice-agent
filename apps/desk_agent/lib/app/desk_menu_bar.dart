@@ -35,7 +35,8 @@ class DeskMenuBar extends ConsumerWidget {
   }
 }
 
-/// The menus, left to right: desk-agent, Edycja, Sekcja, Idź, Lista, Widok, Okno,
+/// The menus, left to right: desk-agent, Edycja, Sekcja, Idź, Zakładki, Lista,
+/// Widok, Okno,
 /// Pomoc.
 /// [run] is called with the intent of the item picked.
 /// [run] answers false when the command did not apply.
@@ -177,6 +178,8 @@ List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
         ),
       ],
     ),
+    // As a browser's tabs (Z2 D6).
+    PlatformMenu(label: 'Zakładki', menus: group(DeskShortcutGroup.tabs)),
     PlatformMenu(label: 'Lista', menus: group(DeskShortcutGroup.list)),
     PlatformMenu(label: 'Widok', menus: group(DeskShortcutGroup.view)),
     const PlatformMenu(
