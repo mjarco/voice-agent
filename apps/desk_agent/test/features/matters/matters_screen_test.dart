@@ -905,6 +905,19 @@ void main() {
       expect(find.text('Byłem w sklepie'), findsNothing);
     });
 
+    testWidgets("a task's name stops at PA's 120 characters", (t) async {
+      final repo = await open(t);
+      await t.tap(find.byKey(const Key('matter-add-task')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('matter-task-name')), 'a' * 130);
+      await t.pump();
+      expect(find.text('120/120'), findsOneWidget);
+      await t.tap(find.byKey(const Key('matter-task-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('a' * 120));
+      expect(repo.calls.last, isNot(contains('a' * 121)));
+    });
+
     testWidgets('a task is added with a day, ticked off and undone', (t) async {
       final repo = await open(t);
       await t.tap(find.byKey(const Key('matter-add-task')));

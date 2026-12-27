@@ -5,6 +5,9 @@ import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
 import 'package:desk_agent/core/shortcuts/picker_search.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
+import 'package:desk_agent/core/text_limit.dart';
+import 'package:pa_core/core/models/field_limits.dart';
+import 'package:flutter/services.dart';
 
 final _hhmm = RegExp(r'^\d{1,2}:\d{2}$');
 
@@ -89,6 +92,10 @@ class _LogMealDialogState extends ConsumerState<_LogMealDialog> {
             TextField(
               key: const Key('log-meal-name'),
               controller: _name,
+              maxLength: PaLimits.dietName,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.dietName)],
+              buildCounter: nearLimitCounter,
               autofocus: widget.name.isEmpty,
               decoration: const InputDecoration(labelText: 'co'),
             ),

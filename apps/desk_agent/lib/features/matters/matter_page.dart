@@ -27,6 +27,7 @@ import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
+import 'package:pa_core/core/models/field_limits.dart';
 
 /// One matter as a place to act from (A11 D1): its state and fields on the
 /// left with its agenda and what is joined to it, its history on the right.
@@ -443,18 +444,21 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             'Następny krok',
             m.nextStep,
             (r, v) => r.editMatter(_id, nextStep: v),
+            maxLength: PaLimits.matterText,
           ),
           _field(
             'waiting-for',
             'Czeka na',
             m.waitingFor,
             (r, v) => r.editMatter(_id, waitingFor: v),
+            maxLength: PaLimits.matterText,
           ),
           _field(
             'keywords',
             'Słowa kluczowe',
             m.keywords,
             (r, v) => r.editMatter(_id, keywords: v),
+            maxLength: PaLimits.matterKeywords,
           ),
         ],
       ),
@@ -492,7 +496,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   }
 
   Future<void> _editTitle(String title) async {
-    final text = await askMatterText(context, title: 'Tytuł', initial: title);
+    final text = await askMatterText(
+      context,
+      title: 'Tytuł',
+      initial: title,
+      maxLength: PaLimits.matterTitle,
+    );
     if (text == null || text.isEmpty || text == title) return;
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
   }
@@ -1173,6 +1182,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       context,
       title: 'Dodaj wpis',
       multiline: true,
+      maxLength: PaLimits.matterEntry,
       // A report (a workout, a lesson) is one entry, kept whole (ADR-CORE-158).
       hint: 'Co się wydarzyło: jedno zdanie albo cała relacja',
     );

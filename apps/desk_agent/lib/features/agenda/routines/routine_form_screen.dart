@@ -15,6 +15,9 @@ import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
+import 'package:desk_agent/core/text_limit.dart';
+import 'package:pa_core/core/models/field_limits.dart';
+import 'package:flutter/services.dart';
 
 /// The form of a routine or task (A10): every field of the phone's and the
 /// web's form — name; recurring / once / some day; the schedule (every day,
@@ -489,6 +492,10 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             TextField(
               key: const Key('routine-name'),
               controller: _name,
+              maxLength: PaLimits.commitmentName,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.commitmentName)],
+              buildCounter: nearLimitCounter,
               autofocus: !_isEdit,
               decoration: deco('Nazwa', RoutineFormField.name),
               onChanged: (_) => setState(() => _touched(RoutineFormField.name)),

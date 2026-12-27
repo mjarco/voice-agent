@@ -7,6 +7,9 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/core/shortcuts/picker_search.dart';
+import 'package:desk_agent/core/text_limit.dart';
+import 'package:pa_core/core/models/field_limits.dart';
+import 'package:flutter/services.dart';
 
 // The dialogs of the matters section (A11): the phone's
 // (apps/voice_agent's matter_dialogs.dart and matter_form_screen.dart) as
@@ -164,6 +167,11 @@ class _TextDialogState extends State<_TextDialog> {
           minLines: widget.multiline ? 3 : 1,
           maxLines: widget.multiline ? 16 : 1,
           maxLength: widget.maxLength,
+          maxLengthEnforcement: MaxLengthEnforcement.none,
+          inputFormatters: [
+            if (widget.maxLength case final max?) RuneLimit(max),
+          ],
+          buildCounter: nearLimitCounter,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(hintText: widget.hint),
           onSubmitted: widget.multiline ? null : (_) => _save(),
@@ -251,6 +259,10 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
             TextField(
               key: const Key('matter-form-title'),
               controller: _title,
+              maxLength: PaLimits.matterTitle,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.matterTitle)],
+              buildCounter: nearLimitCounter,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
@@ -265,6 +277,10 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
             TextField(
               key: const Key('matter-form-keywords'),
               controller: _keywords,
+              maxLength: PaLimits.matterKeywords,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.matterKeywords)],
+              buildCounter: nearLimitCounter,
               decoration: const InputDecoration(
                 labelText: 'Słowa kluczowe',
                 helperText: 'Po nich agent rozpozna sprawę w rozmowie',
@@ -274,6 +290,10 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
             TextField(
               key: const Key('matter-form-next-step'),
               controller: _nextStep,
+              maxLength: PaLimits.matterText,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.matterText)],
+              buildCounter: nearLimitCounter,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Następny krok'),
               onSubmitted: (_) => _save(),
@@ -367,6 +387,10 @@ class _TaskDialogState extends State<_TaskDialog> {
             TextField(
               key: const Key('matter-task-name'),
               controller: _controller,
+              maxLength: PaLimits.commitmentName,
+              maxLengthEnforcement: MaxLengthEnforcement.none,
+              inputFormatters: [RuneLimit(PaLimits.commitmentName)],
+              buildCounter: nearLimitCounter,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(hintText: 'Co trzeba zrobić'),
