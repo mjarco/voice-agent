@@ -233,6 +233,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   icon: const Icon(Icons.drive_file_move_outlined),
                   onPressed: () => _move(d.matter),
                 ),
+              // Closing beside deleting (the owner's "możemy sprawę usunąć
+              // ale nie zamknąć"); the state card's menu does it too.
+              if (d != null &&
+                  !proposed &&
+                  d.matter.status != MatterStatus.closed)
+                IconButton(
+                  key: const Key('matter-close'),
+                  tooltip: 'Zamknij sprawę',
+                  icon: const Icon(Icons.task_alt),
+                  onPressed: _close,
+                ),
+              if (d != null && d.matter.status == MatterStatus.closed)
+                IconButton(
+                  key: const Key('matter-reopen'),
+                  tooltip: 'Otwórz ponownie',
+                  icon: const Icon(Icons.replay),
+                  onPressed: () => _run(
+                    'otworzyć sprawy ponownie',
+                    (r) => r.editMatter(_id, status: MatterStatus.active),
+                  ),
+                ),
               if (d != null && !proposed)
                 IconButton(
                   key: const Key('matter-delete'),
@@ -1183,6 +1204,25 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (await _run('usunąć sprawy', (r) => r.deleteMatter(_id))) {
       navigator.pop();
     }
+  }
+
+  /// Closes the matter, its mini matters with it; personal-agent holds its
+  /// open tasks and gives them back when it is opened again.
+  Future<void> _close() async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-close-dialog'),
+      title: 'Zamknąć sprawę?',
+      content:
+          'Zamknie się z mini sprawami; otwarte zadania poczekają. '
+          '„Otwórz ponownie” przywróci jedno i drugie.',
+      action: 'Zamknij',
+    );
+    if (yes != true || !mounted) return;
+    await _run(
+      'zamknąć sprawy',
+      (r) => r.editMatter(_id, status: MatterStatus.closed),
+    );
   }
 
   Future<void> _drop() async {

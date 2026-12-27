@@ -599,6 +599,29 @@ void main() {
       expect(find.byKey(const Key('matter-path-root')), findsOneWidget);
     });
 
+    testWidgets('"Zamknij sprawę" closes after a yes; a closed one opens '
+        'again', (t) async {
+      final repo = treePage();
+      await _wide(t);
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'root')),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-reopen')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-close')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-close-dialog')), findsOneWidget);
+      await t.tap(find.text('Zamknij'));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('edit root'));
+      expect(repo.calls.last, contains('status=closed'));
+      expect(find.byKey(const Key('matter-close')), findsNothing);
+      await t.tap(find.byKey(const Key('matter-reopen')));
+      await t.pumpAndSettle();
+      expect(repo.calls.last, contains('status=active'));
+      expect(find.byKey(const Key('matter-close')), findsOneWidget);
+    });
+
     testWidgets('a closed matter takes no ⌘N', (t) async {
       final repo = treePage();
       final c = _m(
