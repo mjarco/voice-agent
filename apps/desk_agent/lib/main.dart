@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
 import 'package:desk_agent/app/desk_pages.dart';
+import 'package:desk_agent/app/desk_tab_bar.dart';
 import 'package:desk_agent/app/desk_tabs_view.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
@@ -21,6 +22,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
@@ -188,11 +190,22 @@ class _ShellNavigator extends StatelessWidget {
       // Not a MaterialPageRoute: the rail is not a page whose text selects
       // (A34 D1, DeskPageTransitions); the first route never animates.
       onGenerateRoute: (_) => PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) =>
-            TabbedShell(shell: (tab) => HomeShell(key: ValueKey(tab.id))),
+        pageBuilder: (_, _, _) => TabbedShell(
+          bar: const _TabBar(),
+          shell: (tab) => HomeShell(key: ValueKey(tab.id)),
+        ),
       ),
     );
   }
+}
+
+/// The tab bar over the tabs (Z2 D5).
+class _TabBar extends ConsumerWidget {
+  const _TabBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      DeskTabBar(onNewTab: () => ref.read(deskTabsProvider).open());
 }
 
 /// The full window: the rail, and beside it the selected section with the

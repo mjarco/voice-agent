@@ -163,4 +163,62 @@ void main() {
     tabs.previous();
     expect(tabs.activeIndex, 2);
   });
+
+  testWidgets('the tab bar shows with two tabs, named by their pages', (
+    tester,
+  ) async {
+    final c = await pumpTabs(tester);
+    final tabs = c.read(deskTabsProvider);
+    expect(find.byKey(const Key('desk-tab-bar')), findsNothing);
+
+    currentNavigatorOf(activeTabContainer(c))!.push(
+      deskPageRoute<void>(
+        const FolderPageRequest('docs/plany'),
+        (_) => const Scaffold(body: Text('Folder')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tabs.open();
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.digit2, meta: true);
+
+    expect(find.byKey(const Key('desk-tab-bar')), findsOneWidget);
+    final bar = find.byKey(const Key('desk-tab-bar'));
+    // The first by its folder, the second by its section.
+    expect(find.descendant(of: bar, matching: find.text('plany')), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.text('Agenda')), findsOneWidget);
+
+    // A click shows a tab.
+    await tester.tap(find.descendant(of: bar, matching: find.text('plany')));
+    await tester.pumpAndSettle();
+    expect(tabs.activeIndex, 0);
+    expect(find.text('Folder'), findsOneWidget);
+
+    // × closes it; with one tab left the bar goes.
+    await tester.tap(find.byKey(Key('desk-tab-close-${tabs.active.id}')));
+    await tester.pumpAndSettle();
+    expect(tabs.tabs, hasLength(1));
+    expect(find.byKey(const Key('desk-tab-bar')), findsNothing);
+  });
+
+  testWidgets('a tab with an unsaved edit is not closed, and says why', (
+    tester,
+  ) async {
+    final c = await pumpTabs(tester);
+    final tabs = c.read(deskTabsProvider);
+    final first = tabs.active;
+    first.container.read(unsavedEditProvider.notifier).state = 'notatka.md';
+    tabs.open();
+    await tester.pumpAndSettle();
+
+    expect(tabs.closeAsked(first), isFalse);
+    await tester.pump();
+    expect(tabs.tabs, hasLength(2));
+    expect(find.textContaining('notatka.md'), findsOneWidget);
+
+    first.container.read(unsavedEditProvider.notifier).state = null;
+    expect(tabs.closeAsked(first), isTrue);
+    await tester.pumpAndSettle();
+    expect(tabs.tabs, hasLength(1));
+  });
 }

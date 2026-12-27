@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/core/conversation_request.dart';
@@ -171,6 +171,27 @@ class DeskTabs extends ChangeNotifier {
       tab.focus.dispose();
     });
     return true;
+  }
+
+  /// Closes [tab] as ⌘W and its × ask (Z2 D5): not while it has an unsaved
+  /// edit, which would be lost, as a switch of sections refuses (F5); never
+  /// the last tab. True when it closed.
+  bool closeAsked(DeskTab tab) {
+    final unsaved = tab.unsavedEdit;
+    if (unsaved != null) {
+      _root.read(scaffoldMessengerKeyProvider).currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Najpierw zapisz albo zakończ edycję: $unsaved. '
+              'Zmiany przepadłyby przy zamknięciu zakładki.',
+            ),
+          ),
+        );
+      return false;
+    }
+    return close(tab);
   }
 
   @override
