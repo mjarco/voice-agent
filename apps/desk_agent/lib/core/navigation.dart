@@ -149,3 +149,17 @@ final scaffoldMessengerKeyProvider =
     Provider<GlobalKey<ScaffoldMessengerState>>(
       (ref) => GlobalKey<ScaffoldMessengerState>(debugLabel: 'messenger'),
     );
+
+/// A page whose thing is gone (a matter deleted, a file moved, a talk PA no
+/// longer has) leaves for its section's first screen and says so (Z2 D7):
+/// a tab kept over a restart may hold such a page.
+void fallBackToSection(
+  BuildContext context,
+  WidgetRef ref, {
+  String what = 'tego, co było otwarte',
+}) {
+  Navigator.of(context).popUntil((route) => route.isFirst);
+  ref.read(scaffoldMessengerKeyProvider).currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text('Nie ma już $what.')));
+}

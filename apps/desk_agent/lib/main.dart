@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
-import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
+import 'package:desk_agent/app/desk_pages.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/chat_panel.dart';
@@ -22,16 +22,13 @@ import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
-import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/charts/charts_screen.dart';
 import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
-import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
@@ -200,27 +197,8 @@ class HomeShell extends ConsumerWidget {
   /// on the shown section's navigator: beside the rail, and Back returns to
   /// the section's row.
   void _openRequested(WidgetRef ref, PageRequest request) {
-    final page = switch (request) {
-      MatterPageRequest(:final matterId, :final startTalk, :final taskId) =>
-        MatterPage(matterId: matterId, startTalk: startTalk, taskId: taskId),
-      TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
-        ConversationDetailScreen.draft(
-          draft: ConversationDraft(
-            subject: matterId == null
-                ? UtteranceSubject.day
-                : UtteranceSubject.matter(matterId),
-            matterTitle: matterTitle,
-            text: text,
-          ),
-        ),
-      ConversationPageRequest(:final conversation) => ConversationDetailScreen(
-        conversation: conversation,
-      ),
-      RoutinePageRequest(:final routineId, :final fromMatterId) =>
-        RoutineDetailScreen(routineId: routineId, fromMatterId: fromMatterId),
-    };
     currentSectionNavigator(ref)
-        ?.push(MaterialPageRoute<void>(builder: (_) => page))
+        ?.push(deskRouteFor(request))
         .then((_) => request.onClosed?.call());
   }
 

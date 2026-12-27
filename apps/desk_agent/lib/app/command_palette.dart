@@ -172,8 +172,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           selectSection(ref, DeskSection.jedzenie);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             navigators[DeskSection.jedzenie]?.currentState?.push(
-              MaterialPageRoute<void>(
-                builder: (_) => RecipeScreen(id: r.id, initial: r),
+              deskPageRoute<void>(
+                RecipePageRequest(r.id, initial: r),
+                (_) => RecipeScreen(id: r.id, initial: r),
               ),
             );
           });

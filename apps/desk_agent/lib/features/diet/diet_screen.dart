@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/meal_correction_dialog.dart';
@@ -48,19 +49,30 @@ class DietScreen extends ConsumerWidget {
           actions: [
             TextButton.icon(
               key: const Key('diet-open-menu'),
-              onPressed: () => _push(context, ref, const MenuScreen()),
+              onPressed: () =>
+                  _push(context, ref, const MenuPageRequest(), const MenuScreen()),
               icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
               label: const Text('Jadłospis'),
             ),
             TextButton.icon(
               key: const Key('diet-open-recipes'),
-              onPressed: () => _push(context, ref, const RecipesScreen()),
+              onPressed: () => _push(
+                context,
+                ref,
+                const RecipesPageRequest(),
+                const RecipesScreen(),
+              ),
               icon: const Icon(Icons.menu_book_outlined, size: 18),
               label: const Text('Przepisy'),
             ),
             TextButton.icon(
               key: const Key('diet-open-target'),
-              onPressed: () => _push(context, ref, const TargetScreen()),
+              onPressed: () => _push(
+                context,
+                ref,
+                const TargetPageRequest(),
+                const TargetScreen(),
+              ),
               icon: const Icon(Icons.flag_outlined, size: 18),
               label: const Text('Cel'),
             ),
@@ -90,10 +102,14 @@ class DietScreen extends ConsumerWidget {
 
 /// Pushes one of the diet's pages beside the rail; the day is read again when
 /// it closes.
-Future<void> _push(BuildContext context, WidgetRef ref, Widget page) async {
+Future<void> _push(
+  BuildContext context,
+  WidgetRef ref,
+  PageRequest request,
+  Widget page,
+) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  await Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => page));
+  await pushDeskPage<void>(context, request, (_) => page);
   dietChangedBy(container.invalidate);
 }
 
@@ -288,7 +304,12 @@ class _DietBody extends ConsumerWidget {
                   TextButton(
                     key: const Key('diet-set-target'),
                     onPressed: () =>
-                        _push(context, ref, const TargetScreen()),
+                        _push(
+                          context,
+                          ref,
+                          const TargetPageRequest(),
+                          const TargetScreen(),
+                        ),
                     child: const Text('Ustaw cel'),
                   ),
               ],

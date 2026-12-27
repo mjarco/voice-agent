@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
@@ -466,11 +467,11 @@ void openSettings(WidgetRef ref) {
     top = route;
     return true;
   });
-  if (top?.settings.name == SettingsScreen.routeName) return;
+  if (pageRequestOf(top) is SettingsPageRequest) return;
   navigator.push(
-    MaterialPageRoute<void>(
-      settings: const RouteSettings(name: SettingsScreen.routeName),
-      builder: (_) => const SettingsScreen(),
+    deskPageRoute<void>(
+      const SettingsPageRequest(),
+      (_) => const SettingsScreen(),
     ),
   );
 }

@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
@@ -161,10 +162,10 @@ class _Row extends ConsumerWidget {
     final badge = endBadgePl(r);
     final muted = badge != null || r.status != RoutineStatus.active;
     final theme = Theme.of(context);
-    void openIt() => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RoutineDetailScreen(routineId: r.id),
-      ),
+    void openIt() => pushDeskPage<void>(
+      context,
+      RoutinePageRequest(r.id),
+      (_) => RoutineDetailScreen(routineId: r.id),
     );
     return KeyRow(
       index: index,

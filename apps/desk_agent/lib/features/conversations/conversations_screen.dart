@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/conversation_request.dart';
@@ -36,9 +37,11 @@ class ConversationsScreen extends ConsumerWidget {
         if (!identical(ref.read(openConversationProvider), open)) return;
         ref.read(openConversationProvider.notifier).state = null;
         ref.invalidate(conversationsProvider);
-        Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => ConversationDetailScreen(conversation: open),
-        ));
+        pushDeskPage<void>(
+          context,
+          ConversationPageRequest(open),
+          (_) => ConversationDetailScreen(conversation: open),
+        );
       });
     }
     final conversations = ref.watch(conversationsProvider);
@@ -48,10 +51,12 @@ class ConversationsScreen extends ConsumerWidget {
       newLabel: 'Nowa rozmowa',
       onNew: () async {
         final container = ProviderScope.containerOf(context, listen: false);
-        await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) =>
+        await pushDeskPage<void>(
+          context,
+          const TalkPageRequest(),
+          (_) =>
               const ConversationDetailScreen.draft(draft: ConversationDraft.day),
-        ));
+        );
         container.invalidate(conversationsProvider);
       },
       onRefresh: () => ref.invalidate(conversationsProvider),
@@ -100,9 +105,15 @@ class _NewConversationButton extends ConsumerWidget {
         ),
     };
     if (draft == null || !context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ConversationDetailScreen.draft(draft: draft),
-    ));
+    await pushDeskPage<void>(
+      context,
+      TalkPageRequest(
+        matterId: draft.subject.matterId,
+        matterTitle: draft.matterTitle,
+        diet: draft.subject.isDiet,
+      ),
+      (_) => ConversationDetailScreen.draft(draft: draft),
+    );
     ref.invalidate(conversationsProvider);
   }
 
@@ -273,11 +284,7 @@ class _ConversationsBody extends StatelessWidget {
           KeyRow(
             index: i,
             id: c.conversationId,
-            onOpen: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => ConversationDetailScreen(conversation: c),
-              ),
-            ),
+            onOpen: () => openConversationPage(context, c),
             child: _ConversationCard(conversation: c),
           ),
       ],
@@ -301,11 +308,7 @@ class _ConversationCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ConversationDetailScreen(conversation: c),
-          ),
-        ),
+        onTap: () => openConversationPage(context, c),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -364,3 +367,11 @@ class _ConversationCard extends StatelessWidget {
     return '${l.year}-${two(l.month)}-${two(l.day)}';
   }
 }
+
+/// Opens the thread of [c] over Rozmowy.
+Future<void> openConversationPage(BuildContext context, Conversation c) =>
+    pushDeskPage<void>(
+      context,
+      ConversationPageRequest(c),
+      (_) => ConversationDetailScreen(conversation: c),
+    );

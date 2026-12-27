@@ -1,0 +1,74 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/conversation.dart';
+
+import 'package:desk_agent/core/page_request.dart';
+
+/// Every page of the window written down as data and read back (Z2 D2).
+void main() {
+  Map<String, Object?> roundTrip(PageRequest r) {
+    final read = PageRequest.fromJson(jsonDecode(jsonEncode(r.toJson())));
+    expect(read, isNotNull, reason: r.kind);
+    expect(read!.kind, r.kind);
+    return read.toJson();
+  }
+
+  test('every kind of page is read back as it was written', () {
+    final conversation = Conversation(
+      conversationId: 'c1',
+      sessionId: 's1',
+      status: ConversationStatus.open,
+      createdAt: DateTime(2026, 12, 27),
+      eventCount: 2,
+    );
+    final pages = <PageRequest>[
+      const MatterPageRequest('m1', taskId: 't1'),
+      const MatterPageRequest('m2'),
+      const TalkPageRequest(text: 'O zadaniu: ', matterId: 'm1', matterTitle: 'Dom'),
+      const TalkPageRequest(diet: true),
+      const TalkPageRequest(),
+      ConversationPageRequest(conversation),
+      const ConversationByIdPageRequest('c2'),
+      const RoutinePageRequest('r1', fromMatterId: 'm1'),
+      const RoutinesPageRequest(),
+      const MenuPageRequest(),
+      const RecipesPageRequest(),
+      const RecipePageRequest('p1'),
+      const TargetPageRequest(),
+      const FolderPageRequest(''),
+      const FolderPageRequest('docs/a'),
+      const FilePageRequest('docs/a/b.md', edit: true),
+      const SettingsPageRequest(),
+    ];
+    for (final p in pages) {
+      expect(roundTrip(p), p.toJson(), reason: p.kind);
+    }
+  });
+
+  test('what is only for the moment is not written down', () {
+    // A first message would be sent again after a restart.
+    expect(
+      const MatterPageRequest('m1', startTalk: 'Cześć').toJson(),
+      {'kind': 'matter', 'id': 'm1'},
+    );
+    // A file in its editor opens to read.
+    expect(const FilePageRequest('a.md', edit: true).toJson(), {
+      'kind': 'file',
+      'path': 'a.md',
+    });
+  });
+
+  test('a conversation comes back by its id', () {
+    final read = PageRequest.fromJson({'kind': 'conversation', 'id': 'c9'});
+    expect(read, isA<ConversationByIdPageRequest>());
+    expect((read! as ConversationByIdPageRequest).conversationId, 'c9');
+  });
+
+  test('an unknown or damaged page is null', () {
+    expect(PageRequest.fromJson({'kind': 'hologram'}), isNull);
+    expect(PageRequest.fromJson({'kind': 'matter'}), isNull);
+    expect(PageRequest.fromJson('matter'), isNull);
+    expect(PageRequest.fromJson(null), isNull);
+  });
+}

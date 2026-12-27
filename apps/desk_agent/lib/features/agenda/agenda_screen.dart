@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
@@ -88,8 +89,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
             TextButton.icon(
               key: const Key('agenda-routines'),
               onPressed: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => const RoutinesScreen()));
+                await pushDeskPage<void>(
+                  context,
+                  const RoutinesPageRequest(),
+                  (_) => const RoutinesScreen(),
+                );
                 ref.invalidate(agendaProvider);
               },
               icon: const Icon(Icons.list_alt, size: 18),
@@ -213,8 +217,11 @@ class _AgendaBody extends ConsumerWidget {
   Future<void> _openRoutine(
       BuildContext context, WidgetRef ref, String routineId) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => RoutineDetailScreen(routineId: routineId)));
+    await pushDeskPage<void>(
+      context,
+      RoutinePageRequest(routineId),
+      (_) => RoutineDetailScreen(routineId: routineId),
+    );
     container.invalidate(agendaProvider);
   }
 }

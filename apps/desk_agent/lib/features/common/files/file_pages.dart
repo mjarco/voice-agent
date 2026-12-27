@@ -10,6 +10,7 @@ import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
@@ -36,9 +37,19 @@ void openTreePath(
   final dir = isDir ?? !name.contains('.');
   NavigatorState nav() => navigator ?? Navigator.of(context);
   if (dir) {
-    nav().push(MaterialPageRoute<void>(builder: (_) => FolderPage(path: path)));
+    pushDeskPage<void>(
+      context,
+      FolderPageRequest(path),
+      (_) => FolderPage(path: path),
+      navigator: nav(),
+    );
   } else if (isMarkdownName(name) || isImageName(name)) {
-    nav().push(MaterialPageRoute<void>(builder: (_) => FilePage(path: path)));
+    pushDeskPage<void>(
+      context,
+      FilePageRequest(path),
+      (_) => FilePage(path: path),
+      navigator: nav(),
+    );
   } else {
     // No page of ours to watch: opening it is meant.
     unawaited(ref.read(openingsLogProvider)?.opened(OpenedKind.file, path));
@@ -52,10 +63,10 @@ void openFile(
   String path, {
   bool edit = false,
 }) {
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => FilePage(path: path, edit: edit),
-    ),
+  pushDeskPage<void>(
+    context,
+    FilePageRequest(path, edit: edit),
+    (_) => FilePage(path: path, edit: edit),
   );
 }
 
