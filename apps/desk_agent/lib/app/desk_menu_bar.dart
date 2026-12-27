@@ -174,7 +174,11 @@ List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
           ],
         ),
         PlatformMenuItemGroup(
-          members: [item(of(DeskCommand.back)), item(of(DeskCommand.escape))],
+          members: [
+            item(of(DeskCommand.back)),
+            item(of(DeskCommand.forward)),
+            item(of(DeskCommand.escape)),
+          ],
         ),
       ],
     ),

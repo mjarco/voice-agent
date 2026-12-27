@@ -87,6 +87,7 @@ class DeskCommands {
       DeskCommand.escape ||
       DeskCommand.back ||
       DeskCommand.newTab => true,
+      DeskCommand.forward => _ref.read(forwardHistoryProvider).canGoForward,
       // The last tab is not closed: ⌘W does nothing there (Z2 D6).
       DeskCommand.closeTab ||
       DeskCommand.nextTab ||
@@ -265,6 +266,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.back:
         goBack(_ref);
+      case DeskCommand.forward:
+        goForward(_ref);
       case DeskCommand.escape:
         _escape();
       case DeskCommand.copyAnswer:
@@ -400,6 +403,8 @@ class DeskCommands {
       if (_lastAnswer != null)
         (keys(DeskCommand.copyAnswer), 'Kopiuj ostatnią odpowiedź'),
       if (canBack) (keys(DeskCommand.back), 'Wstecz'),
+      if (_ref.read(forwardHistoryProvider).canGoForward)
+        (keys(DeskCommand.forward), 'Dalej'),
     ];
   }
 

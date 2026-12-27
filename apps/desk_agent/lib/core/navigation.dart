@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/page_keys.dart' show topRoute;
 
 /// One entry in the full window's navigation rail. In core so both the shell
 /// (app level) and the menu-bar popover (a feature) can name a section without
@@ -33,6 +34,7 @@ class ViewSeed {
     this.section = DeskSection.dzis,
     this.pages = const [],
     this.back = const [],
+    this.forward = const [],
   });
 
   final DeskSection section;
@@ -42,7 +44,72 @@ class ViewSeed {
 
   /// The sections shown before, the newest last (A28 D3).
   final List<DeskSection> back;
+
+  /// Where ⌘] goes, the next step last (Z2 D8).
+  final List<ForwardStep> forward;
 }
+
+/// A step ⌘] goes forward to (Z2 D8): a page left by ⌘[, or a section left
+/// for the one shown before.
+@immutable
+sealed class ForwardStep {
+  const ForwardStep();
+}
+
+class ForwardPage extends ForwardStep {
+  const ForwardPage(this.page);
+  final PageRequest page;
+}
+
+class ForwardSection extends ForwardStep {
+  const ForwardSection(this.section);
+  final DeskSection section;
+}
+
+/// The steps ⌘] goes forward to, per tab (Z2 D8): ⌘[ adds the view it
+/// leaves; going anywhere new (a page opened, a section picked) clears
+/// them, as a browser's Forward.
+class ForwardHistory {
+  ForwardHistory([Iterable<ForwardStep> steps = const []]) {
+    _steps.addAll(steps);
+  }
+
+  final List<ForwardStep> _steps = [];
+  var _quiet = 0;
+
+  static const _limit = 30;
+
+  /// The steps, the next one last: what a tab keeps.
+  List<ForwardStep> get entries => List.unmodifiable(_steps);
+
+  bool get canGoForward => _steps.isNotEmpty;
+
+  void _add(ForwardStep step) {
+    _steps.add(step);
+    if (_steps.length > _limit) _steps.removeAt(0);
+  }
+
+  /// Runs [moves] without them counting as going somewhere new: ⌘[ and ⌘]
+  /// themselves, and a tab opening with its kept pages.
+  void quietly(void Function() moves) {
+    _quiet++;
+    try {
+      moves();
+    } finally {
+      _quiet--;
+    }
+  }
+
+  /// The view went somewhere new: no forward any more.
+  void _newPlace() {
+    if (_quiet == 0) _steps.clear();
+  }
+}
+
+final forwardHistoryProvider = Provider<ForwardHistory>(forwardHistory);
+
+ForwardHistory forwardHistory(Ref ref) =>
+    ForwardHistory(ref.read(viewSeedProvider).forward);
 
 /// The seed of the view this provider scope draws (Z2): overridden per tab.
 final viewSeedProvider = Provider<ViewSeed>((ref) => const ViewSeed());
@@ -79,11 +146,20 @@ Map<DeskSection, GlobalKey<NavigatorState>> sectionNavigatorKeys(Ref ref) => {
 /// pages it shows and keep them. A route pushed without a request (a form)
 /// ends the list: the pages above it cannot be rebuilt without it.
 class SectionPages extends ChangeNotifier {
+  SectionPages([ForwardHistory? forward]) : _forward = forward;
+
+  final ForwardHistory? _forward;
   final Map<DeskSection, _PagesObserver> _observers = {};
 
   /// The observer of [section]'s navigator.
   NavigatorObserver observerOf(DeskSection section) =>
-      _observers.putIfAbsent(section, () => _PagesObserver(notifyListeners));
+      _observers.putIfAbsent(section, () => _PagesObserver(_pushed));
+
+  void _pushed(bool fresh) {
+    // A page opened is somewhere new: ⌘] has nowhere to go (Z2 D8).
+    if (fresh) _forward?._newPlace();
+    notifyListeners();
+  }
 
   /// The pages over [section]'s first screen, the bottom one first.
   List<PageRequest> of(DeskSection section) =>
@@ -91,9 +167,12 @@ class SectionPages extends ChangeNotifier {
 }
 
 class _PagesObserver extends NavigatorObserver {
-  _PagesObserver(this._changed);
+  _PagesObserver(this._onChange);
 
-  final VoidCallback _changed;
+  /// Told of every change; true for a page pushed over another.
+  final void Function(bool pushed) _onChange;
+
+  void _changed() => _onChange(false);
   final List<Route<Object?>> _routes = [];
 
   List<PageRequest> get pages {
@@ -111,7 +190,7 @@ class _PagesObserver extends NavigatorObserver {
     // A navigator built again (its section shown again) starts afresh.
     if (previousRoute == null) _routes.clear();
     _routes.add(route);
-    _changed();
+    _onChange(previousRoute != null);
   }
 
   @override
@@ -145,7 +224,7 @@ class _PagesObserver extends NavigatorObserver {
 final sectionPagesProvider = Provider<SectionPages>(sectionPages);
 
 SectionPages sectionPages(Ref ref) {
-  final pages = SectionPages();
+  final pages = SectionPages(ref.read(forwardHistoryProvider));
   ref.onDispose(pages.dispose);
   return pages;
 }
@@ -245,9 +324,14 @@ final sectionHistoryProvider = Provider<SectionHistory>(sectionHistory);
 
 SectionHistory sectionHistory(Ref ref) {
   final history = SectionHistory(ref.read(viewSeedProvider).back);
+  final forward = ref.read(forwardHistoryProvider);
   ref.listen<DeskSection>(
     selectedSectionProvider,
-    (from, to) => history._changed(from, to),
+    (from, to) {
+      // A section picked is somewhere new; ⌘[ and ⌘] move quietly.
+      if (from != to) forward._newPlace();
+      history._changed(from, to);
+    },
   );
   return history;
 }
@@ -256,16 +340,42 @@ SectionHistory sectionHistory(Ref ref) {
 /// under the one shown in the section, else the section shown before. True
 /// when there was somewhere to go.
 bool goBack(WidgetRef ref) {
+  final forward = ref.read(forwardHistoryProvider);
   final navigator = currentSectionNavigator(ref);
   if (navigator != null && navigator.canPop()) {
-    navigator.maybePop();
+    // ⌘] opens the page again, once it is really left (Z2 D8).
+    final page = pageRequestOf(topRoute(navigator))?.lasting;
+    navigator.maybePop().then((left) {
+      if (left && page != null) forward._add(ForwardPage(page));
+    });
     return true;
   }
   final history = ref.read(sectionHistoryProvider);
-  final previous = history._takeBack(ref.read(selectedSectionProvider));
+  final shown = ref.read(selectedSectionProvider);
+  final previous = history._takeBack(shown);
   if (previous == null) return false;
   history._returning = true;
-  ref.read(selectedSectionProvider.notifier).state = previous;
+  forward.quietly(
+    () => ref.read(selectedSectionProvider.notifier).state = previous,
+  );
+  forward._add(ForwardSection(shown));
+  return true;
+}
+
+/// Forward to the view ⌘[ left (⌘], the mouse's forward button; Z2 D8),
+/// in the tab shown. True when there was somewhere to go.
+bool goForward(WidgetRef ref) {
+  final forward = ref.read(forwardHistoryProvider);
+  if (!forward.canGoForward) return false;
+  final step = forward._steps.removeLast();
+  forward.quietly(() {
+    switch (step) {
+      case ForwardSection(:final section):
+        ref.read(selectedSectionProvider.notifier).state = section;
+      case ForwardPage(:final page):
+        requestPage(ref, page);
+    }
+  });
   return true;
 }
 

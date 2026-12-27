@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/gestures.dart' show kBackMouseButton;
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -216,11 +217,13 @@ class _TabBar extends ConsumerWidget {
 Future<void> restorePages(
   GlobalKey<NavigatorState> key,
   List<PageRequest> pages,
+  ForwardHistory forward,
 ) async {
   for (final page in pages) {
     final nav = key.currentState;
     if (nav == null || !nav.mounted) return;
-    nav.push(deskRouteFor(page));
+    // Kept pages are not somewhere new: the tab's ⌘] stays (Z2 D8).
+    forward.quietly(() => nav.push(deskRouteFor(page)));
     await WidgetsBinding.instance.endOfFrame;
   }
 }
@@ -269,6 +272,8 @@ class HomeShell extends ConsumerWidget {
     return Listener(
       onPointerDown: (e) {
         if (e.buttons & kBackMouseButton != 0) goBack(ref);
+        // And its forward button goes forward, as ⌘] does (Z2 D8).
+        if (e.buttons & kForwardMouseButton != 0) goForward(ref);
       },
       child: Scaffold(
         body: Row(
@@ -357,7 +362,11 @@ class HomeShell extends ConsumerWidget {
                           final key =
                               ref.read(sectionNavigatorKeysProvider)[selected]!;
                           WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => restorePages(key, pages),
+                            (_) => restorePages(
+                              key,
+                              pages,
+                              ref.read(forwardHistoryProvider),
+                            ),
                           );
                         }
                         return [sectionFirst()];

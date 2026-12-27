@@ -29,6 +29,9 @@ enum DeskCommand {
   /// shown before (A28 D3).
   back,
 
+  /// Forward to the view ⌘[ left (⌘], Z2 D8), per tab.
+  forward,
+
   /// Esc: stop an answer being written, else back from a page, else leave
   /// the text field.
   escape,
@@ -257,6 +260,12 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true),
     DeskIntent(DeskCommand.back),
     'Wstecz (poprzedni widok)',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.bracketRight, meta: true),
+    DeskIntent(DeskCommand.forward),
+    'Dalej (widok, z którego cofnięto)',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(

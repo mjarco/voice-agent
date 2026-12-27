@@ -32,6 +32,21 @@ sealed class PageRequest {
 
   Map<String, Object?> _fields();
 
+  /// The same page without what is only for the moment (a first message to
+  /// send, a callback, a file's edit mode): what ⌘] and a new tab open again,
+  /// so going back to a page never sends or saves anything a second time.
+  /// The objects a list had (a conversation, a recipe) stay, to show at once.
+  PageRequest get lasting => switch (this) {
+    ConversationPageRequest(:final conversation) => ConversationPageRequest(
+      conversation,
+    ),
+    RecipePageRequest(:final id, :final initial) => RecipePageRequest(
+      id,
+      initial: initial,
+    ),
+    final other => PageRequest.fromJson(other.toJson()) ?? other,
+  };
+
   /// A page written down by [toJson]; null for one this version does not
   /// know (written by a newer one, or damaged).
   static PageRequest? fromJson(Object? json) {

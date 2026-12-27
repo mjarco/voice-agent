@@ -71,4 +71,28 @@ void main() {
     expect(PageRequest.fromJson('matter'), isNull);
     expect(PageRequest.fromJson(null), isNull);
   });
+
+  test('a lasting page keeps nothing for the moment', () {
+    var closed = 0;
+    final m = const MatterPageRequest('m1', startTalk: 'Wyślij', taskId: 't')
+        .lasting;
+    expect(m, isA<MatterPageRequest>());
+    expect((m as MatterPageRequest).startTalk, isNull);
+    expect(m.taskId, 't');
+    final f = FilePageRequest('a.md', edit: true, onClosed: () => closed++)
+        .lasting as FilePageRequest;
+    expect(f.edit, isFalse);
+    expect(f.onClosed, isNull);
+    final c = Conversation(
+      conversationId: 'c1',
+      sessionId: 's1',
+      status: ConversationStatus.open,
+      createdAt: DateTime(2026, 12, 27),
+      eventCount: 1,
+    );
+    final kept = ConversationPageRequest(c, onClosed: () => closed++).lasting;
+    expect((kept as ConversationPageRequest).conversation, same(c));
+    expect(kept.onClosed, isNull);
+    expect(closed, 0);
+  });
 }

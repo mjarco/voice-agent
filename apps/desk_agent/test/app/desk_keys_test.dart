@@ -316,8 +316,8 @@ void main() {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
     // The sections' digits and letters, then the rest; the tabs' five
-    // (Z2 D7).
-    expect(deskShortcuts.length, 9 + 11 + 23 + 5);
+    // (Z2 D7) and ⌘] (D8).
+    expect(deskShortcuts.length, 9 + 11 + 23 + 5 + 1);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);

@@ -39,11 +39,13 @@ class DeskTab {
   /// The name of the file it has unsaved edits in, null when none.
   String? get unsavedEdit => container.read(unsavedEditProvider);
 
-  /// What it is now, to keep or to open again.
+  /// What it is now, to keep or to open again: its pages without what is
+  /// only for the moment, so opening it again sends nothing a second time.
   ViewSeed get snapshot => ViewSeed(
     section: section,
-    pages: pages,
+    pages: [for (final p in pages) p.lasting],
     back: container.read(sectionHistoryProvider).entries,
+    forward: container.read(forwardHistoryProvider).entries,
   );
 }
 
@@ -56,6 +58,7 @@ List<Override> viewScopedOverrides(ViewSeed seed, String tabId) => [
   selectedSectionProvider.overrideWith(initialSection),
   sectionNavigatorKeysProvider.overrideWith(sectionNavigatorKeys),
   sectionHistoryProvider.overrideWith(sectionHistory),
+  forwardHistoryProvider.overrideWith(forwardHistory),
   sectionPagesProvider.overrideWith(sectionPages),
   pendingPagesProvider.overrideWith(pendingPages),
   unsavedEditProvider.overrideWith((ref) => null),
