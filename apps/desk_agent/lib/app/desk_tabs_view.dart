@@ -1,3 +1,5 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,6 +43,27 @@ class TabbedShell extends ConsumerStatefulWidget {
 
 class _TabbedShellState extends ConsumerState<TabbedShell> {
   String? _shown;
+
+  /// ⌘Q and the app menu's Zakończ write the tabs down before the app goes,
+  /// as the tray's Zakończ does (review of Z2, finding 5).
+  late final _exit = AppLifecycleListener(
+    onExitRequested: () async {
+      await ref.read(deskTabsProvider).keepNow();
+      return AppExitResponse.exit;
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _exit;
+  }
+
+  @override
+  void dispose() {
+    _exit.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

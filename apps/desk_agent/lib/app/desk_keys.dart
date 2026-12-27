@@ -332,10 +332,22 @@ class DeskCommands {
   /// ⌘T (Z2 D6): a new tab on Dziś, and over it the ⌘K picker, to say
   /// where it goes. The picker opens once the new tab is the window's.
   Future<void> _newTab() async {
+    // A second ⌘T before the picker is up opens nothing more (review of Z2,
+    // finding 11).
+    if (_pickerPending) return;
+    _pickerPending = true;
     _tabs.open();
-    await WidgetsBinding.instance.endOfFrame;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _pickerPending = false;
+    }
     showCommandPalette(_ref, here: _hereActions());
   }
+
+  /// Static: the window's bindings and the menu bar each make their own
+  /// [DeskCommands].
+  static var _pickerPending = false;
 
   /// ⌘L (A29): from outside a text field, the field the view names for it
   /// (a thread's, Zakupy's add field), else the page's first; from a field,

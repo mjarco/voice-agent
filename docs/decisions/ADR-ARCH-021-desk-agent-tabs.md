@@ -43,12 +43,17 @@ widget, so nothing could say which pages were open.
 5. **Kept in the preferences, read before the first frame.** The tabs (each with its section, pages,
    back and forward), the active one and the closed ones are one JSON value in
    `shared_preferences` (`desk_tabs_v1`; a new format takes a new key), read before `runApp` and
-   written half a second after a change and before the tray's Quit. A kept page (a restart, ⇧⌘T)
-   whose thing is gone leaves for its section's first screen and says so: a matter or a routine
+   written half a second after a change and before the app quits (the tray's Quit, ⌘Q). A kept
+   page (a restart, ⇧⌘T) whose thing is gone leaves, alone (the pages under it stay), and says so
+   in the tab shown (a hidden tab's page leaves quietly); a page already closed by its own Usuń is
+   left alone: a matter or a routine
    PA answers 404 for (`MatterNotFoundException`, `RoutineNotFoundException`), a folder or a file
    gone, a recipe no longer on PA's list, a conversation PA no longer has. PA unreachable is not
-   "gone": the page stays with its own error. A page kind or a section this version does not know
-   is dropped.
+   "gone": the page stays with its own error. A page kind this version does not know is dropped; a
+   section it does not know opens the tab on Dziś without that section's pages. A new
+   conversation's draft becomes the conversation (`ConversationByIdPageRequest`) once PA names it,
+   so the tab is kept as the thread. Only a page pushed is somewhere new for ⌘]: a menu or a
+   dropdown pushed on the section's navigator is not.
 7. **Opening elsewhere goes through two points.** A ⌘-click (armed from the press to just after the
    release) or ⌘↩ on a list row (armed around the row's open) is taken by `pushDeskPage` or the
    shell's page request, which open the page in a new tab behind the shown one, started as the
@@ -68,5 +73,14 @@ widget, so nothing could say which pages were open.
   it on the root and it reads the root's unused copy.
 - Memory grows with the tabs left open: each keeps its built pages.
 - A page opened after an `await` is not caught by a ⌘-click: it opens in place.
+- Only the navigation providers are per tab. What a feature keeps of its view in its own root
+  providers is one for all tabs: the place being edited (Miejsca), the pin shown (Pinezki),
+  Finanse's view, preset, month and account, the charts' range and day. Two tabs on such a section
+  show the same thing. Making one per tab means adding it to `viewScopedOverrides` with whatever
+  reads it.
+- ⌘↩ on a list row whose open is not a page (a shopping item's edit, a meal's correction, a pin)
+  does what Enter does, in place.
+- A hidden tab's pages keep their data providers alive: each change PA tells of is read again for
+  every tab that shows it, and a snackbar a hidden tab shows appears in the tab shown.
 - pa_core's routines repository throws `RoutineNotFoundException` (a `RoutinesGeneralException`,
   so every existing catch is unchanged) on a 404.

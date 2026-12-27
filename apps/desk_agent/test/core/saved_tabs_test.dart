@@ -46,16 +46,24 @@ void main() {
 
   test('what this version cannot read is dropped; damaged is nothing', () {
     final back = SavedTabs.decode(
-      '{"tabs":[{"section":"hologram","pages":[{"kind":"hologram"},'
+      '{"tabs":[{"section":"sprawy","pages":[{"kind":"hologram"},'
       '{"kind":"settings"}],"back":["agenda","x"],'
-      '"forward":[{"page":{"kind":"x"}},{"section":"zakupy"}]}],"active":7}',
+      '"forward":[{"page":{"kind":"x"}},{"section":"zakupy"}]},'
+      '{"section":"hologram","pages":[{"kind":"settings"}],'
+      '"forward":[{"section":"zakupy"}]}],"active":7}',
     )!;
-    final t = back.tabs.single;
-    expect(t.section, DeskSection.dzis);
+    final t = back.tabs.first;
+    expect(t.section, DeskSection.sprawy);
     expect(t.pages.single, isA<SettingsPageRequest>());
     expect(t.back, [DeskSection.agenda]);
     expect((t.forward.single as ForwardSection).section, DeskSection.zakupy);
-    expect(back.active, 0);
+    // A section it does not know opens on Dziś, without that section's pages
+    // (review of Z2, finding 9).
+    final unknown = back.tabs.last;
+    expect(unknown.section, DeskSection.dzis);
+    expect(unknown.pages, isEmpty);
+    expect(unknown.forward, isEmpty);
+    expect(back.active, 1, reason: 'clamped to the last tab');
     expect(SavedTabs.decode(null), isNull);
     expect(SavedTabs.decode('not json'), isNull);
     expect(SavedTabs.decode('{"tabs":[]}'), isNull);

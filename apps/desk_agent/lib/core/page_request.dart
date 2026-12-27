@@ -312,10 +312,30 @@ void requestPage(WidgetRef ref, PageRequest request) {
 /// The route of a page of the window: [request] rides in its settings, so
 /// the tab knows which pages it holds (Z2 D2).
 Route<T> deskPageRoute<T>(PageRequest request, WidgetBuilder builder) =>
-    MaterialPageRoute<T>(
-      settings: RouteSettings(name: request.kind, arguments: request),
-      builder: builder,
-    );
+    DeskPageRoute<T>(request, builder);
+
+/// The route of a page of the window. Its [request] may change while the
+/// page is open: a new conversation's draft becomes the conversation once
+/// PA names it ([renameDeskPage]), so the tab keeps the thread.
+class DeskPageRoute<T> extends MaterialPageRoute<T> {
+  DeskPageRoute(this.request, WidgetBuilder builder)
+    : super(
+        settings: RouteSettings(name: request.kind, arguments: request),
+        builder: builder,
+      );
+
+  PageRequest request;
+}
+
+/// The page of [context] is from now on [request] (a draft named by PA):
+/// what the tab keeps, names and opens again. Returns true when the page
+/// is a page of the window.
+bool renameDeskPage(BuildContext context, PageRequest request) {
+  final route = ModalRoute.of(context);
+  if (route is! DeskPageRoute) return false;
+  route.request = request;
+  return true;
+}
 
 /// The page [request] of a feature's own, built by [builder], pushed on the
 /// navigator of [context] (or [navigator], when [context] sits outside it);
@@ -327,8 +347,10 @@ Future<T?> pushDeskPage<T>(
   WidgetBuilder builder, {
   NavigatorState? navigator,
 }) {
-  final arm = ProviderScope.containerOf(context, listen: false)
-      .read(newTabArmProvider);
+  final arm = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(newTabArmProvider);
   if (arm.divert(request)) return Future.value();
   return (navigator ?? Navigator.of(context)).push<T>(
     deskPageRoute<T>(request, builder),
@@ -377,6 +399,7 @@ final newTabArmProvider = Provider<NewTabArm>((ref) => NewTabArm());
 /// The page request a route was pushed with, null for a route that is not a
 /// page of the window (a form, a dialog).
 PageRequest? pageRequestOf(Route<Object?>? route) {
+  if (route is DeskPageRoute) return route.request;
   final args = route?.settings.arguments;
   return args is PageRequest ? args : null;
 }

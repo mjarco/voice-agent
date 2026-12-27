@@ -161,6 +161,10 @@ class SectionPages extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A page changed what it is (a draft named by PA): the tab writes its
+  /// pages down again.
+  void renamed() => notifyListeners();
+
   /// The pages over [section]'s first screen, the bottom one first.
   List<PageRequest> of(DeskSection section) =>
       _observers[section]?.pages ?? const [];
@@ -190,7 +194,9 @@ class _PagesObserver extends NavigatorObserver {
     // A navigator built again (its section shown again) starts afresh.
     if (previousRoute == null) _routes.clear();
     _routes.add(route);
-    _onChange(previousRoute != null);
+    // Only a page is somewhere new: a menu or a dropdown pushed over a page
+    // keeps ⌘] (review of Z2, finding 4).
+    _onChange(previousRoute != null && pageRequestOf(route) != null);
   }
 
   @override
@@ -329,14 +335,11 @@ final sectionHistoryProvider = Provider<SectionHistory>(sectionHistory);
 SectionHistory sectionHistory(Ref ref) {
   final history = SectionHistory(ref.read(viewSeedProvider).back);
   final forward = ref.read(forwardHistoryProvider);
-  ref.listen<DeskSection>(
-    selectedSectionProvider,
-    (from, to) {
-      // A section picked is somewhere new; ⌘[ and ⌘] move quietly.
-      if (from != to) forward._newPlace();
-      history._changed(from, to);
-    },
-  );
+  ref.listen<DeskSection>(selectedSectionProvider, (from, to) {
+    // A section picked is somewhere new; ⌘[ and ⌘] move quietly.
+    if (from != to) forward._newPlace();
+    history._changed(from, to);
+  });
   return history;
 }
 
@@ -403,7 +406,20 @@ void fallBackToSection(
   WidgetRef ref, {
   String what = 'tego, co było otwarte',
 }) {
-  Navigator.of(context).popUntil((route) => route.isFirst);
+  // Only this page leaves, and only while it is there: a page closed by its
+  // own Usuń is already leaving, and the pages under it stay (review of Z2,
+  // finding 1).
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive || route.isFirst) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(route);
+  }
+  // A hidden tab's page leaves quietly: the message would show in the tab
+  // shown, about something not on the screen.
+  if (!TickerMode.valuesOf(context).enabled) return;
   ref.read(scaffoldMessengerKeyProvider).currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text('Nie ma już $what.')));

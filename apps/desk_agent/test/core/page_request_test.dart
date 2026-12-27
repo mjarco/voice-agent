@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
 
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 
 /// Every page of the window written down as data and read back (Z2 D2).
@@ -25,7 +27,11 @@ void main() {
     final pages = <PageRequest>[
       const MatterPageRequest('m1', taskId: 't1'),
       const MatterPageRequest('m2'),
-      const TalkPageRequest(text: 'O zadaniu: ', matterId: 'm1', matterTitle: 'Dom'),
+      const TalkPageRequest(
+        text: 'O zadaniu: ',
+        matterId: 'm1',
+        matterTitle: 'Dom',
+      ),
       const TalkPageRequest(diet: true),
       const TalkPageRequest(),
       ConversationPageRequest(conversation),
@@ -48,10 +54,10 @@ void main() {
 
   test('what is only for the moment is not written down', () {
     // A first message would be sent again after a restart.
-    expect(
-      const MatterPageRequest('m1', startTalk: 'Cześć').toJson(),
-      {'kind': 'matter', 'id': 'm1'},
-    );
+    expect(const MatterPageRequest('m1', startTalk: 'Cześć').toJson(), {
+      'kind': 'matter',
+      'id': 'm1',
+    });
     // A file in its editor opens to read.
     expect(const FilePageRequest('a.md', edit: true).toJson(), {
       'kind': 'file',
@@ -74,13 +80,17 @@ void main() {
 
   test('a lasting page keeps nothing for the moment', () {
     var closed = 0;
-    final m = const MatterPageRequest('m1', startTalk: 'Wyślij', taskId: 't')
-        .lasting;
+    final m = const MatterPageRequest(
+      'm1',
+      startTalk: 'Wyślij',
+      taskId: 't',
+    ).lasting;
     expect(m, isA<MatterPageRequest>());
     expect((m as MatterPageRequest).startTalk, isNull);
     expect(m.taskId, 't');
-    final f = FilePageRequest('a.md', edit: true, onClosed: () => closed++)
-        .lasting as FilePageRequest;
+    final f =
+        FilePageRequest('a.md', edit: true, onClosed: () => closed++).lasting
+            as FilePageRequest;
     expect(f.edit, isFalse);
     expect(f.onClosed, isNull);
     final c = Conversation(
@@ -94,5 +104,49 @@ void main() {
     expect((kept as ConversationPageRequest).conversation, same(c));
     expect(kept.onClosed, isNull);
     expect(closed, 0);
+  });
+
+  testWidgets('a draft named by PA is the conversation from then on', (
+    tester,
+  ) async {
+    // Review of Z2, finding 2: the tab keeps the thread, not an empty draft.
+    final pages = SectionPages();
+    var told = 0;
+    pages.addListener(() => told++);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Navigator(
+          key: nav,
+          observers: [pages.observerOf(DeskSection.rozmowy)],
+          onGenerateRoute: (_) =>
+              MaterialPageRoute<void>(builder: (_) => const Text('list')),
+        ),
+      ),
+    );
+    nav.currentState!.push(
+      deskPageRoute<void>(const TalkPageRequest(), (_) => const Text('draft')),
+    );
+    await tester.pumpAndSettle();
+    expect(pages.of(DeskSection.rozmowy).single, isA<TalkPageRequest>());
+    final before = told;
+
+    final page = tester.element(find.text('draft'));
+    expect(
+      renameDeskPage(page, const ConversationByIdPageRequest('c1')),
+      isTrue,
+    );
+    pages.renamed();
+    final now = pages.of(DeskSection.rozmowy).single;
+    expect((now as ConversationByIdPageRequest).conversationId, 'c1');
+    expect(told, before + 1);
+    // A page that is not a page of the window is not renamed.
+    expect(
+      renameDeskPage(
+        tester.element(find.text('list', skipOffstage: false)),
+        const ConversationByIdPageRequest('c2'),
+      ),
+      isFalse,
+    );
   });
 }

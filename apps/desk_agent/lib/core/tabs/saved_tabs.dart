@@ -78,11 +78,14 @@ Map<String, Object?> seedToJson(ViewSeed seed) => {
 
 ViewSeed? seedFromJson(Object? json) {
   if (json is! Map) return null;
-  final pages = json['pages'];
+  final section = _section(json['section']);
+  // A section this version does not know: the tab opens on Dziś, without
+  // that section's pages and steps (review of Z2, finding 9).
+  final pages = section == null ? null : json['pages'];
   final back = json['back'];
-  final forward = json['forward'];
+  final forward = section == null ? null : json['forward'];
   return ViewSeed(
-    section: _section(json['section']) ?? DeskSection.dzis,
+    section: section ?? DeskSection.dzis,
     pages: [
       if (pages is List)
         for (final p in pages) ?PageRequest.fromJson(p),

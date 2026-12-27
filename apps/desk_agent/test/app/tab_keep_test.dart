@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 
@@ -10,6 +11,7 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/tabs/saved_tabs.dart';
 import 'package:desk_agent/features/common/files/file_pages.dart';
+import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
@@ -144,15 +146,53 @@ void main() {
     expect(find.text('Nie ma już tej sprawy.'), findsOneWidget);
     expect(tabs.active.pages, isEmpty);
 
+    // Only the page whose thing is gone leaves; its folder stays (review of
+    // Z2, finding 1).
     tabs.activate(1);
     await tester.pumpAndSettle();
     expect(find.text('Nie ma już tego pliku.'), findsOneWidget);
-    expect(tabs.active.pages, isEmpty);
+    expect(tabs.active.pages.single, isA<FolderPageRequest>());
 
     // What is still there stays.
     tabs.activate(2);
     await tester.pumpAndSettle();
     expect(find.byType(FilePage), findsOneWidget);
     expect(tabs.active.pages, hasLength(2));
+  });
+
+  testWidgets('a kept mini matter deleted from its page leaves its parent '
+      'page there, with no word of a thing gone', (tester) async {
+    MatterSummary m(String id, String title) =>
+        MatterSummary.fromMap({'id': id, 'title': title, 'status': 'active'});
+    final p = m('p', 'Parent'), ch = m('c', 'Child');
+    final repo = FakeMattersRepository(
+      matters: [p, ch],
+      details: {
+        'p': MatterDetail(matter: p),
+        'c': MatterDetail(matter: ch),
+      },
+    );
+    final c = await _start(
+      tester,
+      overrides: [mattersRepositoryProvider.overrideWithValue(repo)],
+      saved: const SavedTabs(
+        tabs: [
+          ViewSeed(
+            section: DeskSection.sprawy,
+            pages: [MatterPageRequest('p'), MatterPageRequest('c')],
+          ),
+        ],
+      ),
+    );
+    final tabs = c.read(deskTabsProvider);
+    expect(tabs.active.pages, hasLength(2));
+    await tester.tap(find.byKey(const Key('matter-delete')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('matter-confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, ['delete c']);
+    expect((tabs.active.pages.single as MatterPageRequest).matterId, 'p');
+    expect(find.byType(MatterPage), findsOneWidget);
+    expect(find.text('Nie ma już tej sprawy.'), findsNothing);
   });
 }

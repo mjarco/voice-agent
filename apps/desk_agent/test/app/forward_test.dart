@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,6 +59,27 @@ void main() {
     // A page opened.
     await press(tester, LogicalKeyboardKey.comma, meta: true);
     expect(forward.canGoForward, isFalse);
+  });
+
+  testWidgets('a menu opened on the page below keeps forward', (tester) async {
+    final c = await pumpTabs(tester);
+    final forward = activeTabContainer(c).read(forwardHistoryProvider);
+    await press(tester, LogicalKeyboardKey.comma, meta: true);
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(forward.canGoForward, isTrue);
+    // A popup on the section's navigator, as a ⋮ menu or a dropdown is
+    // (review of Z2, finding 4): not somewhere new.
+    showDialog<void>(
+      context: tester.element(find.byType(TodayScreen)),
+      useRootNavigator: false,
+      builder: (_) => const Text('menu'),
+    );
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('menu'))).pop();
+    await tester.pumpAndSettle();
+    expect(forward.canGoForward, isTrue);
+    await press(tester, LogicalKeyboardKey.bracketRight, meta: true);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
   testWidgets('each tab has its own forward', (tester) async {
