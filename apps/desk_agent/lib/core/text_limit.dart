@@ -15,24 +15,51 @@ class RuneLimit extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (newValue.text.runes.length <= max) return newValue;
-    // A paste past the limit keeps what fits, whole characters only (an
-    // emoji is never cut from its skin tone); a key at the limit does
-    // nothing.
-    if (oldValue.text.runes.length >= max) return oldValue;
+    final now = newValue.text.runes.length;
+    // What fits passes, and so does any edit that does not grow the text: a
+    // name already over the limit (written before PA had it, or by PA itself)
+    // can still be shortened.
+    if (now <= max || now <= oldValue.text.runes.length) return newValue;
+    // Too long: cut the inserted part only, never the text around it, and
+    // between whole characters (an emoji is never cut from its skin tone).
+    final before = oldValue.text;
+    final after = newValue.text;
+    var head = 0;
+    while (head < before.length &&
+        head < after.length &&
+        before.codeUnitAt(head) == after.codeUnitAt(head)) {
+      head++;
+    }
+    var tail = 0;
+    while (tail < before.length - head &&
+        tail < after.length - head &&
+        before.codeUnitAt(before.length - 1 - tail) ==
+            after.codeUnitAt(after.length - 1 - tail)) {
+      tail++;
+    }
+    // Keep surrogate pairs whole at the edges of the inserted part.
+    if (head > 0 && _isLead(after.codeUnitAt(head - 1))) head--;
+    if (tail > 0 && _isTrail(after.codeUnitAt(after.length - tail))) tail--;
+    final prefix = after.substring(0, head);
+    final suffix = after.substring(after.length - tail);
+    final room = max - prefix.runes.length - suffix.runes.length;
+    if (room <= 0) return oldValue;
     final kept = StringBuffer();
     var count = 0;
-    for (final c in newValue.text.characters) {
+    for (final c in after.substring(head, after.length - tail).characters) {
       count += c.runes.length;
-      if (count > max) break;
+      if (count > room) break;
       kept.write(c);
     }
-    final text = kept.toString();
+    final text = '$prefix$kept$suffix';
     return TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      selection: TextSelection.collapsed(offset: prefix.length + kept.length),
     );
   }
+
+  static bool _isLead(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+  static bool _isTrail(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 }
 
 /// The counter under a limited field, shown only near the limit (from 80 %

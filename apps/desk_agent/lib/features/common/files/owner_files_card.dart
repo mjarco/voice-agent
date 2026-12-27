@@ -67,6 +67,8 @@ class OwnerFilesCard extends ConsumerWidget {
                 ),
               ),
               ...folder.when(
+                // Keeps what it shows while it reads again (a change notice, ⌘R).
+                skipLoadingOnReload: true,
                 loading: () => [
                   const Padding(
                     padding: EdgeInsets.all(16),

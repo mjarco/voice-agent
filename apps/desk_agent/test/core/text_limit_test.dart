@@ -24,6 +24,28 @@ void main() {
       expect(limit.formatEditUpdate(_v('a'), _v('abcdefgh')).text, 'abcde');
     });
 
+    test('a text already over the limit can still be shortened', () {
+      expect(
+        limit.formatEditUpdate(_v('abcdefg'), _v('abcdef')).text,
+        'abcdef',
+      );
+      // ...but not grown.
+      expect(
+        limit.formatEditUpdate(_v('abcdefg'), _v('abcdefgh')).text,
+        'abcdefg',
+      );
+    });
+
+    test('a paste in the middle is cut, not the text after it', () {
+      const old = TextEditingValue(
+        text: 'abxy',
+        selection: TextSelection.collapsed(offset: 2),
+      );
+      final out = limit.formatEditUpdate(old, _v('ab1234xy'));
+      expect(out.text, 'ab1xy');
+      expect(out.selection, const TextSelection.collapsed(offset: 3));
+    });
+
     test('counts code points as PA does, not what the eye sees', () {
       // 👍🏽 is one glyph but two code points; ą is one.
       expect(limit.formatEditUpdate(_v('ąęó'), _v('ąęó👍🏽')).text, 'ąęó👍🏽');

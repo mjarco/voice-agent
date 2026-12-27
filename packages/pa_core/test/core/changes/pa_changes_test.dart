@@ -90,6 +90,28 @@ void main() {
       expect(listener.running, isFalse);
     });
 
+    test('a start right after a stop runs one loop, not two', () async {
+      final conns = List.generate(4, (_) => StreamController<SseEvent>());
+      final sse = _ScriptedSse(conns);
+      final listener = PaChangesListener(sse: sse, delay: (_) => Duration.zero);
+      listener.start();
+      await pumpEventQueue();
+      expect(sse.opened, 1);
+      unawaited(listener.stop());
+      listener.start();
+      await pumpEventQueue();
+      // The second start's connection only: the first loop left.
+      expect(sse.opened, 2);
+      await conns[1].close();
+      await pumpEventQueue();
+      expect(sse.opened, 3);
+      await listener.dispose();
+      // Not awaited: a connection nobody listened to never reports done.
+      for (final c in conns) {
+        unawaited(c.close());
+      }
+    });
+
     test('waits longer after each failure, at most 30 s', () {
       expect(PaChangesListener.defaultDelay(1), const Duration(seconds: 1));
       expect(PaChangesListener.defaultDelay(3), const Duration(seconds: 4));

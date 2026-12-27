@@ -66,6 +66,10 @@ final dayStoryRepositoryProvider = Provider<DayStoryRepository>((ref) {
 /// Empty when it cannot be read, so Dziś simply shows no card.
 final eveningPendingProvider =
     FutureProvider.autoDispose<List<PendingUtterance>>((ref) async {
+  // Waiting utterances live with the conversations (pending_utterances).
+  // Not "today": reading the story may write it, and its notice would
+  // read it again.
+  watchAreas(ref, const [PaArea.conversations]);
   final now = DateTime.now();
   final day = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
       '${now.day.toString().padLeft(2, '0')}';

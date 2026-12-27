@@ -335,6 +335,8 @@ class FolderBrowser extends ConsumerWidget {
             ),
             Expanded(
               child: listing.when(
+                // Keeps what it shows while it reads again (a change notice, ⌘R).
+                skipLoadingOnReload: true,
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) {
                   if (e is FilesException && e.code == 'not_a_folder') {

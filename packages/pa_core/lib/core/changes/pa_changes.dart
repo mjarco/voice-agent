@@ -65,7 +65,11 @@ class PaChangesListener {
   final _out = StreamController<PaChange>.broadcast();
 
   bool _running = false;
+  // Which start a loop belongs to: a loop of an earlier start leaves even
+  // when the listener runs again.
+  int _generation = 0;
   StreamSubscription<SseEvent>? _sub;
+  Completer<void>? _ended;
   Completer<void>? _wait;
   Timer? _timer;
 
@@ -80,13 +84,14 @@ class PaChangesListener {
   void start() {
     if (_running) return;
     _running = true;
-    unawaited(_run());
+    unawaited(_run(++_generation));
   }
 
-  Future<void> _run() async {
+  Future<void> _run(int generation) async {
+    bool current() => _running && generation == _generation;
     var failures = 0;
-    while (_running) {
-      final ended = Completer<void>();
+    while (current()) {
+      final ended = _ended = Completer<void>();
       _sub = _sse
           .get(path)
           .listen(
@@ -102,7 +107,7 @@ class PaChangesListener {
             },
           );
       await ended.future;
-      if (!_running) break;
+      if (!current()) break;
       failures++;
       final wait = _wait = Completer<void>();
       _timer = Timer(_delay(failures), () {
@@ -121,6 +126,11 @@ class PaChangesListener {
     _timer = null;
     final w = _wait;
     if (w != null && !w.isCompleted) w.complete();
+    // A cancelled subscription never calls onDone: end the loop's wait here,
+    // so the loop leaves instead of staying parked (and a start right after
+    // a stop does not run two loops).
+    final e = _ended;
+    if (e != null && !e.isCompleted) e.complete();
     await _sub?.cancel();
     _sub = null;
   }

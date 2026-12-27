@@ -48,6 +48,12 @@ class SseClient {
 
   /// A stream read with GET (ADR-API-161's `/api/v1/changes`): the same
   /// events as [post], with no body.
+  /// How long [get] waits for the next bytes before it gives up. PA's
+  /// change stream pings every 25 s, so a connection dropped without a word
+  /// (the Mac asleep, another Wi-Fi) is noticed within this, not after the
+  /// ten minutes a chat answer may take.
+  static const getIdleTimeout = Duration(seconds: 75);
+
   Stream<SseEvent> get(String path) {
     final controller = StreamController<SseEvent>();
     if (apiClient.baseUrl == null) {
@@ -68,6 +74,7 @@ class SseClient {
         options: Options(
           headers: _headers(json: false),
           responseType: ResponseType.stream,
+          receiveTimeout: getIdleTimeout,
         ),
       ),
     );

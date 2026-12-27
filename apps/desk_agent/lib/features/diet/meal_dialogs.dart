@@ -235,6 +235,8 @@ class _OwnMealListState extends ConsumerState<OwnMealList> {
   @override
   Widget build(BuildContext context) {
     return ref.watch(ownMealsProvider).when(
+          // Keeps what it shows while it reads again (a change notice, ⌘R).
+          skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('$e')),
           data: (all) {

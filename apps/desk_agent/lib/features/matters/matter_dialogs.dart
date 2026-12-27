@@ -525,6 +525,8 @@ class _LinkPickerState extends ConsumerState<_LinkPicker> {
             const SizedBox(height: 8),
             Expanded(
               child: candidates.when(
+                // Keeps what it shows while it reads again (a change notice, ⌘R).
+                skipLoadingOnReload: true,
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) =>
                     Center(child: Text('Nie udało się wczytać: $e')),
@@ -719,6 +721,8 @@ class _MovePickerState extends ConsumerState<_MovePicker> {
               ),
             Expanded(
               child: lists.when(
+                // Keeps what it shows while it reads again (a change notice, ⌘R).
+                skipLoadingOnReload: true,
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) =>
                     Center(child: Text('Nie udało się wczytać: $e')),

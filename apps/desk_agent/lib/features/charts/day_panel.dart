@@ -67,6 +67,8 @@ class DayPanel extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             value.when(
+              // Keeps what it shows while it reads again (a change notice, ⌘R).
+              skipLoadingOnReload: true,
               loading: () => const SizedBox(
                 height: 320,
                 child: Center(child: CircularProgressIndicator()),
