@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
@@ -24,6 +25,7 @@ import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
+import 'package:desk_agent/core/tabs/saved_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
@@ -64,9 +66,15 @@ Future<void> main() async {
       await windowManager.focus();
     });
   }
+  // The tabs of the last run (Z2 D9), read before the window is built.
+  final prefs = await SharedPreferences.getInstance();
   runApp(
     ProviderScope(
       overrides: [
+        savedTabsProvider.overrideWithValue(
+          SavedTabs.decode(prefs.getString(SavedTabs.prefsKey)),
+        ),
+        tabsStoreProvider.overrideWithValue(PrefsTabsStore(prefs)),
         openingsLogProvider.overrideWith(
           (ref) => startOpeningsLog(ref, ref.watch(deskOpeningsPortProvider)),
         ),
@@ -223,7 +231,7 @@ Future<void> restorePages(
     final nav = key.currentState;
     if (nav == null || !nav.mounted) return;
     // Kept pages are not somewhere new: the tab's ⌘] stays (Z2 D8).
-    forward.quietly(() => nav.push(deskRouteFor(page)));
+    forward.quietly(() => nav.push(deskRouteFor(page, kept: true)));
     await WidgetsBinding.instance.endOfFrame;
   }
 }

@@ -7,6 +7,7 @@ import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/tabs/saved_tabs.dart';
 
 /// One tab of the window (Z2, ADR-ARCH-021): the whole view with the rail,
 /// its own section, the pages over it, its back history and its unsaved
@@ -32,9 +33,13 @@ class DeskTab {
   /// The section it shows now.
   DeskSection get section => container.read(selectedSectionProvider);
 
-  /// The pages over its section's first screen, the bottom one first.
-  List<PageRequest> get pages =>
-      container.read(sectionPagesProvider).of(section);
+  /// The pages over its section's first screen, the bottom one first. A
+  /// tab not shown yet since a restart still has its kept ones (Z2 D9).
+  List<PageRequest> get pages {
+    final waiting = container.read(pendingPagesProvider).waiting;
+    if (waiting != null && waiting.section == section) return waiting.pages;
+    return container.read(sectionPagesProvider).of(section);
+  }
 
   /// The name of the file it has unsaved edits in, null when none.
   String? get unsavedEdit => container.read(unsavedEditProvider);
@@ -73,13 +78,58 @@ final currentTabIdProvider = Provider<String?>((ref) => null);
 
 /// The window's tabs, in their order, and the one shown.
 class DeskTabs extends ChangeNotifier {
-  DeskTabs(this._root, {List<ViewSeed> tabs = const [], int active = 0}) {
+  DeskTabs(
+    this._root, {
+    List<ViewSeed> tabs = const [],
+    int active = 0,
+    List<ViewSeed> closed = const [],
+    TabsStore? store,
+  }) : _store = store {
     for (final seed in tabs.isEmpty ? const [ViewSeed()] : tabs) {
       _tabs.add(_make(seed));
     }
     _active = active.clamp(0, _tabs.length - 1);
     _tabs[_active].built = true;
+    _closed.addAll(closed.take(closedLimit));
+    if (_store != null) addListener(_keep);
   }
+
+  /// The tabs as read back from [SavedTabs] (Z2 D9).
+  DeskTabs.restored(ProviderContainer root, SavedTabs? saved, TabsStore? store)
+    : this(
+        root,
+        tabs: saved?.tabs ?? const [],
+        active: saved?.active ?? 0,
+        closed: saved?.closed ?? const [],
+        store: store,
+      );
+
+  final TabsStore? _store;
+  Timer? _keepTimer;
+
+  /// How long after a change the tabs are written: a burst of changes (a
+  /// tab opening with its pages) is written once.
+  static const keepDelay = Duration(milliseconds: 500);
+
+  void _keep() {
+    _keepTimer?.cancel();
+    _keepTimer = Timer(keepDelay, keepNow);
+  }
+
+  /// Writes the tabs now (also on the app's quit).
+  Future<void> keepNow() async {
+    _keepTimer?.cancel();
+    _keepTimer = null;
+    if (_disposed) return;
+    await _store?.write(saved);
+  }
+
+  /// What is kept of the tabs now.
+  SavedTabs get saved => SavedTabs(
+    tabs: [for (final t in _tabs) t.snapshot],
+    active: _active,
+    closed: List.of(_closed),
+  );
 
   final ProviderContainer _root;
   final List<DeskTab> _tabs = [];
@@ -217,6 +267,7 @@ class DeskTabs extends ChangeNotifier {
 
   @override
   void dispose() {
+    _keepTimer?.cancel();
     _disposed = true;
     for (final t in _tabs) {
       t.container.dispose();
@@ -227,7 +278,11 @@ class DeskTabs extends ChangeNotifier {
 }
 
 final deskTabsProvider = ChangeNotifierProvider<DeskTabs>(
-  (ref) => DeskTabs(ref.container),
+  (ref) => DeskTabs.restored(
+    ref.container,
+    ref.read(savedTabsProvider),
+    ref.read(tabsStoreProvider),
+  ),
 );
 
 /// The container of the tab shown: what the window's keys, the menu bar and

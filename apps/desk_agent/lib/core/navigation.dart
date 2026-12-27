@@ -236,6 +236,10 @@ class PendingPages {
 
   ViewSeed? _seed;
 
+  /// The seed whose pages are not pushed yet: its tab not shown since it
+  /// opened.
+  ViewSeed? get waiting => _seed;
+
   List<PageRequest> take(DeskSection section) {
     final seed = _seed;
     _seed = null;

@@ -2,19 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart'
+    show FileNotFoundException;
+import 'package:pa_core/features/matters/domain/matters_repository.dart'
+    show MatterNotFoundException;
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
+import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
+import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/menu_screen.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
 import 'package:desk_agent/features/diet/target_screen.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 
 /// The page a [PageRequest] names (Z2 D2), built at app level, which may
@@ -24,7 +32,12 @@ import 'package:desk_agent/features/settings/settings_screen.dart';
 Widget buildDeskPage(PageRequest request) => switch (request) {
   MatterPageRequest(:final matterId, :final startTalk, :final taskId) =>
     MatterPage(matterId: matterId, startTalk: startTalk, taskId: taskId),
-  TalkPageRequest(:final text, :final matterId, :final matterTitle, :final diet) =>
+  TalkPageRequest(
+    :final text,
+    :final matterId,
+    :final matterTitle,
+    :final diet,
+  ) =>
     ConversationDetailScreen.draft(
       draft: ConversationDraft(
         subject: diet
@@ -57,9 +70,82 @@ Widget buildDeskPage(PageRequest request) => switch (request) {
   SettingsPageRequest() => const SettingsScreen(),
 };
 
-/// The route of [request]'s page.
-Route<void> deskRouteFor(PageRequest request) =>
-    deskPageRoute<void>(request, (_) => buildDeskPage(request));
+/// The route of [request]'s page. A [kept] one (a tab kept over a restart or
+/// brought back by ⇧⌘T) leaves for its section's first screen when its thing
+/// is gone (Z2 D9).
+Route<void> deskRouteFor(PageRequest request, {bool kept = false}) =>
+    deskPageRoute<void>(
+      request,
+      (_) => kept
+          ? _KeptPage(request: request, child: buildDeskPage(request))
+          : buildDeskPage(request),
+    );
+
+/// A kept page that watches whether its thing is still there: a matter PA
+/// answers 404 for, a folder or file gone, a routine or a recipe no longer
+/// on PA's list. Once gone, the tab goes back to the section's first screen
+/// and says so. A page that failed to load for another reason (PA down)
+/// stays, with its own error and retry.
+class _KeptPage extends ConsumerStatefulWidget {
+  const _KeptPage({required this.request, required this.child});
+
+  final PageRequest request;
+  final Widget child;
+
+  @override
+  ConsumerState<_KeptPage> createState() => _KeptPageState();
+}
+
+class _KeptPageState extends ConsumerState<_KeptPage> {
+  var _left = false;
+
+  /// What is gone, in words ("tej sprawy"); null while it is there or not
+  /// known yet.
+  String? _gone() {
+    switch (widget.request) {
+      case MatterPageRequest(:final matterId):
+        final e = ref.watch(matterDetailProvider(matterId)).error;
+        return e is MatterNotFoundException ? 'tej sprawy' : null;
+      case RoutinePageRequest(:final routineId):
+        final list = ref.watch(routinesProvider).valueOrNull;
+        return list != null && !list.any((r) => r.id == routineId)
+            ? 'tej rutyny'
+            : null;
+      case RecipePageRequest(:final id):
+        final list = ref.watch(ownMealsProvider).valueOrNull;
+        return list != null && !list.any((m) => m.id == id)
+            ? 'tego przepisu'
+            : null;
+      case FolderPageRequest(:final path) when path.isNotEmpty:
+        final e = ref.watch(folderListingProvider(path)).error;
+        return e is FileNotFoundException ? 'tego folderu' : null;
+      case FilePageRequest(:final path):
+        final cut = path.lastIndexOf('/');
+        final folder = cut < 0 ? '' : path.substring(0, cut);
+        final name = path.substring(cut + 1);
+        final listing = ref.watch(folderListingProvider(folder));
+        final gone =
+            listing.error is FileNotFoundException ||
+            (listing.valueOrNull?.entries.every((e) => e.name != name) ??
+                false);
+        return gone ? 'tego pliku' : null;
+      default:
+        return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gone = _gone();
+    if (gone != null && !_left) {
+      _left = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) fallBackToSection(context, ref, what: gone);
+      });
+    }
+    return widget.child;
+  }
+}
 
 /// A conversation known by its id (a page kept over a restart): read from
 /// PA, then its thread. One PA no longer has leaves the page for the
