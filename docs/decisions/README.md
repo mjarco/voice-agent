@@ -96,6 +96,7 @@ and focused on a single decision. See any existing ADR for reference.
 | [ADR-NET-010](ADR-NET-010-day-story-and-evening-queue.md) | The day's story and the evening queue | Accepted |
 | [ADR-NET-011](ADR-NET-011-glasses-documents.md) | voice-agent writes documents for the glasses: a shop's arrival, a meal with its Cofnij, an utterance queued | Accepted |
 | [ADR-NET-012](ADR-NET-012-pinned-matters-and-chat-settings.md) | Pinned matters first on Dziś of both apps; each chat's tools and instructions set in desk-agent | Accepted |
+| [ADR-NET-020](ADR-NET-020-change-stream.md) | desk-agent listens to personal-agent's change stream (`/changes`) and reads again the views of the areas named; pa_core's `PaChangesListener` | Accepted |
 
 ### NOTIF — Local Notifications
 

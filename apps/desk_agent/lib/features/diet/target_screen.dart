@@ -28,6 +28,8 @@ class TargetScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Cel')),
       body: targets.when(
+        // Keeps what it shows while it reads again (a change notice, ⌘R).
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => SectionError(
           message: '$e',

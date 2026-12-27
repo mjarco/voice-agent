@@ -34,6 +34,8 @@ class ConversationSummaryView extends ConsumerWidget {
       final span = spanOf(link);
       final asked = ref.watch(conversationSummaryProvider(span));
       body = asked.when(
+        // Keeps what it shows while it reads again (a change notice, ⌘R).
+        skipLoadingOnReload: true,
         loading: () => [
           if (kept != null) _text(context, id, kept.text, stale: true),
           _Note(

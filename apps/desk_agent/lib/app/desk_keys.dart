@@ -94,6 +94,8 @@ class DeskCommands {
       DeskCommand.previousTab => _tabs.tabs.length > 1,
       DeskCommand.reopenTab => _tabs.closed.isNotEmpty,
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
+      DeskCommand.newOther =>
+        _targets.resolve((s) => s.scope.onNewOther) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
             _pageFields.isNotEmpty,
@@ -258,6 +260,8 @@ class DeskCommands {
         showCommandPalette(_ref, here: _hereActions());
       case DeskCommand.newItem:
         _targets.resolve((s) => s.scope.onNew)?.call();
+      case DeskCommand.newOther:
+        _targets.resolve((s) => s.scope.onNewOther)?.call();
       case DeskCommand.focusField:
         _focusField();
       case DeskCommand.submit:
@@ -352,6 +356,9 @@ class DeskCommands {
   List<PaletteEntry> _hereActions() {
     final onNew = _targets.resolve((s) => s.scope.onNew);
     final newLabel = _targets.resolve((s) => s.scope.newLabel) ?? 'Nowe';
+    final onNewOther = _targets.resolve((s) => s.scope.onNewOther);
+    final newOtherLabel =
+        _targets.resolve((s) => s.scope.newOtherLabel) ?? 'Drugie nowe';
     final onRefresh = _targets.resolve((s) => s.scope.onRefresh);
     final favourite = _targets.resolve(
       (s) => s.scope.onFavourite == null
@@ -360,6 +367,8 @@ class DeskCommands {
     );
     final own = [
       if (onNew != null) PaletteEntry(newLabel, 'Tutaj · ⌘N', onNew),
+      if (onNewOther != null)
+        PaletteEntry(newOtherLabel, 'Tutaj · ⌘⇧N', onNewOther),
       if (onRefresh != null) PaletteEntry('Odśwież', 'Tutaj · ⌘R', onRefresh),
       if (favourite != null)
         PaletteEntry(favourite.$1, 'Tutaj · ⌘D', favourite.$2),
@@ -387,6 +396,13 @@ class DeskCommands {
             .canGoBack(_ref.read(selectedSectionProvider));
     return [
       if (newLabel != null) (keys(DeskCommand.newItem), newLabel),
+      if (_targets.resolve(
+            (s) => s.scope.onNewOther == null
+                ? null
+                : (s.scope.newOtherLabel ?? 'Drugie nowe'),
+          )
+          case final other?)
+        (keys(DeskCommand.newOther), other),
       if (_pageFields.isNotEmpty)
         (keys(DeskCommand.focusField), 'Do pola; drugi raz: następne pole'),
       if (_targets.resolve((s) => s.scope.onRefresh) != null)

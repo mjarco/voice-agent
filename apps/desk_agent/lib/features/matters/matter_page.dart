@@ -13,6 +13,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -26,6 +27,7 @@ import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
+import 'package:pa_core/core/models/field_limits.dart';
 
 /// One matter as a place to act from (A11 D1): its state and fields on the
 /// left with its agenda and what is joined to it, its history on the right.
@@ -107,6 +109,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ref.invalidate(linkCandidatesProvider);
     // An open row asks again: the conversation may have gone on.
     ref.invalidate(conversationSummaryProvider);
+    // The files too: the chat's agent may have written one, and ⌘R must
+    // show it (the commitment "Prześledzić odświeżanie widoków").
+    ref.invalidate(ownerFolderProvider);
+    ref.invalidate(folderListingProvider);
   }
 
   /// Dziś (and the menu-bar popover) reads itself again: the pin and the
@@ -142,8 +148,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
     // ⌘R reads the matter again; ↑ ↓ Enter walk the mini matters, then the
-    // history's conversations (A24's keys, A22 D13); ⌘N opens a mini matter
-    // where "Nowa mini sprawa" is offered (A27).
+    // history's conversations (A24's keys, A22 D13); ⌘⇧N opens a mini
+    // matter where "Nowa mini sprawa" is offered (A27).
     final canNewMini =
         d != null &&
         !proposed &&
@@ -155,8 +161,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       child: ShortcutScope(
       key: _scopeKey,
       onRefresh: _reload,
-      onNew: canNewMini ? () => _newMini(d.matter.title) : null,
-      newLabel: 'Nowa mini sprawa',
+      // ⌘N adds a task, the page's most frequent new thing (the owner's
+      // "skrót klawiszowy do dodawania zadań w widoku sprawy"); ⌘⇧N opens a
+      // mini matter where one is offered (A27).
+      onNew: d != null && !proposed ? _addTask : null,
+      newLabel: 'Dodaj zadanie',
+      onNewOther: canNewMini ? () => _newMini(d.matter.title) : null,
+      newOtherLabel: 'Nowa mini sprawa',
       // Tab goes to the chat box first (A28 D7), not to the first row; ↓
       // reaches the rows (A29).
       tabEntersList: false,
@@ -227,6 +238,27 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   tooltip: 'Przenieś do sprawy…',
                   icon: const Icon(Icons.drive_file_move_outlined),
                   onPressed: () => _move(d.matter),
+                ),
+              // Closing beside deleting (the owner's "możemy sprawę usunąć
+              // ale nie zamknąć"); the state card's menu does it too.
+              if (d != null &&
+                  !proposed &&
+                  d.matter.status != MatterStatus.closed)
+                IconButton(
+                  key: const Key('matter-close'),
+                  tooltip: 'Zamknij sprawę',
+                  icon: const Icon(Icons.task_alt),
+                  onPressed: _close,
+                ),
+              if (d != null && d.matter.status == MatterStatus.closed)
+                IconButton(
+                  key: const Key('matter-reopen'),
+                  tooltip: 'Otwórz ponownie',
+                  icon: const Icon(Icons.replay),
+                  onPressed: () => _run(
+                    'otworzyć sprawy ponownie',
+                    (r) => r.editMatter(_id, status: MatterStatus.active),
+                  ),
                 ),
               if (d != null && !proposed)
                 IconButton(
@@ -412,18 +444,21 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             'Następny krok',
             m.nextStep,
             (r, v) => r.editMatter(_id, nextStep: v),
+            maxLength: PaLimits.matterText,
           ),
           _field(
             'waiting-for',
             'Czeka na',
             m.waitingFor,
             (r, v) => r.editMatter(_id, waitingFor: v),
+            maxLength: PaLimits.matterText,
           ),
           _field(
             'keywords',
             'Słowa kluczowe',
             m.keywords,
             (r, v) => r.editMatter(_id, keywords: v),
+            maxLength: PaLimits.matterKeywords,
           ),
         ],
       ),
@@ -461,7 +496,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   }
 
   Future<void> _editTitle(String title) async {
-    final text = await askMatterText(context, title: 'Tytuł', initial: title);
+    final text = await askMatterText(
+      context,
+      title: 'Tytuł',
+      initial: title,
+      maxLength: PaLimits.matterTitle,
+    );
     if (text == null || text.isEmpty || text == title) return;
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
   }
@@ -1144,6 +1184,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       context,
       title: 'Dodaj wpis',
       multiline: true,
+      maxLength: PaLimits.matterEntry,
       // A report (a workout, a lesson) is one entry, kept whole (ADR-CORE-158).
       hint: 'Co się wydarzyło: jedno zdanie albo cała relacja',
     );
@@ -1180,6 +1221,25 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (await _run('usunąć sprawy', (r) => r.deleteMatter(_id))) {
       navigator.pop();
     }
+  }
+
+  /// Closes the matter, its mini matters with it; personal-agent holds its
+  /// open tasks and gives them back when it is opened again.
+  Future<void> _close() async {
+    final yes = await confirmMatterAction(
+      context,
+      key: const Key('matter-close-dialog'),
+      title: 'Zamknąć sprawę?',
+      content:
+          'Zamknie się z mini sprawami; otwarte zadania poczekają. '
+          '„Otwórz ponownie” przywróci jedno i drugie.',
+      action: 'Zamknij',
+    );
+    if (yes != true || !mounted) return;
+    await _run(
+      'zamknąć sprawy',
+      (r) => r.editMatter(_id, status: MatterStatus.closed),
+    );
   }
 
   Future<void> _drop() async {

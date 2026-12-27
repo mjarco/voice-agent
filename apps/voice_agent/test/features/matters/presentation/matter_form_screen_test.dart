@@ -50,6 +50,14 @@ void main() {
     testWidgets('a matter needs a title', (tester) async {
       final repo = FakeMattersRepository();
       await _pump(tester, repo);
+      // The button makes the matter: "Utwórz", not "Otwórz".
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('matter-form-save')),
+          matching: find.text('Utwórz'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('matter-form-save')));
       await tester.pumpAndSettle();

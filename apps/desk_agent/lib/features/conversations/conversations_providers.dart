@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 
 export 'package:desk_agent/core/chat_repository_provider.dart'
@@ -12,6 +13,7 @@ export 'package:desk_agent/core/chat_repository_provider.dart'
 /// whenever the client changes.
 final conversationsProvider =
     FutureProvider.autoDispose<List<Conversation>>((ref) {
+  watchAreas(ref, [PaArea.conversations]);
   return ref.watch(chatRepositoryProvider).listConversations();
 });
 

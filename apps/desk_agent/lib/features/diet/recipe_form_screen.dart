@@ -5,6 +5,9 @@ import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
 import 'package:desk_agent/features/diet/diet_providers.dart';
+import 'package:desk_agent/core/text_limit.dart';
+import 'package:pa_core/core/models/field_limits.dart';
+import 'package:flutter/services.dart';
 
 /// The method in the form's text: one step per line; the lines inside a step
 /// (bullets kept from a pin) as "- " lines under it, so an edit keeps them.
@@ -195,10 +198,14 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
   }
 
   Widget _field(TextEditingController c, String label, Key key,
-          {bool number = false, String? hint}) =>
+          {bool number = false, String? hint, int? max}) =>
       TextField(
         key: key,
         controller: c,
+        maxLength: max,
+        maxLengthEnforcement: MaxLengthEnforcement.none,
+        inputFormatters: [if (max != null) RuneLimit(max)],
+        buildCounter: nearLimitCounter,
         keyboardType: number ? TextInputType.number : null,
         decoration: InputDecoration(labelText: label, hintText: hint),
       );
@@ -241,7 +248,8 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
               Row(children: [
                 Expanded(
                     flex: 2,
-                    child: _field(_name, 'Nazwa', const Key('recipe-name'))),
+                    child: _field(_name, 'Nazwa', const Key('recipe-name'),
+                        max: PaLimits.dietName)),
                 const SizedBox(width: 16),
                 Expanded(
                     child: _field(_portion, 'Porcja', const Key('recipe-portion'),
@@ -278,6 +286,10 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
                       flex: 2,
                       child: TextField(
                         key: Key('recipe-ing-item-$i'),
+                        maxLength: PaLimits.dietIngredient,
+                        maxLengthEnforcement: MaxLengthEnforcement.none,
+                        inputFormatters: [RuneLimit(PaLimits.dietIngredient)],
+                        buildCounter: nearLimitCounter,
                         controller: _ings[i].item,
                         decoration: const InputDecoration(hintText: 'składnik'),
                       ),

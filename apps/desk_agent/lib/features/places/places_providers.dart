@@ -3,6 +3,7 @@ import 'package:pa_core/features/places/data/api_places_repository.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 import 'package:pa_core/features/places/domain/places_ports.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 final placesRepositoryProvider = Provider<PlacesRepository>((ref) {
@@ -28,6 +29,7 @@ class PlacesData {
 /// store-type catalogue that labels them. Refetched on refresh, after a save
 /// or a delete (A16), and whenever the client changes.
 final placesProvider = FutureProvider.autoDispose<PlacesData>((ref) async {
+  watchAreas(ref, [PaArea.places]);
   final repo = ref.watch(placesRepositoryProvider);
   final places = await repo.fetchPlaces();
   final storeTypes = await repo.fetchStoreTypes();

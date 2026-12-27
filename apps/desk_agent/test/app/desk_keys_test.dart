@@ -315,9 +315,9 @@ void main() {
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
-    // The sections' digits and letters, then the rest; the tabs' five
-    // (Z2 D7) and ⌘] (D8).
-    expect(deskShortcuts.length, 9 + 11 + 23 + 5 + 1);
+    // The sections' digits and letters, then the rest (⌘⇧N among them); the
+    // tabs' five (Z2 D7) and ⌘] (D8).
+    expect(deskShortcuts.length, 9 + 11 + 24 + 5 + 1);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);

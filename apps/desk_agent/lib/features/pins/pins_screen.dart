@@ -60,6 +60,8 @@ class PinsScreen extends ConsumerWidget {
         const Divider(height: 1),
         Expanded(
           child: pins.when(
+            // Keeps what it shows while it reads again (a change notice, ⌘R).
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',

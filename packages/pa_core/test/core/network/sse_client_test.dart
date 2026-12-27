@@ -42,6 +42,38 @@ void main() {
       expect(errors.first, isA<ApiNotConfigured>());
     });
 
+    test('get reads a stream with GET, bearer and no body', () async {
+      _SseMockAdapter.nextChunks = ['event:hello\ndata:{"seq":3}\n\n'];
+      final events = await sseClient.get('/changes').toList();
+      expect(events.single.event, 'hello');
+      expect(_SseMockAdapter.lastMethod, 'GET');
+      expect(_SseMockAdapter.lastHeaders?['Authorization'], 'Bearer test-token');
+      expect(_SseMockAdapter.lastHeaders?['Content-Type'], isNull);
+    });
+
+    test('a character split across two chunks stays whole', () async {
+      final bytes = utf8.encode('event:x\ndata:zażółć\n\n');
+      final cut = bytes.indexOf(0xC5) + 1; // inside "ż"
+      _SseMockAdapter.nextByteChunks = [bytes.sublist(0, cut), bytes.sublist(cut)];
+      final events = await sseClient.get('/changes').toList();
+      expect(events.single.data, 'zażółć');
+    });
+
+    test('a refused stream is an ApiResult, not a JSON error', () async {
+      _SseMockAdapter.shouldThrow = DioException(
+        requestOptions: RequestOptions(path: '/changes'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/changes'),
+          statusCode: 404,
+          data: ResponseBody.fromString('404 page not found', 404),
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      final errors = <Object>[];
+      await sseClient.get('/changes').handleError(errors.add).toList();
+      expect(errors.single, isA<ApiPermanentFailure>());
+    });
+
     test('parses single SSE event', () async {
       _SseMockAdapter.nextChunks = [
         'event: message\ndata: hello\nid: 1\n\n',
@@ -231,6 +263,8 @@ class _SseMockAdapter implements HttpClientAdapter {
   static DioException? shouldThrow;
   static Map<String, dynamic>? lastHeaders;
   static String? lastRequestPath;
+  static String? lastMethod;
+  static List<List<int>>? nextByteChunks;
 
   @override
   Future<ResponseBody> fetch(
@@ -240,6 +274,7 @@ class _SseMockAdapter implements HttpClientAdapter {
   ) async {
     lastHeaders = options.headers;
     lastRequestPath = options.path;
+    lastMethod = options.method;
 
     if (shouldThrow != null) {
       final e = shouldThrow!;
@@ -247,13 +282,17 @@ class _SseMockAdapter implements HttpClientAdapter {
       throw e;
     }
 
-    final chunks = nextChunks;
+    final chunks = [
+      for (final c in nextChunks) utf8.encode(c),
+      ...?nextByteChunks,
+    ];
     nextChunks = [];
+    nextByteChunks = null;
 
     final controller = StreamController<Uint8List>();
     Future<void>.delayed(Duration.zero, () async {
       for (final chunk in chunks) {
-        controller.add(Uint8List.fromList(utf8.encode(chunk)));
+        controller.add(Uint8List.fromList(chunk));
       }
       await controller.close();
     });

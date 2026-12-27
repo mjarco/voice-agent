@@ -63,7 +63,9 @@ class _MatterFormScreenState extends ConsumerState<MatterFormScreen> {
           TextButton(
             key: const Key('matter-form-save'),
             onPressed: _saving ? null : _save,
-            child: const Text('Otwórz'),
+            // "Utwórz", not "Otwórz": the button makes the matter (the
+            // owner's "nie ma guzika stwórz tylko otwórz").
+            child: const Text('Utwórz'),
           ),
         ],
       ),

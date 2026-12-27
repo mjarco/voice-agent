@@ -11,6 +11,7 @@ import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
 import 'package:desk_agent/app/desk_pages.dart';
@@ -163,6 +164,9 @@ class RootWindow extends ConsumerWidget {
     ref.watch(deskReminderSchedulerProvider);
     // Start at login: on once at the first run, then as Settings says (A8).
     ref.watch(loginItemControllerProvider);
+    // What changes in personal-agent elsewhere (the agent, the phone) is
+    // read again on screen (its ADR-API-161).
+    ref.watch(paChangesListenerProvider);
     final mode = ref.watch(windowModeProvider);
     final full = mode == DeskWindowMode.full;
     // The full shell keeps its own navigator, so a page opened in it (a

@@ -86,6 +86,8 @@ class DietScreen extends ConsumerWidget {
         ),
         Expanded(
           child: day.when(
+            // Keeps what it shows while it reads again (a change notice, ⌘R).
+            skipLoadingOnReload: true,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',

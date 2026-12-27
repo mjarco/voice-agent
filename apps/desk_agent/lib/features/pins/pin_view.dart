@@ -19,6 +19,8 @@ class PinView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pin = ref.watch(pinDetailProvider(recordId));
     return pin.when(
+      // Keeps what it shows while it reads again (a change notice, ⌘R).
+      skipLoadingOnReload: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => e is PinNotFoundException
           ? Center(

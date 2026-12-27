@@ -1,3 +1,6 @@
+import 'package:pa_core/core/changes/pa_changes.dart';
+import 'package:pa_core/core/network/api_client.dart';
+import 'package:pa_core/core/network/sse_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/navigation.dart' show ViewSeed;
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
@@ -56,6 +60,11 @@ Future<ProviderContainer> _pumpApp(
           ref.container,
           tabs: const [ViewSeed(section: DeskSection.pliki)],
         ),
+      ),
+      // An address is set, so the change stream would connect for real; the
+      // test reads no stream (ADR-API-161).
+      paChangesListenerProvider.overrideWithValue(
+        PaChangesListener(sse: SseClient(apiClient: ApiClient())),
       ),
     ],
   );

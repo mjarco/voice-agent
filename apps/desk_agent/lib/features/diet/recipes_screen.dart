@@ -83,6 +83,8 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
           key: _chatKey,
         ),
         child: own.when(
+        // Keeps what it shows while it reads again (a change notice, ⌘R).
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => SectionError(
           message: '$e',

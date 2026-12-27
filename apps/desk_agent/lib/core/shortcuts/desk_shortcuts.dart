@@ -16,6 +16,10 @@ enum DeskCommand {
   /// Something new in the section: a conversation, a matter, a task…
   newItem,
 
+  /// ⌘⇧N: the section's second kind of new thing, where it has one: a
+  /// matter's page adds a task with ⌘N and opens a mini matter with ⌘⇧N.
+  newOther,
+
   /// The cursor to the section's conversation field or add field.
   focusField,
 
@@ -227,6 +231,12 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.keyN, meta: true),
     DeskIntent(DeskCommand.newItem),
     'Nowe w sekcji',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyN, meta: true, shift: true),
+    DeskIntent(DeskCommand.newOther),
+    'Drugie nowe w sekcji (w sprawie: mini sprawa)',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(
