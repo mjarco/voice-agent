@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 
@@ -151,7 +152,7 @@ void main() {
     await press(t, LogicalKeyboardKey.enter);
     expect(opened, ['a']);
     await press(t, LogicalKeyboardKey.digit3, meta: true);
-    expect(c.read(selectedSectionProvider), isNot(DeskSection.dzis));
+    expect(activeTabContainer(c).read(selectedSectionProvider), isNot(DeskSection.dzis));
   }, variant: macOS);
 
   testWidgets('the rail is outside every selection area, and a click on it '
@@ -169,7 +170,7 @@ void main() {
       const Duration(milliseconds: 150),
     );
     await press(t, LogicalKeyboardKey.digit3, meta: true);
-    expect(c.read(selectedSectionProvider), isNot(DeskSection.dzis));
+    expect(activeTabContainer(c).read(selectedSectionProvider), isNot(DeskSection.dzis));
   }, variant: macOS);
 
   testWidgets('a click on a page\'s text puts no focus ring round the page '

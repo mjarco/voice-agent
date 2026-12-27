@@ -4,6 +4,7 @@ import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/nature.dart';
@@ -77,9 +78,11 @@ class MattersScreen extends ConsumerWidget {
 
 /// Opens a matter's page; the list is read again on return.
 Future<void> openMatter(BuildContext context, WidgetRef ref, String id) async {
-  await Navigator.of(
+  await pushDeskPage<void>(
     context,
-  ).push<void>(MaterialPageRoute(builder: (_) => MatterPage(matterId: id)));
+    MatterPageRequest(id),
+    (_) => MatterPage(matterId: id),
+  );
   ref.invalidate(mattersProvider);
 }
 

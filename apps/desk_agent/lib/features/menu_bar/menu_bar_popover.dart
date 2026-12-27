@@ -7,6 +7,7 @@ import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
@@ -56,7 +57,10 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
   /// that very conversation, ready for the next message (A15 D3).
   void _continue(QuickAnswered answer) {
     final now = DateTime.now();
-    ref.read(openConversationProvider.notifier).state = Conversation(
+    // In the tab shown, or a new one when that one has an unsaved edit
+    // (Z2 D11).
+    final tab = ref.read(deskTabsProvider).showSection(DeskSection.rozmowy);
+    tab.read(openConversationProvider.notifier).state = Conversation(
       conversationId: answer.conversationId,
       sessionId: answer.sessionId,
       status: ConversationStatus.open,
@@ -65,7 +69,6 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
       eventCount: 2,
       firstMessagePreview: answer.question,
     );
-    ref.read(selectedSectionProvider.notifier).state = DeskSection.rozmowy;
     ref.read(menuBarPresenceProvider).openFull();
     ref.read(quickAskControllerProvider.notifier).reset();
   }

@@ -7,6 +7,7 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 import 'display_pick.dart';
 import 'window_mode.dart';
@@ -104,8 +105,8 @@ class MenuBarPresence with TrayListener, WindowListener {
         _ref.invalidate(todayProvider);
       case 'quit':
         // The app no longer quits when its window closes (AppDelegate), so quit
-        // the process directly.
-        exit(0);
+        // the process directly, the tabs written first (Z2 D9).
+        _ref.read(deskTabsProvider).keepNow().whenComplete(() => exit(0));
     }
   }
 

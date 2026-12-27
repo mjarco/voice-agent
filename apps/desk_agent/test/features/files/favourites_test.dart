@@ -9,6 +9,8 @@ import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/core/changes/pa_changes_provider.dart';
+import 'package:desk_agent/core/navigation.dart' show ViewSeed;
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
@@ -52,7 +54,13 @@ Future<ProviderContainer> _pumpApp(
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       filesRepositoryProvider.overrideWithValue(repo),
-      selectedSectionProvider.overrideWith((ref) => DeskSection.pliki),
+      // The window opens with one tab on Pliki.
+      deskTabsProvider.overrideWith(
+        (ref) => DeskTabs(
+          ref.container,
+          tabs: const [ViewSeed(section: DeskSection.pliki)],
+        ),
+      ),
       // An address is set, so the change stream would connect for real; the
       // test reads no stream (ADR-API-161).
       paChangesListenerProvider.overrideWithValue(
@@ -144,7 +152,7 @@ void main() {
       container
           .read(fileFavouritesProvider.notifier)
           .toggle('matters/dieta/dania.md', isDir: false);
-      container.read(selectedSectionProvider.notifier).state =
+      activeTabContainer(container).read(selectedSectionProvider.notifier).state =
           DeskSection.agenda;
       await tester.pumpAndSettle();
       expect(find.byType(FavouritesPanel), findsNothing);
@@ -157,7 +165,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ulubione'), findsWidgets);
       await press(tester, LogicalKeyboardKey.enter);
-      expect(container.read(selectedSectionProvider), DeskSection.pliki);
+      expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.pliki);
       expect(find.byType(FavouritesPanel), findsOneWidget);
       expect(find.byKey(const Key('file-title')), findsOneWidget);
     },

@@ -14,6 +14,7 @@ import 'package:uuid/uuid.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
@@ -367,7 +368,14 @@ class _ConversationDetailScreenState
         final named = ref
             .read(conversationChatControllerProvider(_key).notifier)
             .conversationId;
-        if (named != null) setState(() => _id = named);
+        if (named != null) {
+          setState(() => _id = named);
+          // The tab holds the conversation now, not an empty draft: its
+          // name, a restart and ⇧⌘T open the thread (review of Z2, finding 2).
+          if (renameDeskPage(context, ConversationByIdPageRequest(named))) {
+            ref.read(sectionPagesProvider).renamed();
+          }
+        }
       }
       if (next is ChatStopped) {
         // A draft's stopped first message was never its title.

@@ -163,6 +163,9 @@ void main() {
           const ApiPermanentFailure(statusCode: 404, message: 'Not Found');
       expect(() => repo.fetchRoutineDetail('x'),
           throwsA(isA<RoutinesGeneralException>()));
+      // A 404 says the routine is gone (desk-agent Z2 D10).
+      expect(() => repo.fetchRoutineDetail('x'),
+          throwsA(isA<RoutineNotFoundException>()));
     });
   });
 

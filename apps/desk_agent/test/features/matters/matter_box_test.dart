@@ -7,6 +7,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -151,7 +152,7 @@ void main() {
   testWidgets('a triage\'s talk starts in the matter\'s chat box as the page '
       'opens', (t) async {
     final (container, chat) = await _app(t);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1', startTalk: triageStarter);
     await t.pumpAndSettle();
 
@@ -164,7 +165,7 @@ void main() {
 
   testWidgets('a matter\'s page opened plainly starts no talk', (t) async {
     final (container, chat) = await _app(t);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1');
     await t.pumpAndSettle();
     expect(find.byType(MatterPage), findsOneWidget);
@@ -174,7 +175,7 @@ void main() {
   testWidgets('a past talk of the history goes on in the box; "Nowa rozmowa" '
       'gives a fresh one', (t) async {
     final (container, chat) = await _app(t);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1');
     await t.pumpAndSettle();
     expect(_inBox(find.text('Książka o ogrodach.')), findsNothing);
@@ -200,7 +201,7 @@ void main() {
   testWidgets('the triage\'s line goes once, also when the box is scrolled '
       'away and back (review of D2)', (t) async {
     final (container, chat) = await _app(t, moreLinks: 60);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1', startTalk: triageStarter);
     await t.pumpAndSettle();
     expect(chat.sent, hasLength(1));
@@ -231,13 +232,13 @@ void main() {
   testWidgets('with a talk in the box the arrows still walk the matter\'s '
       'rows, not the bubbles', (t) async {
     final (container, chat) = await _app(t);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1', startTalk: triageStarter);
     await t.pumpAndSettle();
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pump();
     await press(t, LogicalKeyboardKey.arrowDown);
-    final list = container.read(shortcutTargetsProvider).list;
+    final list = activeTabContainer(container).read(shortcutTargetsProvider).list;
     expect(list?.cursorId, isNotNull);
     expect(
       t

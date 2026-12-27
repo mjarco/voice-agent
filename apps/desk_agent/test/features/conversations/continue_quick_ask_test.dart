@@ -15,6 +15,7 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/conversation_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
@@ -164,11 +165,50 @@ void main() {
     await t.tap(find.byKey(const Key('quick-continue')));
     await t.pumpAndSettle();
 
-    final open = container.read(openConversationProvider)!;
+    // In the tab shown (Z2 D11).
+    final tab = activeTabContainer(container);
+    final open = tab.read(openConversationProvider)!;
     expect(open.conversationId, 'conv-9');
     expect(open.firstMessagePreview, 'Co mam dziś?');
-    expect(container.read(selectedSectionProvider), DeskSection.rozmowy);
+    expect(tab.read(selectedSectionProvider), DeskSection.rozmowy);
+    expect(container.read(deskTabsProvider).tabs, hasLength(1));
     expect(presence.opened, 1);
+  });
+
+  testWidgets('with an unsaved edit in the tab shown, Rozmawiaj dalej opens '
+      'a new tab', (t) async {
+    final container = ProviderContainer(
+      overrides: [
+        chatRepositoryProvider.overrideWithValue(AnsweringChat()),
+        todayRepositoryProvider.overrideWithValue(FakeTodayRepository()),
+        menuBarPresenceProvider.overrideWithValue(FakePresence()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final tabs = container.read(deskTabsProvider);
+    final editing = tabs.active;
+    editing.container.read(unsavedEditProvider.notifier).state = 'notatki.md';
+    editing.container.read(selectedSectionProvider.notifier).state =
+        DeskSection.pliki;
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: MenuBarPopover()),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Co mam dziś?');
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('quick-continue')));
+    await t.pumpAndSettle();
+
+    expect(tabs.tabs, hasLength(2));
+    expect(tabs.active, isNot(same(editing)));
+    expect(editing.section, DeskSection.pliki);
+    final tab = activeTabContainer(container);
+    expect(tab.read(selectedSectionProvider), DeskSection.rozmowy);
+    expect(tab.read(openConversationProvider)!.conversationId, 'conv-9');
   });
 
   testWidgets('Rozmowy opens the conversation it is asked for, once', (
