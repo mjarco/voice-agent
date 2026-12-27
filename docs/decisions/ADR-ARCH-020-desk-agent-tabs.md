@@ -1,0 +1,55 @@
+# ADR-ARCH-020: desk-agent's tabs: one set of navigation providers per tab, every page written down as data
+
+Status: Accepted
+Decided in: assignment `2026-12-27-desk-tabs` of the workspace (exploration `2026-12/18-app-improvements`, Z2); design note `drafts/01-design.md` there
+Adds to: [ADR-ARCH-001](./ADR-ARCH-001-riverpod-manual-providers.md), [ADR-ARCH-003](./ADR-ARCH-003-layered-feature-isolation.md), [ADR-ARCH-008](./ADR-ARCH-008-ephemeral-cross-feature-state.md)
+
+## Context
+
+desk-agent's window held one view: the rail of sections, the shown section and the pages it opened
+on that section's navigator (`core/navigation.dart`: `selectedSectionProvider`, one navigator key
+per section, the history of ⌘[, the unsaved-edit guard). The owner wants browser-like tabs: a tab
+holds the whole view with the rail, data stays shared, and the tabs outlive a restart, each with its
+section and its pages. Pages were pushed in about eighteen places as `MaterialPageRoute`s holding a
+widget, so nothing could say which pages were open.
+
+## Decision
+
+1. **A tab is one set of the navigation providers.** Each tab owns a child `ProviderContainer` of
+   the app's container that overrides the providers of one view: the shown section, the section
+   navigators' keys, the back and forward history, the unsaved edit, the page request, the shortcut
+   scopes and the conversation to open. Every other provider (matters, conversations, shopping, the
+   client, the window mode) is not overridden, so Riverpod mounts it on the root container and every
+   tab reads the same state. The tabs, their containers and the closed ones are held by
+   `deskTabsProvider` on the root.
+2. **The active tab is the ambient scope.** Its container also wraps the app's root navigator, so the
+   window's keys, the macOS menu bar, the menu-bar popover and every dialog act on the active tab
+   without knowing that tabs exist; each tab's own subtree is wrapped in its own container. Code
+   running outside widgets (a provider such as the reminder tap) goes through `deskTabsProvider`.
+3. **A background tab stays alive.** A tab is built the first time it is shown and then kept, hidden
+   (`Offstage`, tickers off, out of focus), so a page, its typed text and an answer being written
+   live on while another tab is shown. Its shortcut scopes do not answer.
+4. **Every page is a `PageRequest`, written down as data.** The sealed `PageRequest`
+   (`core/page_request.dart`) names every page kind with what rebuilds it (`toJson` / `fromJson`);
+   a route carries its request in `RouteSettings.arguments`; an observer on each section navigator
+   gives the tab its stack. A feature pushes its own pages through `pushDeskPage`; a page of another
+   feature goes through `requestPage` to the shell; `buildDeskPage` (app level) builds any request,
+   and its exhaustive switch keeps a new kind from being left out. What is only for the moment (a
+   first message to send, a callback, a file opened for editing) is not written down. Forms and
+   dialogs are not pages: they are not kept.
+5. **Kept in the preferences, read before the first frame.** The tabs, the active one and the closed
+   ones are one JSON value in `shared_preferences`, read before `runApp` and written a moment after
+   each change. A page whose thing is gone (a matter deleted, a file moved) leaves for its
+   section's first screen and says so; a page kind this version does not know is dropped.
+6. **The tab bar is drawn in Flutter**, above the rail, not as native macOS window tabs, which would
+   each be a separate Flutter engine with its own state.
+
+## Consequences
+
+- A new page kind is a new `PageRequest` subclass plus its line in `buildDeskPage`; a push that skips
+  `pushDeskPage` / `requestPage` makes a page that a restart does not bring back.
+- A test that reads the navigation state of a pumped window reads the active tab's container
+  (`activeTabContainer(root)`), not the root's.
+- A provider that depends on a per-tab provider must be overridden per tab too, or Riverpod mounts
+  it on the root and it reads the root's unused copy.
+- Memory grows with the tabs left open: each keeps its built pages.
