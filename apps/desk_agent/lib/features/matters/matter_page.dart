@@ -147,8 +147,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final d = detail.valueOrNull;
     final proposed = d?.matter.status == MatterStatus.proposed;
     // ⌘R reads the matter again; ↑ ↓ Enter walk the mini matters, then the
-    // history's conversations (A24's keys, A22 D13); ⌘N opens a mini matter
-    // where "Nowa mini sprawa" is offered (A27).
+    // history's conversations (A24's keys, A22 D13); ⌘⇧N opens a mini
+    // matter where "Nowa mini sprawa" is offered (A27).
     final canNewMini =
         d != null &&
         !proposed &&
@@ -160,8 +160,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       child: ShortcutScope(
       key: _scopeKey,
       onRefresh: _reload,
-      onNew: canNewMini ? () => _newMini(d.matter.title) : null,
-      newLabel: 'Nowa mini sprawa',
+      // ⌘N adds a task, the page's most frequent new thing (the owner's
+      // "skrót klawiszowy do dodawania zadań w widoku sprawy"); ⌘⇧N opens a
+      // mini matter where one is offered (A27).
+      onNew: d != null && !proposed ? _addTask : null,
+      newLabel: 'Dodaj zadanie',
+      onNewOther: canNewMini ? () => _newMini(d.matter.title) : null,
+      newOtherLabel: 'Nowa mini sprawa',
       // Tab goes to the chat box first (A28 D7), not to the first row; ↓
       // reaches the rows (A29).
       tabEntersList: false,

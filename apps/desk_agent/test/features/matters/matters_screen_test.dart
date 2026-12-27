@@ -558,7 +558,8 @@ void main() {
       expect(find.byKey(const Key('matter-mini-block')), findsOneWidget);
     });
 
-    testWidgets('⌘N opens a mini matter on the page; ↓ Enter opens a mini '
+    testWidgets('⌘N adds a task on the page, ⌘⇧N opens a mini matter; ↓ '
+        'Enter opens a mini '
         "matter, then the history's conversations follow (A24 keys)", (
       t,
     ) async {
@@ -584,6 +585,11 @@ void main() {
       );
       await t.pumpAndSettle();
       await press(t, LogicalKeyboardKey.keyN, meta: true);
+      expect(find.text('Dodaj zadanie'), findsWidgets);
+      expect(find.text('Nowa mini sprawa w: Prezenty'), findsNothing);
+      await t.tap(find.text('Anuluj'));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
       expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
       await t.tap(find.text('Anuluj'));
       await t.pumpAndSettle();
@@ -622,7 +628,7 @@ void main() {
       expect(find.byKey(const Key('matter-close')), findsOneWidget);
     });
 
-    testWidgets('a closed matter takes no ⌘N', (t) async {
+    testWidgets('a closed matter takes no ⌘⇧N', (t) async {
       final repo = treePage();
       final c = _m(
         'root',
@@ -642,7 +648,7 @@ void main() {
         await _host(repo, home: const MatterPage(matterId: 'root')),
       );
       await t.pumpAndSettle();
-      await press(t, LogicalKeyboardKey.keyN, meta: true);
+      await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
       expect(find.textContaining('Nowa mini sprawa'), findsNothing);
     });
 
