@@ -208,6 +208,20 @@ class _TabBar extends ConsumerWidget {
       DeskTabBar(onNewTab: () => ref.read(deskTabsProvider).open());
 }
 
+/// Pushes [pages] on the navigator of [key] one a frame, so each is laid
+/// out before the next covers it (Z2 D6).
+Future<void> restorePages(
+  GlobalKey<NavigatorState> key,
+  List<PageRequest> pages,
+) async {
+  for (final page in pages) {
+    final nav = key.currentState;
+    if (nav == null || !nav.mounted) return;
+    nav.push(deskRouteFor(page));
+    await WidgetsBinding.instance.endOfFrame;
+  }
+}
+
 /// The full window: the rail, and beside it the selected section with the
 /// pages it opens (A18 D1).
 class HomeShell extends ConsumerWidget {
@@ -328,14 +342,23 @@ class HomeShell extends ConsumerWidget {
                       observers: [
                         ref.read(sectionPagesProvider).observerOf(selected),
                       ],
-                      // A tab kept over a restart opens with its pages.
-                      onGenerateInitialRoutes: (_, _) => [
-                        sectionFirst(),
-                        for (final page in ref
+                      // A tab kept over a restart opens with its pages,
+                      // pushed one a frame after the first: a route built
+                      // under another before it was ever laid out breaks
+                      // the selection areas of its text.
+                      onGenerateInitialRoutes: (_, _) {
+                        final pages = ref
                             .read(pendingPagesProvider)
-                            .take(selected))
-                          deskRouteFor(page),
-                      ],
+                            .take(selected);
+                        if (pages.isNotEmpty) {
+                          final key =
+                              ref.read(sectionNavigatorKeysProvider)[selected]!;
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => restorePages(key, pages),
+                          );
+                        }
+                        return [sectionFirst()];
+                      },
                       onGenerateRoute: (_) => sectionFirst(),
                     ),
                   ),
