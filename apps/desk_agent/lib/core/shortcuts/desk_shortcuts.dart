@@ -61,7 +61,8 @@ enum DeskCommand {
   /// message (A33).
   copyItem,
 
-  /// ⌘↩: save the form or the dialog the cursor is in (A29).
+  /// ⌘↩: save the form or the dialog the cursor is in (A29); outside one,
+  /// open the row under the cursor in a new tab (Z2 D10).
   submit,
 
   /// ⌘Z outside a text field: the "Cofnij" of the last action's message
@@ -241,7 +242,7 @@ final List<DeskShortcut> deskShortcuts = [
       includeRepeats: false,
     ),
     DeskIntent(DeskCommand.submit),
-    'Zapisz formularz albo okno',
+    'Zapisz formularz albo okno; na wierszu listy: otwórz w nowej zakładce',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(

@@ -84,7 +84,8 @@ class DeskTabs extends ChangeNotifier {
     int active = 0,
     List<ViewSeed> closed = const [],
     TabsStore? store,
-  }) : _store = store {
+  }) : _store = store,
+       _arm = _root.read(newTabArmProvider) {
     for (final seed in tabs.isEmpty ? const [ViewSeed()] : tabs) {
       _tabs.add(_make(seed));
     }
@@ -92,6 +93,21 @@ class DeskTabs extends ChangeNotifier {
     _tabs[_active].built = true;
     _closed.addAll(closed.take(closedLimit));
     if (_store != null) addListener(_keep);
+    _arm.opener = openBehind;
+  }
+
+  /// A ⌘-click or ⌘↩ (Z2 D10): [request] in a new tab next to the shown
+  /// one, not shown, as a browser's ⌘-click. It starts as the shown tab is,
+  /// with [request] on top, so Back there leads to where the row was.
+  DeskTab openBehind(PageRequest request) {
+    final from = active;
+    return open(
+      ViewSeed(
+        section: from.section,
+        pages: [for (final p in from.pages) p.lasting, request.lasting],
+      ),
+      false,
+    );
   }
 
   /// The tabs as read back from [SavedTabs] (Z2 D9).
@@ -105,6 +121,7 @@ class DeskTabs extends ChangeNotifier {
       );
 
   final TabsStore? _store;
+  final NewTabArm _arm;
   Timer? _keepTimer;
 
   /// How long after a change the tabs are written: a burst of changes (a
@@ -267,6 +284,7 @@ class DeskTabs extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_arm.opener == openBehind) _arm.opener = null;
     _keepTimer?.cancel();
     _disposed = true;
     for (final t in _tabs) {

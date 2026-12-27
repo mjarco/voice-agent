@@ -159,6 +159,10 @@ class ApiRoutinesRepository implements RoutinesRepository {
           }
           return RoutineConflictException(message);
         }
+        if (code == 404) {
+          return RoutineNotFoundException(
+              serverMessage ?? 'Server error $code: ${result.message}');
+        }
         if (envelope?.code == 'invalid_rrule') {
           return RoutineInvalidRRuleException(
               serverMessage ?? 'The schedule has no day left');

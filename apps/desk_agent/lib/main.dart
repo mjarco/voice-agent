@@ -1,7 +1,9 @@
+import 'dart:async' show scheduleMicrotask;
 import 'dart:io' show Platform;
 
 import 'package:flutter/gestures.dart'
-    show kBackMouseButton, kForwardMouseButton;
+    show kBackMouseButton, kForwardMouseButton, kPrimaryMouseButton;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -245,6 +247,8 @@ class HomeShell extends ConsumerWidget {
   /// on the shown section's navigator: beside the rail, and Back returns to
   /// the section's row.
   void _openRequested(WidgetRef ref, PageRequest request) {
+    // Asked for by a ⌘-click or ⌘↩: in a new tab (Z2 D10).
+    if (ref.read(newTabArmProvider).divert(request)) return;
     currentSectionNavigator(ref)
         ?.push(deskRouteFor(request))
         .then((_) => request.onClosed?.call());
@@ -277,12 +281,25 @@ class HomeShell extends ConsumerWidget {
           DeskSelectionArea(child: _sectionBody(selected, showSettings)),
     );
     // The mouse's back button goes back, as ⌘[ does (A28 D3).
+    final arm = ref.read(newTabArmProvider);
     return Listener(
       onPointerDown: (e) {
         if (e.buttons & kBackMouseButton != 0) goBack(ref);
         // And its forward button goes forward, as ⌘] does (Z2 D8).
         if (e.buttons & kForwardMouseButton != 0) goForward(ref);
+        // A click with ⌘ held opens the page it opens in a new tab (Z2
+        // D10); the click lands on release, so the arm stays until then.
+        if (e.buttons & kPrimaryMouseButton != 0) {
+          if (HardwareKeyboard.instance.isMetaPressed) {
+            arm.arm();
+          } else {
+            arm.disarm();
+          }
+        }
       },
+      // After the release's tap has run.
+      onPointerUp: (_) => scheduleMicrotask(arm.disarm),
+      onPointerCancel: (_) => arm.disarm(),
       child: Scaffold(
         body: Row(
           children: [

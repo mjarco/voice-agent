@@ -6,6 +6,8 @@ import 'package:pa_core/features/files/domain/files_repository.dart'
     show FileNotFoundException;
 import 'package:pa_core/features/matters/domain/matters_repository.dart'
     show MatterNotFoundException;
+import 'package:pa_core/features/routines/domain/routines_repository.dart'
+    show RoutineNotFoundException;
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/files_provider.dart';
@@ -81,9 +83,9 @@ Route<void> deskRouteFor(PageRequest request, {bool kept = false}) =>
           : buildDeskPage(request),
     );
 
-/// A kept page that watches whether its thing is still there: a matter PA
-/// answers 404 for, a folder or file gone, a routine or a recipe no longer
-/// on PA's list. Once gone, the tab goes back to the section's first screen
+/// A kept page that watches whether its thing is still there: a matter or
+/// a routine PA answers 404 for, a folder or file gone, a recipe no longer
+/// on PA's list (the recipe page reads it from there). Once gone, the tab goes back to the section's first screen
 /// and says so. A page that failed to load for another reason (PA down)
 /// stays, with its own error and retry.
 class _KeptPage extends ConsumerStatefulWidget {
@@ -107,10 +109,8 @@ class _KeptPageState extends ConsumerState<_KeptPage> {
         final e = ref.watch(matterDetailProvider(matterId)).error;
         return e is MatterNotFoundException ? 'tej sprawy' : null;
       case RoutinePageRequest(:final routineId):
-        final list = ref.watch(routinesProvider).valueOrNull;
-        return list != null && !list.any((r) => r.id == routineId)
-            ? 'tej rutyny'
-            : null;
+        final e = ref.watch(routineDetailProvider(routineId)).error;
+        return e is RoutineNotFoundException ? 'tej rutyny' : null;
       case RecipePageRequest(:final id):
         final list = ref.watch(ownMealsProvider).valueOrNull;
         return list != null && !list.any((m) => m.id == id)

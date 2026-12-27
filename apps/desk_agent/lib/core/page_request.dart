@@ -27,6 +27,11 @@ sealed class PageRequest {
   /// The kind of page, as [toJson] writes it.
   String get kind;
 
+  /// Whether the page does something on opening that its [lasting] form
+  /// would not (a first message sent, a file opened for editing): such a
+  /// page opens where it was asked for, never in a new tab (Z2 D10).
+  bool get acts => false;
+
   /// What rebuilds the page, without what is only for the moment.
   Map<String, Object?> toJson() => {'kind': kind, ..._fields()};
 
@@ -100,6 +105,9 @@ class MatterPageRequest extends PageRequest {
   });
 
   final String matterId;
+
+  @override
+  bool get acts => startTalk != null;
 
   /// A first message the page's chat box sends at once (A34 D2: a
   /// triage's talk is held in the matter's own chat); null starts nothing.
@@ -274,6 +282,9 @@ class FilePageRequest extends PageRequest {
   final bool edit;
 
   @override
+  bool get acts => edit;
+
+  @override
   String get kind => 'file';
 
   @override
@@ -308,17 +319,60 @@ Route<T> deskPageRoute<T>(PageRequest request, WidgetBuilder builder) =>
 
 /// The page [request] of a feature's own, built by [builder], pushed on the
 /// navigator of [context] (or [navigator], when [context] sits outside it);
-/// completes when the page is closed.
+/// completes when the page is closed. Asked for by a ⌘-click or ⌘↩, it
+/// opens in a new tab instead and completes at once (Z2 D10).
 Future<T?> pushDeskPage<T>(
   BuildContext context,
   PageRequest request,
   WidgetBuilder builder, {
   NavigatorState? navigator,
 }) {
+  final arm = ProviderScope.containerOf(context, listen: false)
+      .read(newTabArmProvider);
+  if (arm.divert(request)) return Future.value();
   return (navigator ?? Navigator.of(context)).push<T>(
     deskPageRoute<T>(request, builder),
   );
 }
+
+/// "The next page opens in a new tab" (Z2 D10): armed by a click with ⌘
+/// held and by ⌘↩ on a row, for the page that click or key opens; taken by
+/// [pushDeskPage] and the shell's page request. One for the window.
+class NewTabArm {
+  bool _armed = false;
+
+  /// Opens a page in a new tab: set by the window's tabs.
+  void Function(PageRequest request)? opener;
+
+  bool get armed => _armed;
+
+  void arm() => _armed = true;
+
+  void disarm() => _armed = false;
+
+  /// Runs [opens] with the arm set, so a page it opens at once goes to a
+  /// new tab.
+  void during(void Function() opens) {
+    _armed = true;
+    try {
+      opens();
+    } finally {
+      _armed = false;
+    }
+  }
+
+  /// True when [request] went to a new tab.
+  bool divert(PageRequest request) {
+    final open = opener;
+    if (!_armed || open == null) return false;
+    _armed = false;
+    if (request.acts) return false;
+    open(request);
+    return true;
+  }
+}
+
+final newTabArmProvider = Provider<NewTabArm>((ref) => NewTabArm());
 
 /// The page request a route was pushed with, null for a route that is not a
 /// page of the window (a form, a dialog).

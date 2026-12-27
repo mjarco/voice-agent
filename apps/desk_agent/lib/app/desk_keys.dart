@@ -97,7 +97,11 @@ class DeskCommands {
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
             _pageFields.isNotEmpty,
-      DeskCommand.submit => _formSubmit != null,
+      // In a form, save it; on a list row, open it in a new tab (Z2 D10).
+      DeskCommand.submit =>
+        _formSubmit != null ||
+            (!_focusOnControl() &&
+                _targets.list?.current?.row.onOpen != null),
       DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.favourite =>
@@ -257,7 +261,13 @@ class DeskCommands {
       case DeskCommand.focusField:
         _focusField();
       case DeskCommand.submit:
-        _formSubmit?.call();
+        final save = _formSubmit;
+        if (save != null) {
+          save();
+        } else {
+          final open = _targets.list?.current?.row.onOpen;
+          if (open != null) _ref.read(newTabArmProvider).during(open);
+        }
       case DeskCommand.undo:
         _undoAction?.call();
       case DeskCommand.refresh:
@@ -662,7 +672,8 @@ class _ShortcutListState extends State<ShortcutList> {
         'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
         'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
         'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
-        'Esc zamyka. ⇧⌘] i ⇧⌘[ to ⌘} i ⌘{. Ta lista przewija się '
+        'Esc zamyka. ⇧⌘] i ⇧⌘[ to ⌘} i ⌘{. Kliknięcie z ⌘ albo ⌘↩ '
+        'na wierszu otwiera go w nowej zakładce. Ta lista przewija się '
         'strzałkami.',
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.outline,
