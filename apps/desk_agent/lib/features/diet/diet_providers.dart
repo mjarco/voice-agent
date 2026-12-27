@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/features/common/ask_controller.dart';
@@ -17,6 +18,7 @@ final dietClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 /// what was eaten, what's planned, and how it sits against the target.
 final dietDayProvider = FutureProvider.autoDispose<DietDay>((ref) {
   ref.watch(dietWritesProvider);
+  watchAreas(ref, [PaArea.diet]);
   final today = ref.watch(dietClockProvider)();
   return ref.watch(dietRepositoryProvider).day(dayKey(today));
 });
@@ -28,6 +30,7 @@ const dietMenuDays = 7;
 final dietMenuProvider =
     FutureProvider.autoDispose<List<DietMenuEntry>>((ref) {
   ref.watch(dietWritesProvider);
+  watchAreas(ref, [PaArea.diet]);
   final n = ref.watch(dietClockProvider)();
   final today = DateTime(n.year, n.month, n.day);
   return ref.watch(dietRepositoryProvider).menu(
@@ -39,12 +42,14 @@ final dietMenuProvider =
 /// The own meals (recipes), sorted by PA.
 final ownMealsProvider = FutureProvider.autoDispose<List<DietOwnMeal>>((ref) {
   ref.watch(dietWritesProvider);
+  watchAreas(ref, [PaArea.diet]);
   return ref.watch(dietRepositoryProvider).ownMeals();
 });
 
 /// Every target, newest `from` first, as PA serves them.
 final dietTargetsProvider =
     FutureProvider.autoDispose<List<DietTarget>>((ref) {
+  watchAreas(ref, [PaArea.diet]);
   return ref.watch(dietRepositoryProvider).targets();
 });
 

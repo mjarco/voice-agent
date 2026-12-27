@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/features/agenda/data/api_agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
@@ -24,5 +25,6 @@ String todayDate([DateTime? now]) {
 /// refresh and whenever the client (address/token) changes.
 final agendaProvider = FutureProvider.autoDispose<AgendaResponse>((ref) {
   ref.watch(progressChangesProvider);
+  watchAreas(ref, [PaArea.commitments, PaArea.calendar]);
   return ref.watch(agendaRepositoryProvider).fetchAgenda(todayDate());
 });

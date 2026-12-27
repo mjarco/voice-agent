@@ -6,6 +6,7 @@ import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
 import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 final pinsRepositoryProvider = Provider<PinsRepository>((ref) {
@@ -16,6 +17,7 @@ final pinsRepositoryProvider = Provider<PinsRepository>((ref) {
 /// (`GET /pins`), newest first. Refetched on refresh, after a write, and
 /// whenever the client changes.
 final pinsProvider = FutureProvider.autoDispose<List<PinSummary>>((ref) {
+  watchAreas(ref, [PaArea.pins]);
   return ref.watch(pinsRepositoryProvider).fetchPins();
 });
 
@@ -24,6 +26,7 @@ final pinDetailProvider = FutureProvider.autoDispose.family<PinDetail, String>((
   ref,
   recordId,
 ) {
+  watchAreas(ref, [PaArea.pins]);
   return ref.watch(pinsRepositoryProvider).fetchPin(recordId);
 });
 

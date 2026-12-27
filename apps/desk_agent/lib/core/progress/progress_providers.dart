@@ -3,6 +3,7 @@ import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/features/progress/data/api_progress.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 
 /// Progress in personal-agent (its ADR-CORE-152). In core because Dziś, a
@@ -32,6 +33,7 @@ final progressKnownProvider = FutureProvider.autoDispose<bool>((ref) async {
 final commitmentProgressProvider = FutureProvider.autoDispose
     .family<List<ProgressEntry>?, String>((ref, routineId) async {
       ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.commitments]);
       try {
         return await ref.watch(deskProgressPortProvider).history(routineId);
       } on ProgressException {

@@ -46,25 +46,64 @@ class SseClient {
     return controller.stream;
   }
 
+  /// A stream read with GET (ADR-API-161's `/api/v1/changes`): the same
+  /// events as [post], with no body.
+  Stream<SseEvent> get(String path) {
+    final controller = StreamController<SseEvent>();
+    if (apiClient.baseUrl == null) {
+      controller.addError(const ApiNotConfigured());
+      controller.close();
+      return controller.stream;
+    }
+    final url = '${apiClient.baseUrl}$path';
+    // A listener that stops cancels the request, so the open stream does not
+    // outlive it.
+    final cancel = CancelToken();
+    controller.onCancel = () => cancel.cancel();
+    _consume(
+      controller,
+      () => _dio.get<ResponseBody>(
+        url,
+        cancelToken: cancel,
+        options: Options(
+          headers: _headers(json: false),
+          responseType: ResponseType.stream,
+        ),
+      ),
+    );
+    return controller.stream;
+  }
+
+  Map<String, String> _headers({required bool json}) => {
+        if (json) 'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        if (apiClient.token != null && apiClient.token!.isNotEmpty)
+          'Authorization': 'Bearer ${apiClient.token}',
+      };
+
   Future<void> _startStream(
     StreamController<SseEvent> controller,
     String url,
     Map<String, dynamic> data,
-  ) async {
-    try {
-      final response = await _dio.post<ResponseBody>(
-        url,
-        data: data,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'text/event-stream',
-            if (apiClient.token != null && apiClient.token!.isNotEmpty)
-              'Authorization': 'Bearer ${apiClient.token}',
-          },
-          responseType: ResponseType.stream,
+  ) =>
+      _consume(
+        controller,
+        () => _dio.post<ResponseBody>(
+          url,
+          data: data,
+          options: Options(
+            headers: _headers(json: true),
+            responseType: ResponseType.stream,
+          ),
         ),
       );
+
+  Future<void> _consume(
+    StreamController<SseEvent> controller,
+    Future<Response<ResponseBody>> Function() request,
+  ) async {
+    try {
+      final response = await request();
 
       final stream = response.data!.stream;
       String buffer = '';
@@ -72,8 +111,11 @@ class SseClient {
       String? currentId;
       final dataLines = <String>[];
 
-      await for (final chunk in stream) {
-        buffer += utf8.decode(chunk);
+      // One decoder for the whole stream: a character split across two
+      // chunks is not broken.
+      await for (final text
+          in stream.cast<List<int>>().transform(utf8.decoder)) {
+        buffer += text;
         while (buffer.contains('\n')) {
           final newlineIndex = buffer.indexOf('\n');
           var line = buffer.substring(0, newlineIndex);

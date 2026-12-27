@@ -13,6 +13,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -107,6 +108,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ref.invalidate(linkCandidatesProvider);
     // An open row asks again: the conversation may have gone on.
     ref.invalidate(conversationSummaryProvider);
+    // The files too: the chat's agent may have written one, and ⌘R must
+    // show it (the commitment "Prześledzić odświeżanie widoków").
+    ref.invalidate(ownerFolderProvider);
+    ref.invalidate(folderListingProvider);
   }
 
   /// Dziś (and the menu-bar popover) reads itself again: the pin and the
