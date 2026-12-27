@@ -35,12 +35,26 @@ widget, so nothing could say which pages were open.
    gives the tab its stack. A feature pushes its own pages through `pushDeskPage`; a page of another
    feature goes through `requestPage` to the shell; `buildDeskPage` (app level) builds any request,
    and its exhaustive switch keeps a new kind from being left out. What is only for the moment (a
-   first message to send, a callback, a file opened for editing) is not written down. Forms and
-   dialogs are not pages: they are not kept.
-5. **Kept in the preferences, read before the first frame.** The tabs, the active one and the closed
-   ones are one JSON value in `shared_preferences`, read before `runApp` and written a moment after
-   each change. A page whose thing is gone (a matter deleted, a file moved) leaves for its
-   section's first screen and says so; a page kind this version does not know is dropped.
+   first message to send, a callback, a file opened for editing) is not written down: a page's
+   `lasting` form, which is also what ⌘], ⇧⌘T and a new tab open, so going back to a page never
+   sends or saves anything a second time. Forms and dialogs are not pages: they are not kept. A
+   tab's kept pages are pushed over the section's first screen one a frame, never as initial
+   routes (a route built under another before it was ever laid out breaks its text selection).
+5. **Kept in the preferences, read before the first frame.** The tabs (each with its section, pages,
+   back and forward), the active one and the closed ones are one JSON value in
+   `shared_preferences` (`desk_tabs_v1`; a new format takes a new key), read before `runApp` and
+   written half a second after a change and before the tray's Quit. A kept page (a restart, ⇧⌘T)
+   whose thing is gone leaves for its section's first screen and says so: a matter or a routine
+   PA answers 404 for (`MatterNotFoundException`, `RoutineNotFoundException`), a folder or a file
+   gone, a recipe no longer on PA's list, a conversation PA no longer has. PA unreachable is not
+   "gone": the page stays with its own error. A page kind or a section this version does not know
+   is dropped.
+7. **Opening elsewhere goes through two points.** A ⌘-click (armed from the press to just after the
+   release) or ⌘↩ on a list row (armed around the row's open) is taken by `pushDeskPage` or the
+   shell's page request, which open the page in a new tab behind the shown one, started as the
+   shown one is with the page on top. A page that acts on opening (a first message, an editor) is
+   never sent there. Something from outside the view (the popover's "go on", a reminder's tap)
+   shows its section in the shown tab, or in a new tab when the shown one has an unsaved edit.
 6. **The tab bar is drawn in Flutter**, above the rail, not as native macOS window tabs, which would
    each be a separate Flutter engine with its own state.
 
@@ -53,3 +67,6 @@ widget, so nothing could say which pages were open.
 - A provider that depends on a per-tab provider must be overridden per tab too, or Riverpod mounts
   it on the root and it reads the root's unused copy.
 - Memory grows with the tabs left open: each keeps its built pages.
+- A page opened after an `await` is not caught by a ⌘-click: it opens in place.
+- pa_core's routines repository throws `RoutineNotFoundException` (a `RoutinesGeneralException`,
+  so every existing catch is unchanged) on a 404.
