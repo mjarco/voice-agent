@@ -5,7 +5,7 @@ import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 /// A page of the window, written down as data (Z2 D2): every page a section
 /// opens beside the rail is one of these, so a tab can keep its pages over a
-/// restart and open them again (ADR-ARCH-020). What is only for the moment
+/// restart and open them again (ADR-ARCH-021). What is only for the moment
 /// (a first message to send, the object a list already had, a callback) is
 /// not written down: [toJson] keeps what rebuilds the page.
 ///

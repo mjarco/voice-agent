@@ -52,7 +52,7 @@ and focused on a single decision. See any existing ADR for reference.
 | [ADR-ARCH-012](ADR-ARCH-012-matters-tab-routines-in-agenda.md) | Sprawy take the Routines tab; routines are managed inside the Agenda | Accepted (amended by ADR-ARCH-013) |
 | [ADR-ARCH-013](ADR-ARCH-013-today-tab-record-off-the-shell.md) | The app opens on Dziś; Record leaves the shell and the mic lives in a field | Accepted |
 | [ADR-ARCH-019](ADR-ARCH-019-kinds-and-openings-in-pa-core.md) | Kinds and the log of openings: one queue and one watch in pa_core, drawn by each app | Accepted |
-| [ADR-ARCH-020](ADR-ARCH-020-desk-agent-tabs.md) | desk-agent's tabs: one set of navigation providers per tab, every page written down as data | Accepted |
+| [ADR-ARCH-021](ADR-ARCH-021-desk-agent-tabs.md) | desk-agent's tabs: one set of navigation providers per tab, every page written down as data | Accepted |
 
 ### AUDIO — Audio, STT & Recording
 

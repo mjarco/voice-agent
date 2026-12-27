@@ -1,4 +1,4 @@
-# ADR-ARCH-020: desk-agent's tabs: one set of navigation providers per tab, every page written down as data
+# ADR-ARCH-021: desk-agent's tabs: one set of navigation providers per tab, every page written down as data
 
 Status: Accepted
 Decided in: assignment `2026-12-27-desk-tabs` of the workspace (exploration `2026-12/18-app-improvements`, Z2); design note `drafts/01-design.md` there
