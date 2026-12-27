@@ -9,6 +9,7 @@ import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/notifications/desk_notification_service.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 
@@ -75,7 +76,9 @@ class DeskReminderScheduler {
   /// A reminder tap (`/reminder/:id` or `/agenda`) opens the full window on
   /// the Agenda section.
   void onTap(String payload) {
-    _ref.read(selectedSectionProvider.notifier).state = DeskSection.agenda;
+    // In the tab shown, or a new one when that one has an unsaved edit
+    // (Z2 D11).
+    _ref.read(deskTabsProvider).showSection(DeskSection.agenda);
     _ref.read(menuBarPresenceProvider).openFull();
   }
 }

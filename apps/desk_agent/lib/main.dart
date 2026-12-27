@@ -1,16 +1,22 @@
+import 'dart:async' show scheduleMicrotask;
 import 'dart:io' show Platform;
 
-import 'package:flutter/gestures.dart' show kBackMouseButton;
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton, kPrimaryMouseButton;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
-import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
+import 'package:desk_agent/app/desk_pages.dart';
+import 'package:desk_agent/app/desk_tab_bar.dart';
+import 'package:desk_agent/app/desk_tabs_view.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/chat_panel.dart';
@@ -21,18 +27,17 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
+import 'package:desk_agent/core/tabs/saved_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
-import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/charts/charts_screen.dart';
 import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
-import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
@@ -64,9 +69,15 @@ Future<void> main() async {
       await windowManager.focus();
     });
   }
+  // The tabs of the last run (Z2 D9), read before the window is built.
+  final prefs = await SharedPreferences.getInstance();
   runApp(
     ProviderScope(
       overrides: [
+        savedTabsProvider.overrideWithValue(
+          SavedTabs.decode(prefs.getString(SavedTabs.prefsKey)),
+        ),
+        tabsStoreProvider.overrideWithValue(PrefsTabsStore(prefs)),
         openingsLogProvider.overrideWith(
           (ref) => startOpeningsLog(ref, ref.watch(deskOpeningsPortProvider)),
         ),
@@ -118,8 +129,12 @@ class DeskAgentApp extends ConsumerWidget {
           ),
           // Above the navigator, so dialogs have them too (A29): the
           // focus ring, and ⌘L / ⌘↩ in a dialog.
-          child: DialogKeys(
-            child: FocusRing(child: child ?? const SizedBox.shrink()),
+          // The shown tab's providers over the root navigator: the keys,
+          // the menu bar, the popover and the dialogs act on it (Z2 D3).
+          child: ActiveTabScope(
+            child: DialogKeys(
+              child: FocusRing(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         );
       },
@@ -189,9 +204,41 @@ class _ShellNavigator extends StatelessWidget {
     return Navigator(
       // Not a MaterialPageRoute: the rail is not a page whose text selects
       // (A34 D1, DeskPageTransitions); the first route never animates.
-      onGenerateRoute: (_) =>
-          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const HomeShell()),
+      onGenerateRoute: (_) => PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => TabbedShell(
+          bar: const _TabBar(),
+          shell: (tab) => HomeShell(key: ValueKey(tab.id)),
+        ),
+      ),
     );
+  }
+}
+
+/// The tab bar over the tabs (Z2 D5).
+class _TabBar extends ConsumerWidget {
+  const _TabBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      DeskTabBar(
+        // As ⌘T: the new tab with the picker.
+        onNewTab: () => DeskCommands(ref).run(const DeskIntent(DeskCommand.newTab)),
+      );
+}
+
+/// Pushes [pages] on the navigator of [key] one a frame, so each is laid
+/// out before the next covers it (Z2 D6).
+Future<void> restorePages(
+  GlobalKey<NavigatorState> key,
+  List<PageRequest> pages,
+  ForwardHistory forward,
+) async {
+  for (final page in pages) {
+    final nav = key.currentState;
+    if (nav == null || !nav.mounted) return;
+    // Kept pages are not somewhere new: the tab's ⌘] stays (Z2 D8).
+    forward.quietly(() => nav.push(deskRouteFor(page, kept: true)));
+    await WidgetsBinding.instance.endOfFrame;
   }
 }
 
@@ -204,27 +251,10 @@ class HomeShell extends ConsumerWidget {
   /// on the shown section's navigator: beside the rail, and Back returns to
   /// the section's row.
   void _openRequested(WidgetRef ref, PageRequest request) {
-    final page = switch (request) {
-      MatterPageRequest(:final matterId, :final startTalk, :final taskId) =>
-        MatterPage(matterId: matterId, startTalk: startTalk, taskId: taskId),
-      TalkPageRequest(:final text, :final matterId, :final matterTitle) =>
-        ConversationDetailScreen.draft(
-          draft: ConversationDraft(
-            subject: matterId == null
-                ? UtteranceSubject.day
-                : UtteranceSubject.matter(matterId),
-            matterTitle: matterTitle,
-            text: text,
-          ),
-        ),
-      ConversationPageRequest(:final conversation) => ConversationDetailScreen(
-        conversation: conversation,
-      ),
-      RoutinePageRequest(:final routineId, :final fromMatterId) =>
-        RoutineDetailScreen(routineId: routineId, fromMatterId: fromMatterId),
-    };
+    // Asked for by a ⌘-click or ⌘↩: in a new tab (Z2 D10).
+    if (ref.read(newTabArmProvider).divert(request)) return;
     currentSectionNavigator(ref)
-        ?.push(MaterialPageRoute<void>(builder: (_) => page))
+        ?.push(deskRouteFor(request))
         .then((_) => request.onClosed?.call());
   }
 
@@ -246,11 +276,34 @@ class HomeShell extends ConsumerWidget {
         () => container.read(pageRequestProvider.notifier).state = null,
       );
     });
+    Route<void> sectionFirst() => PageRouteBuilder<void>(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      // Any text of the section selects with the mouse, as on the pages it
+      // opens (A34 D1).
+      pageBuilder: (_, _, _) =>
+          DeskSelectionArea(child: _sectionBody(selected, showSettings)),
+    );
     // The mouse's back button goes back, as ⌘[ does (A28 D3).
+    final arm = ref.read(newTabArmProvider);
     return Listener(
       onPointerDown: (e) {
         if (e.buttons & kBackMouseButton != 0) goBack(ref);
+        // And its forward button goes forward, as ⌘] does (Z2 D8).
+        if (e.buttons & kForwardMouseButton != 0) goForward(ref);
+        // A click with ⌘ held opens the page it opens in a new tab (Z2
+        // D10); the click lands on release, so the arm stays until then.
+        if (e.buttons & kPrimaryMouseButton != 0) {
+          if (HardwareKeyboard.instance.isMetaPressed) {
+            arm.arm();
+          } else {
+            arm.disarm();
+          }
+        }
       },
+      // After the release's tap has run.
+      onPointerUp: (_) => scheduleMicrotask(arm.disarm),
+      onPointerCancel: (_) => arm.disarm(),
       child: Scaffold(
         body: Row(
           children: [
@@ -322,15 +375,32 @@ class HomeShell extends ConsumerWidget {
                     section: selected,
                     child: Navigator(
                       key: ref.watch(sectionNavigatorKeysProvider)[selected],
-                      onGenerateRoute: (_) => PageRouteBuilder<void>(
-                        transitionDuration: Duration.zero,
-                        reverseTransitionDuration: Duration.zero,
-                        // Any text of the section selects with the mouse, as
-                        // on the pages it opens (A34 D1).
-                        pageBuilder: (_, _, _) => DeskSelectionArea(
-                          child: _sectionBody(selected, showSettings),
-                        ),
-                      ),
+                      // The tab knows its pages, to keep them (Z2 D3).
+                      observers: [
+                        ref.read(sectionPagesProvider).observerOf(selected),
+                      ],
+                      // A tab kept over a restart opens with its pages,
+                      // pushed one a frame after the first: a route built
+                      // under another before it was ever laid out breaks
+                      // the selection areas of its text.
+                      onGenerateInitialRoutes: (_, _) {
+                        final pages = ref
+                            .read(pendingPagesProvider)
+                            .take(selected);
+                        if (pages.isNotEmpty) {
+                          final key =
+                              ref.read(sectionNavigatorKeysProvider)[selected]!;
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => restorePages(
+                              key,
+                              pages,
+                              ref.read(forwardHistoryProvider),
+                            ),
+                          );
+                        }
+                        return [sectionFirst()];
+                      },
+                      onGenerateRoute: (_) => sectionFirst(),
                     ),
                   ),
                 ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/navigation.dart';
@@ -12,6 +13,7 @@ import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
@@ -50,6 +52,8 @@ class DeskCommands {
 
   ShortcutTargets get _targets => _ref.read(shortcutTargetsProvider);
 
+  DeskTabs get _tabs => _ref.read(deskTabsProvider);
+
   bool allowed(DeskIntent intent) {
     if (_dialogOpen) return false;
     if (intent.yieldsToText && focusInText()) return false;
@@ -81,14 +85,25 @@ class DeskCommands {
       DeskCommand.shortcuts ||
       DeskCommand.palette ||
       DeskCommand.escape ||
-      DeskCommand.back => true,
+      DeskCommand.back ||
+      DeskCommand.newTab => true,
+      DeskCommand.forward => _ref.read(forwardHistoryProvider).canGoForward,
+      // The last tab is not closed: ⌘W does nothing there (Z2 D6).
+      DeskCommand.closeTab ||
+      DeskCommand.nextTab ||
+      DeskCommand.previousTab => _tabs.tabs.length > 1,
+      DeskCommand.reopenTab => _tabs.closed.isNotEmpty,
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
       DeskCommand.newOther =>
         _targets.resolve((s) => s.scope.onNewOther) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
             _pageFields.isNotEmpty,
-      DeskCommand.submit => _formSubmit != null,
+      // In a form, save it; on a list row, open it in a new tab (Z2 D10).
+      DeskCommand.submit =>
+        _formSubmit != null ||
+            (!_focusOnControl() &&
+                _targets.list?.current?.row.onOpen != null),
       DeskCommand.undo => _undoAction != null,
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.favourite =>
@@ -250,7 +265,13 @@ class DeskCommands {
       case DeskCommand.focusField:
         _focusField();
       case DeskCommand.submit:
-        _formSubmit?.call();
+        final save = _formSubmit;
+        if (save != null) {
+          save();
+        } else {
+          final open = _targets.list?.current?.row.onOpen;
+          if (open != null) _ref.read(newTabArmProvider).during(open);
+        }
       case DeskCommand.undo:
         _undoAction?.call();
       case DeskCommand.refresh:
@@ -259,6 +280,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.back:
         goBack(_ref);
+      case DeskCommand.forward:
+        goForward(_ref);
       case DeskCommand.escape:
         _escape();
       case DeskCommand.copyAnswer:
@@ -288,6 +311,16 @@ class DeskCommands {
       case DeskCommand.delete:
         final list = _targets.list;
         list?.act(list.current?.row.onDelete);
+      case DeskCommand.newTab:
+        _newTab();
+      case DeskCommand.closeTab:
+        _tabs.closeAsked(_tabs.active);
+      case DeskCommand.nextTab:
+        _tabs.next();
+      case DeskCommand.previousTab:
+        _tabs.previous();
+      case DeskCommand.reopenTab:
+        _tabs.reopen();
       case DeskCommand.textBigger:
       case DeskCommand.textSmaller:
       case DeskCommand.textNormal:
@@ -295,6 +328,26 @@ class DeskCommands {
     }
     return true;
   }
+
+  /// ⌘T (Z2 D6): a new tab on Dziś, and over it the ⌘K picker, to say
+  /// where it goes. The picker opens once the new tab is the window's.
+  Future<void> _newTab() async {
+    // A second ⌘T before the picker is up opens nothing more (review of Z2,
+    // finding 11).
+    if (_pickerPending) return;
+    _pickerPending = true;
+    _tabs.open();
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _pickerPending = false;
+    }
+    showCommandPalette(_ref, here: _hereActions());
+  }
+
+  /// Static: the window's bindings and the menu bar each make their own
+  /// [DeskCommands].
+  static var _pickerPending = false;
 
   /// ⌘L (A29): from outside a text field, the field the view names for it
   /// (a thread's, Zakupy's add field), else the page's first; from a field,
@@ -388,6 +441,8 @@ class DeskCommands {
       if (_lastAnswer != null)
         (keys(DeskCommand.copyAnswer), 'Kopiuj ostatnią odpowiedź'),
       if (canBack) (keys(DeskCommand.back), 'Wstecz'),
+      if (_ref.read(forwardHistoryProvider).canGoForward)
+        (keys(DeskCommand.forward), 'Dalej'),
     ];
   }
 
@@ -482,11 +537,11 @@ void openSettings(WidgetRef ref) {
     top = route;
     return true;
   });
-  if (top?.settings.name == SettingsScreen.routeName) return;
+  if (pageRequestOf(top) is SettingsPageRequest) return;
   navigator.push(
-    MaterialPageRoute<void>(
-      settings: const RouteSettings(name: SettingsScreen.routeName),
-      builder: (_) => const SettingsScreen(),
+    deskPageRoute<void>(
+      const SettingsPageRequest(),
+      (_) => const SettingsScreen(),
     ),
   );
 }
@@ -645,7 +700,9 @@ class _ShortcutListState extends State<ShortcutList> {
         'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
         'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
         'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
-        'Esc zamyka. Ta lista przewija się strzałkami.',
+        'Esc zamyka. ⇧⌘] i ⇧⌘[ to ⌘} i ⌘{. Kliknięcie z ⌘ albo ⌘↩ '
+        'na wierszu otwiera go w nowej zakładce. Ta lista przewija się '
+        'strzałkami.',
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.outline,
         ),

@@ -18,6 +18,13 @@ class RoutinesGeneralException extends RoutinesException {
   final String message;
 }
 
+/// `404`: PA has no such routine (any more). A general failure still, so
+/// code that catches those is unchanged; desk-agent's kept pages tell by it
+/// that a routine is gone (Z2 D10).
+class RoutineNotFoundException extends RoutinesGeneralException {
+  RoutineNotFoundException(super.message);
+}
+
 class RoutineConflictException extends RoutinesException {
   RoutineConflictException(this.message);
   @override

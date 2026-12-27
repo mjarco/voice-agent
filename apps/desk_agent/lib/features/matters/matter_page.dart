@@ -511,9 +511,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// Opens another matter of the tree (a mini matter, or one above) over this
   /// page; this one is read again on return.
   Future<void> _openMatter(String id) async {
-    await Navigator.of(
+    await pushDeskPage<void>(
       context,
-    ).push<void>(MaterialPageRoute(builder: (_) => MatterPage(matterId: id)));
+      MatterPageRequest(id),
+      (_) => MatterPage(matterId: id),
+    );
     if (mounted) _reload();
   }
 

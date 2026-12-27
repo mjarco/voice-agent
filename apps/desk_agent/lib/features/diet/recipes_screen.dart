@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
@@ -164,9 +165,11 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
 
 /// Opens one recipe's page.
 Future<void> openRecipe(BuildContext context, DietOwnMeal meal) {
-  return Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => RecipeScreen(id: meal.id, initial: meal),
-  ));
+  return pushDeskPage<void>(
+    context,
+    RecipePageRequest(meal.id, initial: meal),
+    (_) => RecipeScreen(id: meal.id, initial: meal),
+  );
 }
 
 /// One recipe (A13 D4): kcal and portion, tags, Zjedzone teraz, Zaplanuj,

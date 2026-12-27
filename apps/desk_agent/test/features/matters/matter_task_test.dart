@@ -7,6 +7,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
@@ -71,14 +72,14 @@ Future<ProviderContainer> _app(WidgetTester t) async {
 }
 
 String? _cursor(ProviderContainer c) =>
-    c.read(shortcutTargetsProvider).list?.cursorId;
+    activeTabContainer(c).read(shortcutTargetsProvider).list?.cursorId;
 
 void main() {
   testWidgets('a matter opened for one of its tasks has the cursor on it', (
     t,
   ) async {
     final c = await _app(t);
-    c.read(pageRequestProvider.notifier).state = const MatterPageRequest(
+    activeTabContainer(c).read(pageRequestProvider.notifier).state = const MatterPageRequest(
       'm1',
       taskId: 'r2',
     );
@@ -94,7 +95,7 @@ void main() {
   testWidgets('a click on a task opens its page; its matter link goes back '
       'to the matter, with the task chosen', (t) async {
     final c = await _app(t);
-    c.read(pageRequestProvider.notifier).state = const MatterPageRequest('m1');
+    activeTabContainer(c).read(pageRequestProvider.notifier).state = const MatterPageRequest('m1');
     await t.pumpAndSettle();
     await t.tap(find.text('Kupić fugę'));
     await t.pumpAndSettle();
@@ -117,7 +118,7 @@ void main() {
   testWidgets('a commitment opened elsewhere opens its matter beside the '
       'rail, with the task chosen', (t) async {
     final c = await _app(t);
-    c.read(pageRequestProvider.notifier).state = const RoutinePageRequest('r2');
+    activeTabContainer(c).read(pageRequestProvider.notifier).state = const RoutinePageRequest('r2');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('routine-matter')));
     await t.pumpAndSettle();
