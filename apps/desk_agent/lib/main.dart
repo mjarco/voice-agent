@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/app/desk_menu_bar.dart';
 import 'package:desk_agent/app/desk_pages.dart';
+import 'package:desk_agent/app/desk_tabs_view.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
 import 'package:desk_agent/core/chat_panel.dart';
@@ -114,8 +115,12 @@ class DeskAgentApp extends ConsumerWidget {
           ),
           // Above the navigator, so dialogs have them too (A29): the
           // focus ring, and ⌘L / ⌘↩ in a dialog.
-          child: DialogKeys(
-            child: FocusRing(child: child ?? const SizedBox.shrink()),
+          // The shown tab's providers over the root navigator: the keys,
+          // the menu bar, the popover and the dialogs act on it (Z2 D3).
+          child: ActiveTabScope(
+            child: DialogKeys(
+              child: FocusRing(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         );
       },
@@ -182,8 +187,10 @@ class _ShellNavigator extends StatelessWidget {
     return Navigator(
       // Not a MaterialPageRoute: the rail is not a page whose text selects
       // (A34 D1, DeskPageTransitions); the first route never animates.
-      onGenerateRoute: (_) =>
-          PageRouteBuilder<void>(pageBuilder: (_, _, _) => const HomeShell()),
+      onGenerateRoute: (_) => PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) =>
+            TabbedShell(shell: (tab) => HomeShell(key: ValueKey(tab.id))),
+      ),
     );
   }
 }
@@ -220,6 +227,14 @@ class HomeShell extends ConsumerWidget {
         () => container.read(pageRequestProvider.notifier).state = null,
       );
     });
+    Route<void> sectionFirst() => PageRouteBuilder<void>(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      // Any text of the section selects with the mouse, as on the pages it
+      // opens (A34 D1).
+      pageBuilder: (_, _, _) =>
+          DeskSelectionArea(child: _sectionBody(selected, showSettings)),
+    );
     // The mouse's back button goes back, as ⌘[ does (A28 D3).
     return Listener(
       onPointerDown: (e) {
@@ -296,15 +311,19 @@ class HomeShell extends ConsumerWidget {
                     section: selected,
                     child: Navigator(
                       key: ref.watch(sectionNavigatorKeysProvider)[selected],
-                      onGenerateRoute: (_) => PageRouteBuilder<void>(
-                        transitionDuration: Duration.zero,
-                        reverseTransitionDuration: Duration.zero,
-                        // Any text of the section selects with the mouse, as
-                        // on the pages it opens (A34 D1).
-                        pageBuilder: (_, _, _) => DeskSelectionArea(
-                          child: _sectionBody(selected, showSettings),
-                        ),
-                      ),
+                      // The tab knows its pages, to keep them (Z2 D3).
+                      observers: [
+                        ref.read(sectionPagesProvider).observerOf(selected),
+                      ],
+                      // A tab kept over a restart opens with its pages.
+                      onGenerateInitialRoutes: (_, _) => [
+                        sectionFirst(),
+                        for (final page in ref
+                            .read(pendingPagesProvider)
+                            .take(selected))
+                          deskRouteFor(page),
+                      ],
+                      onGenerateRoute: (_) => sectionFirst(),
                     ),
                   ),
                 ),

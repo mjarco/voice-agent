@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/command_palette.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
@@ -119,7 +120,7 @@ void main() {
     expect(shownLabels(t).first, 'Zakupy');
     await press(t, LogicalKeyboardKey.enter);
     expect(find.byKey(const Key('command-palette')), findsNothing);
-    expect(container.read(selectedSectionProvider), DeskSection.zakupy);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.zakupy);
   });
 
   testWidgets("the view's ⌘N by its name and its buttons, not the rows' "
@@ -182,7 +183,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(RecipeScreen), findsOneWidget);
     // In Jedzenie, whatever section the palette was opened over.
-    expect(container.read(selectedSectionProvider), DeskSection.jedzenie);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.jedzenie);
   });
 
   testWidgets('a conversation by its first message', (t) async {

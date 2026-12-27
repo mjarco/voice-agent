@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/page_request.dart';
+
 /// One entry in the full window's navigation rail. In core so both the shell
 /// (app level) and the menu-bar popover (a feature) can name a section without
 /// importing each other.
@@ -22,30 +24,150 @@ enum DeskSection {
   final IconData icon;
 }
 
+/// What a view (a tab, Z2) starts from: its section, the pages over it and
+/// the sections ⌘[ goes back to. A new tab starts on Dziś with none; a tab
+/// kept over a restart, or closed and opened again, starts where it was.
+@immutable
+class ViewSeed {
+  const ViewSeed({
+    this.section = DeskSection.dzis,
+    this.pages = const [],
+    this.back = const [],
+  });
+
+  final DeskSection section;
+
+  /// The pages over [section]'s first screen, the bottom one first.
+  final List<PageRequest> pages;
+
+  /// The sections shown before, the newest last (A28 D3).
+  final List<DeskSection> back;
+}
+
+/// The seed of the view this provider scope draws (Z2): overridden per tab.
+final viewSeedProvider = Provider<ViewSeed>((ref) => const ViewSeed());
+
 /// The name of a file with unsaved edits on a page of the shown section
 /// (F5), null when none: [selectSection] refuses to leave the section while
-/// it is set, as Back asks first.
+/// it is set, as Back asks first. Per tab: ⌘W refuses to close a tab while
+/// its own is set (Z2 D5).
 final unsavedEditProvider = StateProvider<String?>((ref) => null);
 
 /// Which section is selected in the rail.
-final selectedSectionProvider = StateProvider<DeskSection>(
-  (ref) => DeskSection.dzis,
-);
+final selectedSectionProvider = StateProvider<DeskSection>(initialSection);
+
+/// The section a view starts on: its seed's.
+DeskSection initialSection(Ref ref) => ref.read(viewSeedProvider).section;
 
 /// The navigator of each section's area (A18 D1). A page a section opens (a
 /// thread, a matter, a routine, a diet page, Settings) goes onto it, so the
 /// rail stays beside the page. The shell shows the selected section's
 /// navigator only: switching sections drops the pages of the one left, and
 /// the section comes back fresh, as before. One key per section, held per
-/// [ProviderScope]; a shortcut that goes back from a page (A24) pops
-/// [currentSectionNavigator].
+/// [ProviderScope] (per tab, Z2); a shortcut that goes back from a page
+/// (A24) pops [currentSectionNavigator].
 final sectionNavigatorKeysProvider =
-    Provider<Map<DeskSection, GlobalKey<NavigatorState>>>(
-      (ref) => {
-        for (final s in DeskSection.values)
-          s: GlobalKey<NavigatorState>(debugLabel: 'section ${s.name}'),
-      },
-    );
+    Provider<Map<DeskSection, GlobalKey<NavigatorState>>>(sectionNavigatorKeys);
+
+Map<DeskSection, GlobalKey<NavigatorState>> sectionNavigatorKeys(Ref ref) => {
+  for (final s in DeskSection.values)
+    s: GlobalKey<NavigatorState>(debugLabel: 'section ${s.name}'),
+};
+
+/// The pages each section's navigator holds, as their requests (Z2 D3): an
+/// observer per section, given to its navigator, so a tab can say which
+/// pages it shows and keep them. A route pushed without a request (a form)
+/// ends the list: the pages above it cannot be rebuilt without it.
+class SectionPages extends ChangeNotifier {
+  final Map<DeskSection, _PagesObserver> _observers = {};
+
+  /// The observer of [section]'s navigator.
+  NavigatorObserver observerOf(DeskSection section) =>
+      _observers.putIfAbsent(section, () => _PagesObserver(notifyListeners));
+
+  /// The pages over [section]'s first screen, the bottom one first.
+  List<PageRequest> of(DeskSection section) =>
+      _observers[section]?.pages ?? const [];
+}
+
+class _PagesObserver extends NavigatorObserver {
+  _PagesObserver(this._changed);
+
+  final VoidCallback _changed;
+  final List<Route<Object?>> _routes = [];
+
+  List<PageRequest> get pages {
+    final out = <PageRequest>[];
+    for (final r in _routes.skip(1)) {
+      final p = pageRequestOf(r);
+      if (p == null) break;
+      out.add(p);
+    }
+    return out;
+  }
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) {
+    // A navigator built again (its section shown again) starts afresh.
+    if (previousRoute == null) _routes.clear();
+    _routes.add(route);
+    _changed();
+  }
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (newRoute != null) {
+      if (i < 0) {
+        _routes.add(newRoute);
+      } else {
+        _routes[i] = newRoute;
+      }
+    } else if (i >= 0) {
+      _routes.removeAt(i);
+    }
+    _changed();
+  }
+}
+
+final sectionPagesProvider = Provider<SectionPages>(sectionPages);
+
+SectionPages sectionPages(Ref ref) {
+  final pages = SectionPages();
+  ref.onDispose(pages.dispose);
+  return pages;
+}
+
+/// The pages a view kept (its seed's) for its section's navigator, given
+/// once: the first navigator of that section opens with them (Z2 D7).
+class PendingPages {
+  PendingPages(this._seed);
+
+  ViewSeed? _seed;
+
+  List<PageRequest> take(DeskSection section) {
+    final seed = _seed;
+    _seed = null;
+    if (seed == null || seed.section != section) return const [];
+    return seed.pages;
+  }
+}
+
+final pendingPagesProvider = Provider<PendingPages>(pendingPages);
+
+PendingPages pendingPages(Ref ref) => PendingPages(ref.read(viewSeedProvider));
 
 /// The navigator of the selected section, once it is built.
 NavigatorState? currentSectionNavigator(WidgetRef ref) => ref
@@ -84,8 +206,15 @@ void selectSection(WidgetRef ref, DeskSection section) {
 /// Back does. Fed by every change of [selectedSectionProvider], whoever makes
 /// it (the rail, a key, a notification, a talk opened elsewhere).
 class SectionHistory {
+  SectionHistory([Iterable<DeskSection> back = const []]) {
+    _back.addAll(back);
+  }
+
   final List<DeskSection> _back = [];
   bool _returning = false;
+
+  /// The sections to go back to, the newest last: what a tab keeps.
+  List<DeskSection> get entries => List.unmodifiable(_back);
 
   static const _limit = 30;
 
@@ -112,14 +241,16 @@ class SectionHistory {
   bool canGoBack(DeskSection shown) => _back.any((s) => s != shown);
 }
 
-final sectionHistoryProvider = Provider<SectionHistory>((ref) {
-  final history = SectionHistory();
+final sectionHistoryProvider = Provider<SectionHistory>(sectionHistory);
+
+SectionHistory sectionHistory(Ref ref) {
+  final history = SectionHistory(ref.read(viewSeedProvider).back);
   ref.listen<DeskSection>(
     selectedSectionProvider,
     (from, to) => history._changed(from, to),
   );
   return history;
-});
+}
 
 /// Back to the previous view (⌘[, the mouse's back button; A28 D3): the page
 /// under the one shown in the section, else the section shown before. True

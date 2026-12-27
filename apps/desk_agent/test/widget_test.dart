@@ -8,6 +8,7 @@ import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
@@ -130,7 +131,7 @@ void main() {
     await tester.tap(find.text('Agenda').first);
     await tester.pumpAndSettle();
     expect(find.text('Strona sekcji'), findsNothing);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.agenda);
     await tester.tap(find.text('Dziś').first);
     await tester.pumpAndSettle();
     expect(find.text('Strona sekcji'), findsNothing);
@@ -196,7 +197,7 @@ void main() {
     await tester.pumpAndSettle();
 
     var closed = 0;
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         MatterPageRequest('m1', onClosed: () => closed++);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -205,8 +206,8 @@ void main() {
     // selected, and the request is taken.
     expect(find.byType(MatterPage).hitTestable(), findsOneWidget);
     expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
-    expect(container.read(pageRequestProvider), isNull);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.agenda);
+    expect(activeTabContainer(container).read(pageRequestProvider), isNull);
 
     // Back returns to Agenda and lets it read itself again.
     await tester.tap(find.byType(BackButton));
@@ -232,7 +233,7 @@ void main() {
     await tester.pumpAndSettle();
 
     var closed = 0;
-    container.read(pageRequestProvider.notifier).state = TalkPageRequest(
+    activeTabContainer(container).read(pageRequestProvider.notifier).state = TalkPageRequest(
       text: 'O zadaniu „Znaleźć notariusza”: ',
       matterId: 'm1',
       matterTitle: 'Notariusz',
@@ -243,7 +244,7 @@ void main() {
     // A draft in the matter, beside the rail, in Agenda's area.
     expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
     expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.agenda);
     expect(find.text('Sprawa: Notariusz'), findsOneWidget);
     // Nothing sent: the empty thread invites a first message, no answer is
     // being written.
@@ -262,7 +263,7 @@ void main() {
     expect(closed, 1);
 
     // No matter: a general thread.
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const TalkPageRequest(text: 'O zadaniu „Leki”: ');
     await tester.pumpAndSettle();
     expect(find.text('Ogólna'), findsOneWidget);
@@ -286,7 +287,7 @@ void main() {
 
     var closed = 0;
     final now = DateTime(2026, 12, 23, 10);
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         ConversationPageRequest(
       Conversation(
         conversationId: 'c-diet',
@@ -305,7 +306,7 @@ void main() {
     // The thread, held on the diet, beside the rail; Jedzenie stays selected.
     expect(find.byType(ConversationDetailScreen).hitTestable(), findsOneWidget);
     expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
-    expect(container.read(selectedSectionProvider), DeskSection.jedzenie);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.jedzenie);
     expect(find.text('zjadłem jabłko'), findsWidgets);
     expect(find.text('Jedzenie'), findsWidgets);
     expect(find.textContaining('Zapisałem jabłko'), findsOneWidget);
@@ -350,7 +351,7 @@ void main() {
     ));
     await tester.tap(find.text('Agenda').first);
     await tester.pumpAndSettle();
-    container.read(pageRequestProvider.notifier).state =
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
         const MatterPageRequest('m1');
     await tester.pumpAndSettle();
 
@@ -386,7 +387,7 @@ void main() {
         (w) => w is ConversationDetailScreen && !w.embedded);
     expect(thread.hitTestable(), findsOneWidget);
     expect(find.byType(NavigationRail).hitTestable(), findsOneWidget);
-    expect(container.read(selectedSectionProvider), DeskSection.agenda);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.agenda);
     expect(find.textContaining('Książka o ogrodach'), findsOneWidget);
 
     await tester.tap(find.byType(BackButton));

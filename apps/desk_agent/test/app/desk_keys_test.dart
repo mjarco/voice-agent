@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
@@ -37,7 +38,7 @@ void main() {
     tester,
   ) async {
     final container = await pumpApp(tester);
-    DeskSection shown() => container.read(selectedSectionProvider);
+    DeskSection shown() => activeTabContainer(container).read(selectedSectionProvider);
 
     await press(tester, LogicalKeyboardKey.digit3, meta: true);
     expect(shown(), DeskSection.sprawy);
@@ -78,12 +79,12 @@ void main() {
 
     // ⌃E is no section's letter: on macOS the cursor goes to the line's end.
     await press(tester, LogicalKeyboardKey.keyE, control: true);
-    expect(container.read(selectedSectionProvider), DeskSection.dzis);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.dzis);
     expect(field.selection.baseOffset, 11);
 
     // ⌃S is Sprawy's letter: it switches, the field's focus or not.
     await press(tester, LogicalKeyboardKey.keyS, control: true);
-    expect(container.read(selectedSectionProvider), DeskSection.sprawy);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.sprawy);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('⌘+ ⌘− ⌘0 change the text size and keep it (A28 D2)', (
@@ -116,7 +117,7 @@ void main() {
   testWidgets('⌘[ goes back to the page under, then to the section shown '
       'before (A28 D3)', (tester) async {
     final container = await pumpApp(tester);
-    DeskSection shown() => container.read(selectedSectionProvider);
+    DeskSection shown() => activeTabContainer(container).read(selectedSectionProvider);
 
     await press(tester, LogicalKeyboardKey.digit3, meta: true);
     await press(tester, LogicalKeyboardKey.comma, meta: true);
@@ -282,7 +283,7 @@ void main() {
     expect(container.read(windowModeProvider), DeskWindowMode.popover);
     await press(tester, LogicalKeyboardKey.digit3, meta: true);
     expect(container.read(windowModeProvider), DeskWindowMode.full);
-    expect(container.read(selectedSectionProvider), DeskSection.sprawy);
+    expect(activeTabContainer(container).read(selectedSectionProvider), DeskSection.sprawy);
   });
 
   testWidgets('⌘/ lists every shortcut', (tester) async {
