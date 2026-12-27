@@ -387,6 +387,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('matters-new')));
       await t.pumpAndSettle();
+      // The button makes the matter: "Utwórz", not "Otwórz".
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('matter-form-save')),
+          matching: find.text('Utwórz'),
+        ),
+        findsOneWidget,
+      );
       await t.tap(find.byKey(const Key('matter-form-save')));
       await t.pump();
       expect(find.text('Sprawa potrzebuje tytułu'), findsOneWidget);
