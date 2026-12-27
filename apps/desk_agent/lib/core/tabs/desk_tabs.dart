@@ -217,6 +217,17 @@ class DeskTabs extends ChangeNotifier {
     return tab;
   }
 
+  /// Shows [section] for something from outside the window's view (the
+  /// popover's "go on", a reminder's tap; Z2 D11): in the shown tab, unless
+  /// it has an unsaved edit a switch would drop, then in a new tab, shown.
+  /// The container of the tab it is shown in.
+  ProviderContainer showSection(DeskSection section) {
+    var tab = active;
+    if (tab.unsavedEdit != null) tab = open(ViewSeed(section: section));
+    tab.container.read(selectedSectionProvider.notifier).state = section;
+    return tab.container;
+  }
+
   /// Shows the tab at [index].
   void activate(int index) {
     if (index < 0 || index >= _tabs.length || index == _active) return;

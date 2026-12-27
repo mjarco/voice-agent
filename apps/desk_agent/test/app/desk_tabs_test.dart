@@ -313,4 +313,23 @@ void main() {
       const DeskIntent(DeskCommand.nextTab),
     );
   });
+
+  test('a section shown from outside the view: in the tab shown, a new '
+      'one when the shown one has an unsaved edit', () {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final tabs = c.read(deskTabsProvider);
+    final first = tabs.active;
+    expect(identical(tabs.showSection(DeskSection.agenda), first.container),
+        isTrue);
+    expect(first.section, DeskSection.agenda);
+    expect(tabs.tabs, hasLength(1));
+
+    first.container.read(unsavedEditProvider.notifier).state = 'a.md';
+    final shown = tabs.showSection(DeskSection.rozmowy);
+    expect(tabs.tabs, hasLength(2));
+    expect(identical(shown, tabs.active.container), isTrue);
+    expect(tabs.active.section, DeskSection.rozmowy);
+    expect(first.section, DeskSection.agenda);
+  });
 }

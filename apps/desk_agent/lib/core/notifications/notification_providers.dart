@@ -76,10 +76,9 @@ class DeskReminderScheduler {
   /// A reminder tap (`/reminder/:id` or `/agenda`) opens the full window on
   /// the Agenda section.
   void onTap(String payload) {
-    // In the tab shown (Z2 D3): a reminder is not a reason for a new tab.
-    activeTabContainer(_ref.container)
-        .read(selectedSectionProvider.notifier)
-        .state = DeskSection.agenda;
+    // In the tab shown, or a new one when that one has an unsaved edit
+    // (Z2 D11).
+    _ref.read(deskTabsProvider).showSection(DeskSection.agenda);
     _ref.read(menuBarPresenceProvider).openFull();
   }
 }
