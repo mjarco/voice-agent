@@ -296,15 +296,13 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.arrowLeft),
     DeskIntent(DeskCommand.earlier),
     'Agenda: dzień albo tydzień wcześniej',
-    DeskShortcutGroup.section,
-    inMenu: false,
+    DeskShortcutGroup.list,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowRight),
     DeskIntent(DeskCommand.later),
     'Agenda: dzień albo tydzień później',
-    DeskShortcutGroup.section,
-    inMenu: false,
+    DeskShortcutGroup.list,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowUp),
