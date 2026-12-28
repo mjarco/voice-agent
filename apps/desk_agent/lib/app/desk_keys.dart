@@ -113,6 +113,8 @@ class DeskCommands {
       DeskCommand.copyItem =>
         !_focusOnControl() && _targets.list?.current?.row.copyText != null,
       DeskCommand.up || DeskCommand.down => _targets.list != null,
+      DeskCommand.earlier || DeskCommand.later =>
+        _targets.resolve((s) => s.scope.onStep) != null,
       DeskCommand.open =>
         !_focusOnControl() && _targets.list?.current?.row.onOpen != null,
       DeskCommand.done => !_focusOnControl() && _listWrite((r) => r.onDone),
@@ -298,6 +300,10 @@ class DeskCommands {
         _undoAction?.call();
       case DeskCommand.refresh:
         _targets.resolve((s) => s.scope.onRefresh)?.call();
+      case DeskCommand.earlier:
+        _targets.resolve((s) => s.scope.onStep)?.call(-1);
+      case DeskCommand.later:
+        _targets.resolve((s) => s.scope.onStep)?.call(1);
       case DeskCommand.favourite:
         _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.back:
@@ -448,6 +454,8 @@ class DeskCommands {
           )
           case final label?)
         (keys(DeskCommand.favourite), label),
+      if (_targets.resolve((s) => s.scope.onStep) != null)
+        ('← →', 'Wcześniej, później'),
       if (list != null) ...[
         ('↑ ↓', 'Wiersz wyżej, niżej'),
         (

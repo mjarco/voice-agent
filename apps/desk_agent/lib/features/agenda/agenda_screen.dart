@@ -10,6 +10,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
+import 'package:desk_agent/features/agenda/agenda_words.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
@@ -19,7 +20,8 @@ import 'package:desk_agent/features/common/triage_actions.dart';
 
 /// Agenda — the routines due today, the meetings, and what has been ticked off,
 /// read from personal-agent (A3 D6). A9: done / skip on a routine, undo on a
-/// tick, a triage's talk and postpone, and reading the calendars now.
+/// tick, a triage's talk and postpone, and reading the calendars now. Z4: any
+/// other day, and a week of days.
 class AgendaScreen extends ConsumerStatefulWidget {
   const AgendaScreen({super.key, this.onOpenSettings});
 
@@ -38,10 +40,28 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     super.initState();
     if (ref.exists(agendaProvider)) {
       Future.microtask(() {
-        if (mounted) ref.invalidate(agendaProvider);
+        if (mounted) rereadAgenda(ref.invalidate);
       });
     }
   }
+
+  /// The day shown, or a day of the week shown; null for today, whatever day
+  /// that is by now.
+  DateTime? _day;
+  bool _week = false;
+
+  DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  void _show(DateTime day, {bool? week}) => setState(() {
+        _day = day == _today ? null : day;
+        _week = week ?? _week;
+      });
+
+  void _step(int delta) =>
+      _show(dayAfter(_day ?? _today, _week ? 7 * delta : delta));
 
   @override
   Widget build(BuildContext context) {
@@ -51,27 +71,39 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       return NotConnected(onOpenSettings: onOpenSettings);
     }
 
-    final agenda = ref.watch(agendaProvider);
+    final today = _today;
+    final day = _day ?? today;
+    // Today is read as before (the reminders share that read); any other day
+    // and a week come day by day.
+    final span = _week
+        ? (from: todayDate(mondayOf(day)), days: 7)
+        : _day == null
+            ? null
+            : (from: todayDate(day), days: 1);
+    final AsyncValue<Object> agenda = span == null
+        ? ref.watch(agendaProvider)
+        : ref.watch(agendaDaysProvider(span));
     // ⌘N a new routine, ⌘R read again (A24 D3).
     return ShortcutScope(
       newLabel: 'Nowa rutyna albo zadanie',
       onNew: () async {
         final container = ProviderScope.containerOf(context, listen: false);
         if (await openRoutineForm(context, ref) != null) {
-          container.invalidate(agendaProvider);
+          rereadAgenda(container.invalidate);
         }
       },
       onRefresh: () {
-        ref.invalidate(agendaProvider);
+        rereadAgenda(ref.invalidate);
         ref.invalidate(openTriagesProvider);
       },
+      onStep: _step,
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Agenda',
           onRefresh: () {
-            ref.invalidate(agendaProvider);
+            rereadAgenda(ref.invalidate);
             ref.invalidate(openTriagesProvider);
           },
           busy: agenda.isLoading,
@@ -80,7 +112,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
               key: const Key('agenda-new-routine'),
               onPressed: () async {
                 if (await openRoutineForm(context, ref) != null) {
-                  ref.invalidate(agendaProvider);
+                  rereadAgenda(ref.invalidate);
                 }
               },
               icon: const Icon(Icons.add, size: 18),
@@ -94,7 +126,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                   const RoutinesPageRequest(),
                   (_) => const RoutinesScreen(),
                 );
-                ref.invalidate(agendaProvider);
+                rereadAgenda(ref.invalidate);
               },
               icon: const Icon(Icons.list_alt, size: 18),
               label: const Text('Rutyny'),
@@ -103,6 +135,13 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
           ],
         ),
         const Divider(height: 1),
+        _DaysBar(
+          day: day,
+          today: today,
+          week: _week,
+          onStep: _step,
+          onShow: _show,
+        ),
         Expanded(
           child: agenda.when(
             // Read again after a word on a row, the page stays.
@@ -110,9 +149,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(
               message: '$e',
-              onRetry: () => ref.invalidate(agendaProvider),
+              onRetry: () => rereadAgenda(ref.invalidate),
             ),
-            data: (res) => _AgendaBody(res: res),
+            data: (res) => switch (res) {
+              AgendaDays(:final days) when _week => _WeekBody(
+                  days: days,
+                  today: today,
+                  onOpenDay: (d) => _show(d, week: false),
+                ),
+              AgendaDays(:final days) when days.isNotEmpty =>
+                _AgendaBody(res: days.first, isToday: false),
+              AgendaResponse() => _AgendaBody(res: res),
+              _ => const SizedBox.shrink(),
+            },
           ),
         ),
       ],
@@ -122,9 +171,13 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
 }
 
 class _AgendaBody extends ConsumerWidget {
-  const _AgendaBody({required this.res});
+  const _AgendaBody({required this.res, this.isToday = true});
 
   final AgendaResponse res;
+
+  /// On another day a recurring routine cannot be ticked off: PA takes no
+  /// tick before its day (Z4).
+  final bool isToday;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -141,7 +194,7 @@ class _AgendaBody extends ConsumerWidget {
             Icon(Icons.event_available_outlined,
                 size: 40, color: theme.colorScheme.outline),
             const SizedBox(height: 12),
-            Text('Nic na dziś.', style: theme.textTheme.bodyLarge),
+            Text(isToday ? 'Nic na dziś.' : 'Nic na ten dzień.', style: theme.textTheme.bodyLarge),
           ],
         ),
       );
@@ -177,18 +230,21 @@ class _AgendaBody extends ConsumerWidget {
                   index: i,
                   id: '${r.routineId}@${r.scheduledFor}',
                   onOpen: () => _openRoutine(context, ref, r.routineId),
-                  onDone: () => _doneByKey(context, ref, r),
+                  onDone: _canTick(r, isToday)
+                      ? () => _doneByKey(context, ref, r)
+                      : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _RoutineTile(
                         item: r,
+                        canTick: _canTick(r, isToday),
                         onOpen: () => _openRoutine(context, ref, r.routineId),
                       ),
                       if (triages[r.routineId] case final t?)
                         TriageButtons(
                           triage: t,
-                          onChanged: () => ref.invalidate(agendaProvider),
+                          onChanged: () => rereadAgenda(ref.invalidate),
                         ),
                     ],
                   ),
@@ -219,16 +275,232 @@ class _AgendaBody extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Future<void> _openRoutine(
-      BuildContext context, WidgetRef ref, String routineId) async {
-    final container = ProviderScope.containerOf(context, listen: false);
-    await pushDeskPage<void>(
-      context,
-      RoutinePageRequest(routineId),
-      (_) => RoutineDetailScreen(routineId: routineId),
+/// Whether [item], shown on today's or another day's agenda, can be done now:
+/// a one-off early too, a recurring one only once its day has come.
+bool _canTick(AgendaRoutineItem item, bool isToday) => isToday || item.isOneOff;
+
+Future<void> _openRoutine(
+    BuildContext context, WidgetRef ref, String routineId) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  await pushDeskPage<void>(
+    context,
+    RoutinePageRequest(routineId),
+    (_) => RoutineDetailScreen(routineId: routineId),
+  );
+  rereadAgenda(container.invalidate);
+}
+
+/// Which day or week is shown, and the ways to another (Z4): ‹ ›, the date
+/// (a calendar to pick from), "Dziś", and a day or a week.
+class _DaysBar extends StatelessWidget {
+  const _DaysBar({
+    required this.day,
+    required this.today,
+    required this.week,
+    required this.onStep,
+    required this.onShow,
+  });
+
+  final DateTime day;
+  final DateTime today;
+  final bool week;
+  final void Function(int delta) onStep;
+  final void Function(DateTime day, {bool? week}) onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final monday = mondayOf(day);
+    final onToday = week ? monday == mondayOf(today) : day == today;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('agenda-earlier'),
+            tooltip: week ? 'Tydzień wcześniej (←)' : 'Dzień wcześniej (←)',
+            onPressed: () => onStep(-1),
+            icon: const Icon(Icons.chevron_left),
+          ),
+          IconButton(
+            key: const Key('agenda-later'),
+            tooltip: week ? 'Tydzień później (→)' : 'Dzień później (→)',
+            onPressed: () => onStep(1),
+            icon: const Icon(Icons.chevron_right),
+          ),
+          Flexible(
+            child: TextButton.icon(
+              key: const Key('agenda-date'),
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: day,
+                  firstDate: DateTime(2015),
+                  lastDate: DateTime(today.year + 5, 12, 31),
+                );
+                if (picked != null && context.mounted) onShow(picked);
+              },
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(
+                week ? weekTitle(monday) : capitalised(dayTitle(day, today)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          if (!onToday)
+            TextButton(
+              key: const Key('agenda-today'),
+              onPressed: () => onShow(today),
+              child: const Text('Dziś'),
+            ),
+          const Spacer(),
+          SegmentedButton<bool>(
+            key: const Key('agenda-span'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('Dzień')),
+              ButtonSegment(value: true, label: Text('Tydzień')),
+            ],
+            selected: {week},
+            onSelectionChanged: (v) => onShow(day, week: v.single),
+          ),
+        ],
+      ),
     );
-    container.invalidate(agendaProvider);
+  }
+}
+
+/// Seven days under each other, Monday first (Z4). A day's name opens the day,
+/// a commitment its page; the routines of every day are one line, so they do
+/// not bury the rest. Only what can be done now answers Space.
+class _WeekBody extends ConsumerWidget {
+  const _WeekBody({
+    required this.days,
+    required this.today,
+    required this.onOpenDay,
+  });
+
+  final List<AgendaResponse> days;
+  final DateTime today;
+  final void Function(DateTime day) onOpenDay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.outline;
+    var index = 0;
+    final cards = <Widget>[];
+    for (final res in days) {
+      final date = DateTime.parse(res.date);
+      final isToday = date == today;
+      final daily = [
+        for (final r in res.routineItems)
+          if (r.everyDay && !r.late.isLate) r.routineName,
+      ];
+      final own = [
+        for (final r in res.routineItems)
+          if (!r.everyDay || r.late.isLate) r,
+      ];
+      final ticked = res.tickedItems.length;
+      final empty = daily.isEmpty &&
+          own.isEmpty &&
+          ticked == 0 &&
+          res.calendarItems.isEmpty;
+      void openDay() => onOpenDay(date);
+      Widget line(String text, {Key? key}) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+            child: Text(
+              text,
+              key: key,
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+          );
+      cards.add(
+        Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KeyRow(
+                index: index++,
+                id: 'day-${res.date}',
+                onOpen: openDay,
+                child: RowTap(
+                  key: Key('agenda-day-${res.date}'),
+                  onTap: openDay,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            capitalised(dayTitle(date, today)),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: isToday
+                                  ? theme.colorScheme.primary
+                                  : date.isBefore(today)
+                                      ? muted
+                                      : null,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, size: 20, color: muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              for (final m in res.calendarItems)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.schedule),
+                  title: Text(m.title),
+                  subtitle: Text('${m.when(res.date)} · ${m.calendar}'),
+                ),
+              for (final r in own)
+                KeyRow(
+                  index: index++,
+                  id: '${res.date}-${r.routineId}@${r.scheduledFor}',
+                  onOpen: () => _openRoutine(context, ref, r.routineId),
+                  onDone: _canTick(r, isToday)
+                      ? () => _doneByKey(context, ref, r)
+                      : null,
+                  child: RowTap(
+                    onTap: () => _openRoutine(context, ref, r.routineId),
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                        Icons.radio_button_unchecked,
+                        color: lateColor(context, r.late),
+                      ),
+                      title: Text(r.routineName),
+                      subtitle: CommitmentSubtitle.maybe(
+                        note: r.late.isLate ? 'zaległe' : null,
+                        noteColor: lateColor(context, r.late),
+                        matter: (r.matterTitle ?? '').isEmpty
+                            ? null
+                            : Text(r.matterTitle!),
+                      ),
+                      trailing:
+                          r.startTime == null ? null : Text(r.startTime!),
+                    ),
+                  ),
+                ),
+              if (daily.isNotEmpty) line('Codziennie: ${daily.join(', ')}'),
+              if (ticked > 0) line('Odhaczone: $ticked'),
+              if (empty) line('Nic.'),
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      children: cards,
+    );
   }
 }
 
@@ -260,7 +532,7 @@ Future<void> _write(
   } on Object catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(failed(e))));
   } finally {
-    ref.invalidate(agendaProvider);
+    rereadAgenda(ref.invalidate);
     ref.invalidate(openTriagesProvider);
   }
 }
@@ -273,7 +545,7 @@ Future<void> _doneByKey(
   final repo = ref.read(agendaRepositoryProvider);
   final container = ProviderScope.containerOf(context, listen: false);
   void reread() {
-    container.invalidate(agendaProvider);
+    rereadAgenda(container.invalidate);
     container.invalidate(openTriagesProvider);
   }
 
@@ -342,9 +614,16 @@ class _CalendarsButtonState extends ConsumerState<_CalendarsButton> {
 }
 
 class _RoutineTile extends ConsumerWidget {
-  const _RoutineTile({required this.item, required this.onOpen});
+  const _RoutineTile({
+    required this.item,
+    required this.canTick,
+    required this.onOpen,
+  });
 
   final AgendaRoutineItem item;
+
+  /// Off for a recurring routine of a day ahead (Z4).
+  final bool canTick;
 
   /// A click on the row opens the routine, as Enter does (Z3 D2).
   final VoidCallback onOpen;
@@ -367,7 +646,7 @@ class _RoutineTile extends ConsumerWidget {
     // container outlives the row, which may be rebuilt meanwhile).
     final container = ProviderScope.containerOf(context, listen: false);
     void reread() {
-      container.invalidate(agendaProvider);
+      rereadAgenda(container.invalidate);
       container.invalidate(openTriagesProvider);
     }
 
@@ -406,18 +685,20 @@ class _RoutineTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (item.startTime?.isNotEmpty ?? false) Text(item.startTime!),
-            IconButton(
-              key: Key('agenda-done-${item.routineId}'),
-              tooltip: 'Zrobione',
-              icon: const Icon(Icons.check),
-              onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
-            ),
-            IconButton(
-              key: Key('agenda-skip-${item.routineId}'),
-              tooltip: 'Pomiń',
-              icon: const Icon(Icons.redo),
-              onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
-            ),
+            if (canTick) ...[
+              IconButton(
+                key: Key('agenda-done-${item.routineId}'),
+                tooltip: 'Zrobione',
+                icon: const Icon(Icons.check),
+                onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
+              ),
+              IconButton(
+                key: Key('agenda-skip-${item.routineId}'),
+                tooltip: 'Pomiń',
+                icon: const Icon(Icons.redo),
+                onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
+              ),
+            ],
             TalkAboutButton(
               key: Key('agenda-talk-${item.routineId}'),
               name: item.routineName,
