@@ -151,7 +151,13 @@ void main() {
     expect(find.byKey(const Key('agenda-today')), findsNothing);
     expect(days.asked, isEmpty);
 
+    // The switch of a day and a week stays at the right edge.
+    final span = find.byKey(const Key('agenda-span'));
+    final right = t.getTopRight(span);
+    expect(right.dx, t.getSize(find.byType(Scaffold)).width - 16);
+
     await press(t, LogicalKeyboardKey.arrowRight);
+    expect(t.getTopRight(span), right);
     expect(days.asked, ['${iso(1)}×1']);
     expect(find.textContaining('Jutro, '), findsOneWidget);
     expect(find.text('Dentysta'), findsOneWidget);

@@ -329,32 +329,39 @@ class _DaysBar extends StatelessWidget {
             onPressed: () => onStep(1),
             icon: const Icon(Icons.chevron_right),
           ),
-          Flexible(
-            child: TextButton.icon(
-              key: const Key('agenda-date'),
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: day,
-                  firstDate: DateTime(2015),
-                  lastDate: DateTime(today.year + 5, 12, 31),
-                );
-                if (picked != null && context.mounted) onShow(picked);
-              },
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(
-                week ? weekTitle(monday) : capitalised(dayTitle(day, today)),
-                overflow: TextOverflow.ellipsis,
-              ),
+          // The rest of the width, so the switch keeps its place at the right
+          // whatever the date is.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: TextButton.icon(
+                    key: const Key('agenda-date'),
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: day,
+                        firstDate: DateTime(2015),
+                        lastDate: DateTime(today.year + 5, 12, 31),
+                      );
+                      if (picked != null && context.mounted) onShow(picked);
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(
+                      week ? weekTitle(monday) : capitalised(dayTitle(day, today)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (!onToday)
+                  TextButton(
+                    key: const Key('agenda-today'),
+                    onPressed: () => onShow(today),
+                    child: const Text('Dziś'),
+                  ),
+              ],
             ),
           ),
-          if (!onToday)
-            TextButton(
-              key: const Key('agenda-today'),
-              onPressed: () => onShow(today),
-              child: const Text('Dziś'),
-            ),
-          const Spacer(),
           SegmentedButton<bool>(
             key: const Key('agenda-span'),
             showSelectedIcon: false,
