@@ -357,6 +357,19 @@ void main() {
     );
   });
 
+  test('a step is ticked with POST and taken back with DELETE', () async {
+    await repo.tickStep('r', 's', done: true);
+    expect(client.lastPostPath, '/routines/r/steps/s/tick');
+    expect(client.lastPostData, isEmpty);
+    await repo.tickStep('r', 's', done: true, scheduledFor: '2026-12-31');
+    expect(client.lastPostData, {'scheduled_for': '2026-12-31'});
+    await repo.tickStep('r', 's', done: false);
+    expect(client.lastDeletePath, '/routines/r/steps/s/tick');
+    await repo.tickStep('r', 's', done: false, scheduledFor: '2026-12-31');
+    expect(client.lastDeletePath,
+        '/routines/r/steps/s/tick?scheduled_for=2026-12-31');
+  });
+
   group('resolve and unresolve', () {
     test('a recurring day is posted with its date', () async {
       await repo.resolve('rtn-1', OccurrenceStatus.skipped,

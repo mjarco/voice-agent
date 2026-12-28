@@ -12,14 +12,17 @@ import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
+import 'package:desk_agent/features/diet/diet_providers.dart';
 
 import '../../../app/keys.dart';
+import '../../diet/fake_diet_repository.dart';
 
 Future<void> _pump(
   WidgetTester tester,
   FakeRoutinesRepository repo,
-  Widget home,
-) async {
+  Widget home, {
+  List<Override> overrides = const [],
+}) async {
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -30,6 +33,7 @@ Future<void> _pump(
         routinesClockProvider.overrideWithValue(
           () => DateTime(2026, 12, 22, 10),
         ),
+        ...overrides,
       ],
       child: MaterialApp(home: home),
     ),
@@ -160,6 +164,174 @@ void main() {
       expect(talk.text, 'O zadaniu „Leki”: ');
       expect(talk.matterId, isNull);
       expect(repo.calls, isNot(contains(startsWith('resolve'))));
+    });
+
+    group('steps (Z5)', () {
+      const bigos = (id: 'm1', name: 'Bigos');
+      Routine meals({
+        String? stepsFor,
+        RoutineStatus status = RoutineStatus.active,
+        bool ended = false,
+      }) => sampleRoutine(
+        id: 'r1',
+        name: 'Posiłki',
+        dueOn: stepsFor == null ? '2026-12-28' : null,
+        stepsFor: stepsFor,
+        status: status,
+        ended: ended,
+        steps: const [
+          RoutineStep(id: 's1', text: 'podgrzać bigos', sortOrder: 0, recipe: bigos),
+          RoutineStep(id: 's2', text: 'ugotować kaszę', sortOrder: 1, done: true),
+        ],
+      );
+
+      testWidgets('a click ticks a step and takes the tick back; the '
+          'commitment stays open', (tester) async {
+        final repo = FakeRoutinesRepository()..detail = meals();
+        await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+        expect(find.text('Kroki · 1 z 2'), findsOneWidget);
+        await tester.tap(find.text('podgrzać bigos'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kroki · 2 z 2'), findsOneWidget);
+        await tester.tap(find.text('ugotować kaszę'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kroki · 1 z 2'), findsOneWidget);
+        expect(repo.calls, containsAllInOrder(['tick s1 null', 'untick s2 null']));
+        expect(repo.calls, isNot(contains(startsWith('resolve'))));
+        expect(find.byKey(const Key('routine-done')), findsOneWidget);
+      });
+
+      testWidgets('↓ Space ticks, Enter opens the recipe, a step without one '
+          'opens nothing', (tester) async {
+        final repo = FakeRoutinesRepository()..detail = meals();
+        await _pump(
+          tester,
+          repo,
+          const DeskKeys(child: RoutineDetailScreen(routineId: 'r1')),
+        );
+        PageRequest? asked() => ProviderScope.containerOf(
+          tester.element(find.byType(RoutineDetailScreen)),
+        ).read(pageRequestProvider);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.space);
+        await press(tester, LogicalKeyboardKey.space);
+        expect(repo.calls, containsAllInOrder(['tick s1 null', 'untick s1 null']));
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(asked(), isNull);
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect((asked()! as RecipePageRequest).id, 'm1');
+      });
+
+      testWidgets('the recipe link opens it and ticks nothing', (tester) async {
+        final repo = FakeRoutinesRepository()..detail = meals();
+        await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+        await tester.tap(find.text('Bigos'));
+        await tester.pump();
+        final asked = ProviderScope.containerOf(
+          tester.element(find.byType(RoutineDetailScreen)),
+        ).read(pageRequestProvider);
+        expect((asked! as RecipePageRequest).id, 'm1');
+        expect(repo.calls, isNot(contains(startsWith('tick'))));
+      });
+
+      testWidgets('of a routine they are of its occurrence', (tester) async {
+        final repo = FakeRoutinesRepository()
+          ..detail = meals(stepsFor: '2026-12-31');
+        await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+        expect(find.text('Kroki · na 2026-12-31 · 1 z 2'), findsOneWidget);
+        await tester.tap(find.text('podgrzać bigos'));
+        await tester.pumpAndSettle();
+        expect(repo.calls, contains('tick s1 2026-12-31'));
+      });
+
+      testWidgets('paused, over or from an older personal-agent: only shown', (
+        tester,
+      ) async {
+        for (final r in [
+          meals(status: RoutineStatus.paused),
+          meals(ended: true),
+          sampleRoutine(
+            dueOn: '2026-12-28',
+            steps: const [RoutineStep(text: 'podgrzać bigos', sortOrder: 0)],
+          ),
+        ]) {
+          final repo = FakeRoutinesRepository()..detail = r;
+          await _pump(
+            tester,
+            repo,
+            RoutineDetailScreen(key: UniqueKey(), routineId: 'r1'),
+          );
+          await tester.tap(find.text('podgrzać bigos'));
+          await tester.pumpAndSettle();
+          expect(repo.calls, isNot(contains(startsWith('tick'))));
+        }
+        expect(find.text('Kroki'), findsOneWidget);
+      });
+
+      testWidgets('a refusal says so and the step stays as it was', (
+        tester,
+      ) async {
+        final repo = FakeRoutinesRepository()
+          ..detail = meals()
+          ..actionError = RoutineNotFoundException('no such step');
+        await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+        await tester.tap(find.text('podgrzać bigos'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nie zapisano: no such step'), findsOneWidget);
+        expect(find.text('Kroki · 1 z 2'), findsOneWidget);
+      });
+
+      testWidgets('the form keeps the ids, takes a recipe and drops one', (
+        tester,
+      ) async {
+        final repo = FakeRoutinesRepository()
+          ..detail = sampleRoutine(
+            id: 'r1',
+            name: 'Posiłki',
+            steps: const [
+              RoutineStep(id: 's1', text: 'podgrzać bigos', sortOrder: 0, recipe: bigos),
+              RoutineStep(id: 's2', text: 'porcja bigosu', sortOrder: 1, recipeId: 'm1', recipe: bigos),
+              RoutineStep(id: 's3', text: 'krem', sortOrder: 2),
+            ],
+          );
+        final diet = FakeDietRepository(
+          own: [sampleOwnMeal(id: 'm2', name: 'Zupa krem')],
+        );
+        await _pump(
+          tester,
+          repo,
+          const RoutineFormScreen(editId: 'r1'),
+          overrides: [dietRepositoryProvider.overrideWithValue(diet)],
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('routine-step-2')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Przepis z nazwy: Bigos'), findsOneWidget);
+        expect(find.text('Przepis: Bigos'), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('routine-step-0')), 'obiad');
+        await tester.pump();
+        expect(find.text('Przepis z nazwy: Bigos'), findsNothing);
+        await tester.tap(find.byKey(const Key('routine-step-unlink-1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('routine-step-recipe-2')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zupa krem'));
+        await tester.pumpAndSettle();
+        expect(find.text('Przepis: Zupa krem'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('routine-save')));
+        await tester.pumpAndSettle();
+        expect(repo.lastPatch!.toMap(), {
+          'steps': [
+            {'id': 's1', 'text': 'obiad', 'recipe_id': ''},
+            {'id': 's2', 'text': 'porcja bigosu', 'recipe_id': ''},
+            {'id': 's3', 'text': 'krem', 'recipe_id': 'm2'},
+          ],
+        });
+      });
     });
 
     testWidgets('archive asks first', (tester) async {

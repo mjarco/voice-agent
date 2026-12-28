@@ -49,6 +49,26 @@ class SomedayTerm extends RoutineTerm {
   Map<String, dynamic> toMap() => const {};
 }
 
+/// A step as a form that knows its step sends it (ADR-CORE-163): with [id] it
+/// stays the step it was, ticks and all, whatever the text.
+class RoutineStepInput {
+  const RoutineStepInput({required this.text, this.id, this.recipeId});
+
+  final String text;
+
+  /// Null for a new step.
+  final String? id;
+
+  /// The own meal set on the step, null for none.
+  final String? recipeId;
+
+  /// A plain text when there is nothing more to say: an older server takes
+  /// only that.
+  Object toJson() => id == null && recipeId == null
+      ? text
+      : {'id': ?id, 'text': text, 'recipe_id': recipeId ?? ''};
+}
+
 /// What the routine form holds, for a create or (as a [RoutinePatch]) an
 /// edit. [lastDay] and [missed] belong to a recurring routine only; a
 /// one-off always waits.
@@ -60,6 +80,7 @@ class RoutineInput {
     this.lastDay,
     this.missed = RoutineMissed.lapses,
     this.steps = const [],
+    this.stepInputs,
   });
 
   final String name;
@@ -71,6 +92,10 @@ class RoutineInput {
   final RoutineMissed missed;
   final List<String> steps;
 
+  /// The same [steps] with their ids and recipes, from a form that keeps
+  /// them; null sends the texts alone, which personal-agent matches by text.
+  final List<RoutineStepInput>? stepInputs;
+
   /// The body of `POST /routines`. A recurring routine's last day goes into
   /// the rule as UNTIL, the way personal-agent stores it, since a create
   /// takes no `last_day`.
@@ -79,7 +104,7 @@ class RoutineInput {
     return {
       'name': name,
       'start_time': startTime,
-      'steps': steps,
+      'steps': stepInputs?.map((s) => s.toJson()).toList() ?? steps,
       'source': 'phone',
       ...switch (term) {
         RecurringTerm(rrule: final rrule) => {

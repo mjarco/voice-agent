@@ -292,6 +292,7 @@ class TodayItem {
     this.undo,
     this.moved,
     this.nature,
+    this.steps,
     Lateness? late,
   }) : late = late ?? (overdue ? Lateness.plain : Lateness.none);
 
@@ -316,6 +317,15 @@ class TodayItem {
   /// How the passed date reads; an idea is never late.
   final Lateness late;
 
+  /// How many of the task's steps are ticked; null with none, or from an
+  /// older server.
+  final ({int done, int total})? steps;
+
+  static ({int done, int total})? _steps(Object? m) =>
+      m is Map<String, dynamic> && m['done'] is int && m['total'] is int
+          ? (done: m['done'] as int, total: m['total'] as int)
+          : null;
+
   factory TodayItem.fromMap(Map<String, dynamic> m) => TodayItem(
         isTask: m['kind'] == 'task',
         title: m['title'] as String? ?? '',
@@ -330,6 +340,7 @@ class TodayItem {
         moved: Moved.tryFromMap(m['moved']),
         nature: Nature.tryFromMap(m['nature']),
         late: Lateness.of(overdue: m['overdue'] == true, tone: m['tone']),
+        steps: _steps(m['steps']),
       );
 }
 

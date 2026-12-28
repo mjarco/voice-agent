@@ -14,10 +14,54 @@ import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
 import 'package:desk_agent/core/text_limit.dart';
 import 'package:pa_core/core/models/field_limits.dart';
 import 'package:flutter/services.dart';
+
+/// One step in the form: what it was, so its ticks stay with it, and its
+/// recipe.
+class _StepField {
+  _StepField({
+    String text = '',
+    this.id,
+    this.recipeId,
+    this.recipeName,
+    this.named,
+  }) : text = TextEditingController(text: text),
+       _was = text;
+
+  factory _StepField.of(RoutineStep s) {
+    final set = s.recipeId != null && s.recipeId == s.recipe?.id;
+    return _StepField(
+      text: s.text,
+      id: s.id,
+      recipeId: s.recipeId,
+      recipeName: set ? s.recipe!.name : null,
+      named: set ? null : s.recipe?.name,
+    );
+  }
+
+  final TextEditingController text;
+  final String _was;
+  final String? id;
+
+  /// The recipe set on the step and its name, null when it is gone.
+  String? recipeId;
+  String? recipeName;
+
+  /// The recipe the stored text names, with none set.
+  final String? named;
+
+  String? get recipeLine => recipeId != null
+      ? 'Przepis: ${recipeName ?? 'już go nie ma'}'
+      : named != null && text.text == _was
+      ? 'Przepis z nazwy: $named'
+      : null;
+
+  void dispose() => text.dispose();
+}
 
 /// The form of a routine or task (A10): every field of the phone's and the
 /// web's form — name; recurring / once / some day; the schedule (every day,
@@ -37,7 +81,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   final _name = TextEditingController();
   final _interval = TextEditingController(text: '2');
   final _monthday = TextEditingController();
-  final List<TextEditingController> _steps = [];
+  final List<_StepField> _steps = [];
 
   bool _filled = false;
   RoutineKind _type = RoutineKind.recurring;
@@ -73,7 +117,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   void initState() {
     super.initState();
     if (!_isEdit) {
-      _steps.add(TextEditingController());
+      _steps.add(_StepField());
       _filled = true;
     }
   }
@@ -119,12 +163,10 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       _missed = r.missed;
       _missedTouched = true;
     }
-    final steps = [...r.steps]
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     _steps
       ..clear()
-      ..addAll(steps.map((s) => TextEditingController(text: s.text)));
-    if (_steps.isEmpty) _steps.add(TextEditingController());
+      ..addAll(r.steps.map(_StepField.of));
+    if (_steps.isEmpty) _steps.add(_StepField());
   }
 
   static TimeOfDay? _parseTime(String? hhmm) {
@@ -176,10 +218,16 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     final name = _name.text.trim();
     if (name.isEmpty) return _refuse(RoutineFormField.name, 'Podaj nazwę.');
     final startTime = _time == null ? null : _hhmm(_time!);
-    final steps = _steps
-        .map((c) => c.text.trim())
-        .where((t) => t.isNotEmpty)
-        .toList();
+    final stepInputs = [
+      for (final s in _steps)
+        if (s.text.text.trim().isNotEmpty)
+          RoutineStepInput(
+            id: s.id,
+            text: s.text.text.trim(),
+            recipeId: s.recipeId,
+          ),
+    ];
+    final steps = [for (final s in stepInputs) s.text];
     switch (_type) {
       case RoutineKind.oneOff:
         final due = _dueOn;
@@ -192,6 +240,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             term: OneOffTerm(formatRoutineDay(due), _dueWindow),
             startTime: startTime,
             steps: steps,
+            stepInputs: stepInputs,
           ),
           null,
         );
@@ -202,6 +251,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             term: const SomedayTerm(),
             startTime: startTime,
             steps: steps,
+            stepInputs: stepInputs,
           ),
           null,
         );
@@ -273,9 +323,19 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         lastDay: last == null ? null : formatRoutineDay(last),
         missed: _missed,
         steps: steps,
+        stepInputs: stepInputs,
       ),
       null,
     );
+  }
+
+  Future<void> _pickRecipe(_StepField step) async {
+    final meal = await pickOwnMeal(context, title: 'Przepis do kroku');
+    if (meal == null || !mounted) return;
+    setState(() {
+      step.recipeId = meal.id;
+      step.recipeName = meal.name;
+    });
   }
 
   Future<void> _save() async {
@@ -567,20 +627,40 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                     Expanded(
                       child: TextField(
                         key: Key('routine-step-$i'),
-                        controller: _steps[i],
+                        controller: _steps[i].text,
                         decoration: InputDecoration(
                           isDense: true,
                           border: const OutlineInputBorder(),
                           hintText: 'Krok ${i + 1}',
+                          helperText: _steps[i].recipeLine,
                         ),
+                        // The recipe a text names goes when the text does.
+                        onChanged: _steps[i].named == null
+                            ? null
+                            : (_) => setState(() {}),
                       ),
                     ),
+                    if (_steps[i].recipeId == null)
+                      IconButton(
+                        key: Key('routine-step-recipe-$i'),
+                        tooltip: 'Połącz z przepisem',
+                        icon: const Icon(Icons.menu_book_outlined),
+                        onPressed: () => _pickRecipe(_steps[i]),
+                      )
+                    else
+                      IconButton(
+                        key: Key('routine-step-unlink-$i'),
+                        tooltip: 'Odłącz przepis',
+                        icon: const Icon(Icons.link_off),
+                        onPressed: () =>
+                            setState(() => _steps[i].recipeId = null),
+                      ),
                     IconButton(
                       tooltip: 'Usuń krok',
                       icon: const Icon(Icons.remove_circle_outline),
                       onPressed: () => setState(() {
                         _steps.removeAt(i).dispose();
-                        if (_steps.isEmpty) _steps.add(TextEditingController());
+                        if (_steps.isEmpty) _steps.add(_StepField());
                       }),
                     ),
                   ],
@@ -591,7 +671,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
               child: TextButton.icon(
                 key: const Key('routine-add-step'),
                 onPressed: () =>
-                    setState(() => _steps.add(TextEditingController())),
+                    setState(() => _steps.add(_StepField())),
                 icon: const Icon(Icons.add),
                 label: const Text('Dodaj krok'),
               ),

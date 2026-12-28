@@ -96,6 +96,15 @@ abstract class RoutinesRepository {
   /// only tick.
   Future<void> unresolve(String routineId, {String? scheduledFor});
 
+  /// Ticks off a step of the routine, or with [done] false takes its tick
+  /// back: of a recurring routine for its occurrence of [scheduledFor].
+  Future<void> tickStep(
+    String routineId,
+    String stepId, {
+    required bool done,
+    String? scheduledFor,
+  });
+
   Future<void> activateRoutine(String id);
   Future<void> pauseRoutine(String id);
   Future<void> archiveRoutine(String id);

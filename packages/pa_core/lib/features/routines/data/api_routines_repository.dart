@@ -68,6 +68,22 @@ class ApiRoutinesRepository implements RoutinesRepository {
   }
 
   @override
+  Future<void> tickStep(
+    String routineId,
+    String stepId, {
+    required bool done,
+    String? scheduledFor,
+  }) async {
+    final path = '/routines/$routineId/steps/$stepId/tick';
+    _throwOnFailure(done
+        ? await _apiClient
+            .postJson(path, data: {'scheduled_for': ?scheduledFor})
+        : await _apiClient.delete(scheduledFor == null
+            ? path
+            : '$path?scheduled_for=$scheduledFor'));
+  }
+
+  @override
   Future<void> activateRoutine(String id) async {
     final result = await _apiClient.postJson('/routines/$id/activate');
     _throwOnFailure(result);

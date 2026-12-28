@@ -31,6 +31,31 @@ Map<String, dynamic> _oneOffMap() => {
     };
 
 void main() {
+  test('steps: ticked, with a recipe, for an occurrence; and older ones', () {
+    final r = Routine.fromMap({
+      ..._oneOffMap(),
+      'steps_for': '2026-12-31',
+      'steps': [
+        {'id': 'b', 'text': 'kasza', 'sort_order': 1, 'done': false},
+        {
+          'id': 'a',
+          'text': 'bigos',
+          'sort_order': 0,
+          'done': true,
+          'recipe_id': 'm1',
+          'recipe': {'id': 'm1', 'name': 'Bigos'},
+        },
+      ],
+    });
+    expect(r.stepsFor, '2026-12-31');
+    expect(r.steps.map((s) => (s.id, s.done, s.recipeId, s.recipe?.name)),
+        [('a', true, 'm1', 'Bigos'), ('b', false, null, null)]);
+    expect(stepsLine(r.steps), 'kroki 1 z 2');
+    expect(Routine.fromMap(r.toMap()).steps.first.recipe?.id, 'm1');
+    final old = Routine.fromMap(_oneOffMap()).steps.single;
+    expect((old.id, old.done, old.recipe), (null, false, null));
+  });
+
   group('enums read tolerantly', () {
     test('OccurrenceStatus: known values, unknown → pending', () {
       expect(OccurrenceStatus.fromString('done'), OccurrenceStatus.done);
