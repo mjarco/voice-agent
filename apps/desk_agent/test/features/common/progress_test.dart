@@ -182,8 +182,8 @@ void main() {
       expect(find.byKey(const Key('moved-x2')), findsOneWidget);
       expect(find.byKey(const Key('moved-x3')), findsNothing);
 
-      // The task, the matter, then the card's rows.
-      for (var i = 0; i < 3; i++) {
+      // The task, the food card (Z3 D2), the matter, then the card's rows.
+      for (var i = 0; i < 4; i++) {
         await press(t, LogicalKeyboardKey.arrowDown);
       }
       await press(t, LogicalKeyboardKey.enter);

@@ -66,8 +66,36 @@ class _DeskSelectionAreaState extends ConsumerState<DeskSelectionArea> {
   Widget build(BuildContext context) => SelectionArea(
     focusNode: _focus,
     onSelectionChanged: (content) => _selection._changed(_focus, content),
-    child: widget.child,
+    child: Actions(
+      actions: {
+        ExtendSelectionVerticallyToAdjacentLineIntent: _FieldKeepsItsLines(),
+      },
+      child: widget.child,
+    ),
   );
+}
+
+/// ↑ and ↓ (with ⇧ too) in a text field of a page stay the field's own (Z3
+/// D1). A [SelectionArea] offers its action for these keys to the fields
+/// inside it and hands the move back when a field asks, but its cast of the
+/// field's action fails (Flutter 3.47: the field's is an action of
+/// [DirectionalCaretMovementIntent], the area expects one of
+/// [ExtendSelectionVerticallyToAdjacentLineIntent]), so the caret stood
+/// still. This one, nearer to the field, takes the type the field has.
+class _FieldKeepsItsLines
+    extends ContextAction<DirectionalCaretMovementIntent> {
+  /// Only for a field asking: any other focus gets the area's own action.
+  @override
+  bool isEnabled(
+    DirectionalCaretMovementIntent intent, [
+    BuildContext? context,
+  ]) => callingAction?.isEnabled(intent) ?? false;
+
+  @override
+  Object? invoke(
+    DirectionalCaretMovementIntent intent, [
+    BuildContext? context,
+  ]) => callingAction?.invoke(intent);
 }
 
 /// The platform's page transitions, with every page in a

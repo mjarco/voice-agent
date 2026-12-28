@@ -398,6 +398,11 @@ final scaffoldMessengerKeyProvider =
       (ref) => GlobalKey<ScaffoldMessengerState>(debugLabel: 'messenger'),
     );
 
+/// Every message at the bottom of the window has a ✕ (Z3 D3; the owner's
+/// "dla myszki powinna mieć guzik zamykania"): one with a "Cofnij" stays
+/// until it is closed. Esc closes it from the keyboard.
+const deskSnackBarTheme = SnackBarThemeData(showCloseIcon: true);
+
 /// A page whose thing is gone (a matter deleted, a file moved, a talk PA no
 /// longer has) leaves for its section's first screen and says so (Z2 D7):
 /// a tab kept over a restart may hold such a page.

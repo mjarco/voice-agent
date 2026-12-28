@@ -188,4 +188,70 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('focus-ring')), findsNothing);
   }, variant: macOS);
+
+  // Z3 D1: "gdy jesteśmy w polu tekstowym to strzałki powinny przenosić
+  // kursor góra, dół". On the Mac the keys come back from the platform as
+  // selectors; elsewhere the framework maps them itself.
+  Future<TextEditingController> openEditor(WidgetTester t) async {
+    final text = TextEditingController(text: 'aaaa\nbbbb\ncccc');
+    addTearDown(text.dispose);
+    await pumpApp(t);
+    await open(
+      t,
+      Scaffold(
+        body: TextField(controller: text, autofocus: true, maxLines: null),
+      ),
+    );
+    text.selection = const TextSelection.collapsed(offset: 7);
+    await t.pump();
+    return text;
+  }
+
+  testWidgets('↑ and ↓ move the caret in a field of a page, ⇧ selects', (
+    t,
+  ) async {
+    final text = await openEditor(t);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    expect(text.selection, const TextSelection.collapsed(offset: 2));
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(text.selection, const TextSelection.collapsed(offset: 12));
+    await press(t, LogicalKeyboardKey.arrowUp, shift: true);
+    expect(
+      text.selection,
+      const TextSelection(baseOffset: 12, extentOffset: 7),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('↑ and ↓ move the caret as macOS sends them', (t) async {
+    final text = await openEditor(t);
+    Future<void> selector(String name) async {
+      final client =
+          (t.testTextInput.log
+                  .lastWhere((m) => m.method == 'TextInput.setClient')
+                  .arguments
+              as List)[0];
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.textInput.name,
+        SystemChannels.textInput.codec.encodeMethodCall(
+          MethodCall('TextInputClient.performSelectors', [
+            client,
+            [name],
+          ]),
+        ),
+        (_) {},
+      );
+      await t.pump();
+    }
+
+    await selector('moveUp:');
+    expect(text.selection, const TextSelection.collapsed(offset: 2));
+    await selector('moveDown:');
+    expect(text.selection, const TextSelection.collapsed(offset: 7));
+    await selector('moveDownAndModifySelection:');
+    expect(
+      text.selection,
+      const TextSelection(baseOffset: 7, extentOffset: 12),
+    );
+  }, variant: macOS);
 }

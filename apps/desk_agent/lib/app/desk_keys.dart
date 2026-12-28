@@ -194,6 +194,28 @@ class DeskCommands {
     };
   }
 
+  /// A message is shown at the bottom, and is not closing already (Z3 D3).
+  bool get _messageShown {
+    final root = _ref.read(scaffoldMessengerKeyProvider).currentContext;
+    if (root == null) return false;
+    var shown = false;
+    void visit(Element e) {
+      if (shown) return;
+      final w = e.widget;
+      if (w is SnackBar) {
+        final status = w.animation?.status;
+        shown =
+            status != AnimationStatus.reverse &&
+            status != AnimationStatus.dismissed;
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    root.visitChildElements(visit);
+    return shown;
+  }
+
   /// The reactions of the row under the cursor (A28 D4).
   List<FocusNode> get _reactions =>
       _targets.list?.current?.reactions ?? const [];
@@ -456,6 +478,14 @@ class DeskCommands {
           (s) => s.scope.stopAnswer?.call() == true ? true : null,
         ) ??
         false) {
+      return;
+    }
+    // The message at the bottom goes before anything is left (Z3 D3).
+    if (_messageShown) {
+      _ref
+          .read(scaffoldMessengerKeyProvider)
+          .currentState
+          ?.hideCurrentSnackBar();
       return;
     }
     // The cursor leaves a text field, or a button Tab put it on (A28 D4),

@@ -18,6 +18,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/matter_paths.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
@@ -495,5 +496,61 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Następny krok'), findsNothing);
     expect(find.byKey(const Key('today-next-step')), findsNothing);
+  });
+
+  testWidgets('a click on a task asks for its page, a meeting has none '
+      '(Z3 D2)', (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-28',
+      'title': '',
+      'agenda': {
+        'items': [
+          {'kind': 'meeting', 'title': 'Spotkanie', 'time': '10:00'},
+          {'kind': 'task', 'title': 'Leki', 'key': 'r2', 'routine_id': 'r2'},
+        ],
+      },
+    });
+    await t.pumpWidget(await _host(_Today(view), _Story(), pending: const []));
+    await t.pumpAndSettle();
+    final c = ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    await t.tap(find.text('Spotkanie'));
+    expect(c.read(pageRequestProvider), isNull);
+    await t.tap(find.text('Leki'));
+    final asked = c.read(pageRequestProvider);
+    expect(asked, isA<RoutinePageRequest>());
+    expect((asked! as RoutinePageRequest).routineId, 'r2');
+  });
+
+  testWidgets('the food and shopping cards open their sections by a click '
+      'and by Enter (Z3 D2)', (t) async {
+    final view = TodayView.fromMap({
+      'day': '2026-12-28',
+      'title': '',
+      'food': {'line': 'Zostało 540 kcal'},
+      'shopping': {'to_buy': 3, 'line': '3 rzeczy do kupienia'},
+    });
+    await t.pumpWidget(
+      await _host(_Today(view), _Story(), pending: const [], keys: true),
+    );
+    await t.pumpAndSettle();
+    final c = ProviderScope.containerOf(t.element(find.byType(TodayScreen)));
+    DeskSection shown() => c.read(selectedSectionProvider);
+    void back() =>
+        c.read(selectedSectionProvider.notifier).state = DeskSection.dzis;
+
+    await t.tap(find.text('Zostało 540 kcal'));
+    expect(shown(), DeskSection.jedzenie);
+    back();
+    await t.tap(find.text('Zakupy'));
+    expect(shown(), DeskSection.zakupy);
+    back();
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(shown(), DeskSection.jedzenie);
+    back();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(shown(), DeskSection.zakupy);
   });
 }

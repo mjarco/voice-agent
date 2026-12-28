@@ -282,7 +282,7 @@ final List<DeskShortcut> deskShortcuts = [
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.escape),
     DeskIntent(DeskCommand.escape),
-    'Zatrzymaj odpowiedź albo wstecz',
+    'Zatrzymaj odpowiedź, zamknij komunikat albo wstecz',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(
