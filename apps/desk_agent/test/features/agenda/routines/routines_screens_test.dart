@@ -334,6 +334,34 @@ void main() {
       });
     });
 
+    testWidgets('a recipe taken off stays when the step names it (Z5)', (
+      tester,
+    ) async {
+      final repo = FakeRoutinesRepository()
+        ..detail = sampleRoutine(
+          id: 'r1',
+          name: 'Posiłki',
+          steps: const [
+            RoutineStep(
+              id: 's1',
+              text: 'podgrzać bigos',
+              sortOrder: 0,
+              recipeId: 'm1',
+              recipe: (id: 'm1', name: 'Bigos'),
+            ),
+          ],
+        );
+      await _pump(tester, repo, const RoutineFormScreen(editId: 'r1'));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('routine-step-0')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('routine-step-unlink-0')));
+      await tester.pump();
+      expect(find.text('Przepis z nazwy: Bigos'), findsOneWidget);
+    });
+
     testWidgets('archive asks first', (tester) async {
       final repo = FakeRoutinesRepository()
         ..detail = sampleRoutine(id: 'r1', name: 'Leki');

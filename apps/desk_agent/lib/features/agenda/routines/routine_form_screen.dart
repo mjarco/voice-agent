@@ -30,7 +30,7 @@ class _StepField {
     this.recipeName,
     this.named,
   }) : text = TextEditingController(text: text),
-       _was = text;
+       _namedIn = text;
 
   factory _StepField.of(RoutineStep s) {
     final set = s.recipeId != null && s.recipeId == s.recipe?.id;
@@ -44,21 +44,33 @@ class _StepField {
   }
 
   final TextEditingController text;
-  final String _was;
   final String? id;
 
   /// The recipe set on the step and its name, null when it is gone.
   String? recipeId;
   String? recipeName;
 
-  /// The recipe the stored text names, with none set.
-  final String? named;
+  /// The recipe named in the text [_namedIn], with none set: it opens by
+  /// itself, so taking a set one off leaves it.
+  String? named;
+  String _namedIn;
 
   String? get recipeLine => recipeId != null
       ? 'Przepis: ${recipeName ?? 'już go nie ma'}'
-      : named != null && text.text == _was
+      : named != null && text.text == _namedIn
       ? 'Przepis z nazwy: $named'
       : null;
+
+  void unlink() {
+    final name = recipeName;
+    if (name != null &&
+        text.text.toLowerCase().contains(name.toLowerCase())) {
+      named = name;
+      _namedIn = text.text;
+    }
+    recipeId = null;
+    recipeName = null;
+  }
 
   void dispose() => text.dispose();
 }
@@ -652,8 +664,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                         key: Key('routine-step-unlink-$i'),
                         tooltip: 'Odłącz przepis',
                         icon: const Icon(Icons.link_off),
-                        onPressed: () =>
-                            setState(() => _steps[i].recipeId = null),
+                        onPressed: () => setState(_steps[i].unlink),
                       ),
                     IconButton(
                       tooltip: 'Usuń krok',
