@@ -50,8 +50,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
   DateTime? _day;
   bool _week = false;
 
+  /// The today of the last build, to notice midnight in a window left open.
+  DateTime? _lastToday;
+
   DateTime get _today {
-    final n = DateTime.now();
+    final n = ref.read(agendaClockProvider)();
     return DateTime(n.year, n.month, n.day);
   }
 
@@ -72,6 +75,15 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     }
 
     final today = _today;
+    // Over midnight: the day shown may have become today, and today's read is
+    // still yesterday's.
+    if (_day == today) _day = null;
+    if (_lastToday != null && _lastToday != today) {
+      Future.microtask(() {
+        if (mounted) rereadAgenda(ref.invalidate);
+      });
+    }
+    _lastToday = today;
     final day = _day ?? today;
     // Today is read as before (the reminders share that read); any other day
     // and a week come day by day.
@@ -142,6 +154,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
           onStep: _step,
           onShow: _show,
         ),
+        if (!_meetingsKnown(_week ? mondayOf(day) : day, today) ||
+            (_week && !_meetingsKnown(dayAfter(mondayOf(day), 6), today)))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+            child: Text(
+              'Spotkania są znane od $_meetingsBack dni wstecz do '
+              '$_meetingsAhead dni naprzód.',
+              key: const Key('agenda-meetings-unknown'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+            ),
+          ),
         Expanded(
           child: agenda.when(
             // Read again after a word on a row, the page stays.
@@ -276,6 +301,15 @@ class _AgendaBody extends ConsumerWidget {
     );
   }
 }
+
+/// How far personal-agent's calendar mirror goes (its ADR-API-101 and
+/// ADR-API-162): a day beyond says so, not that it has no meetings.
+const _meetingsBack = 7;
+const _meetingsAhead = 60;
+
+bool _meetingsKnown(DateTime day, DateTime today) =>
+    !day.isBefore(dayAfter(today, -_meetingsBack)) &&
+    !day.isAfter(dayAfter(today, _meetingsAhead));
 
 /// Whether [item], shown on today's or another day's agenda, can be done now:
 /// a one-off early too, a recurring one only once its day has come.
@@ -534,13 +568,15 @@ Future<void> _write(
   String Function(Object e) failed,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // The container outlives the row, which another day may replace meanwhile.
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
-    await call(ref.read(agendaRepositoryProvider));
+    await call(container.read(agendaRepositoryProvider));
   } on Object catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(failed(e))));
   } finally {
-    rereadAgenda(ref.invalidate);
-    ref.invalidate(openTriagesProvider);
+    rereadAgenda(container.invalidate);
+    container.invalidate(openTriagesProvider);
   }
 }
 

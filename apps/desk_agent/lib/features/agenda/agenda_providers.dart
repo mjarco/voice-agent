@@ -22,13 +22,18 @@ String todayDate([DateTime? now]) {
   return '${d.year}-$m-$day';
 }
 
+/// The time now, which a test sets.
+final agendaClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
+
 /// The owner's agenda for today, read from personal-agent (`GET /agenda`).
 /// Ticking off is A9 (agenda_screen.dart). Refetched on
 /// refresh and whenever the client (address/token) changes.
 final agendaProvider = FutureProvider.autoDispose<AgendaResponse>((ref) {
   ref.watch(progressChangesProvider);
   watchAreas(ref, [PaArea.commitments, PaArea.calendar]);
-  return ref.watch(agendaRepositoryProvider).fetchAgenda(todayDate());
+  return ref.watch(agendaRepositoryProvider).fetchAgenda(
+        todayDate(ref.read(agendaClockProvider)()),
+      );
 });
 
 final agendaDaysRepositoryProvider = Provider<AgendaDaysRepository>((ref) {

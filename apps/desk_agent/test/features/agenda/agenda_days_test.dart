@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,11 +74,18 @@ Map<String, dynamic> _full(String date) => _day(date, routines: [
 
 class _Agenda implements AgendaRepository {
   final calls = <String>[];
+  final read = <String>[];
+
+  /// When set, a tick waits for it.
+  Completer<void>? gate;
 
   @override
-  Future<AgendaResponse> fetchAgenda(String date) async =>
+  Future<AgendaResponse> fetchAgenda(String date) async {
+    read.add(date);
+    return
       AgendaResponse.fromMap(
           _day(date, routines: [_routine('dzis', 'Dzisiejsze', date)]));
+  }
   @override
   Future<CachedAgenda?> getCachedAgenda(String date) async => null;
   @override
@@ -87,6 +96,7 @@ class _Agenda implements AgendaRepository {
   Future<void> resolveOccurrence(String routineId, OccurrenceStatus status,
       {String? scheduledFor}) async {
     calls.add('resolve $routineId $scheduledFor');
+    await gate?.future;
   }
 
   @override
@@ -110,7 +120,8 @@ class _Days implements AgendaDaysRepository {
   }
 }
 
-Future<Widget> _host(_Agenda repo, _Days days) async {
+Future<Widget> _host(_Agenda repo, _Days days,
+    {DateTime Function()? clock}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -119,6 +130,7 @@ Future<Widget> _host(_Agenda repo, _Days days) async {
       deskConfigServiceProvider.overrideWithValue(service),
       agendaRepositoryProvider.overrideWithValue(repo),
       agendaDaysRepositoryProvider.overrideWithValue(days),
+      if (clock != null) agendaClockProvider.overrideWithValue(clock),
       openTriagesProvider.overrideWith((_) async => const {}),
     ],
     child: const MaterialApp(
@@ -220,5 +232,48 @@ void main() {
     await press(t, LogicalKeyboardKey.enter);
     expect(days.asked.last, '$next×1');
     expect(find.text('Trening'), findsOneWidget);
+  });
+
+  testWidgets('left open over midnight, tomorrow becomes a today to tick',
+      (t) async {
+    var clock = DateTime(2026, 12, 28, 23);
+    final repo = _Agenda(), days = _Days();
+    await t.pumpWidget(await _host(repo, days, clock: () => clock));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowRight);
+    expect(find.text('Jutro, wtorek 29 grudnia'), findsOneWidget);
+    clock = DateTime(2026, 12, 29, 7);
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(find.text('Dziś, wtorek 29 grudnia'), findsOneWidget);
+    expect(repo.read.last, '2026-12-29');
+    expect(find.byKey(const Key('agenda-done-dzis')), findsOneWidget);
+  });
+
+  testWidgets('a tick still on its way when the day changes is read after',
+      (t) async {
+    final repo = _Agenda()..gate = Completer<void>();
+    final days = _Days();
+    await t.pumpWidget(await _host(repo, days));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('agenda-done-dzis')));
+    await press(t, LogicalKeyboardKey.arrowRight);
+    final before = days.asked.length;
+    repo.gate!.complete();
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(days.asked.length, before + 1);
+  });
+
+  testWidgets('a day beyond the calendar mirror says so', (t) async {
+    final repo = _Agenda(), days = _Days();
+    await t.pumpWidget(await _host(repo, days));
+    await t.pumpAndSettle();
+    final note = find.byKey(const Key('agenda-meetings-unknown'));
+    for (var i = 0; i < 7; i++) {
+      await press(t, LogicalKeyboardKey.arrowLeft);
+    }
+    expect(note, findsNothing);
+    await press(t, LogicalKeyboardKey.arrowLeft);
+    expect(note, findsOneWidget);
   });
 }
