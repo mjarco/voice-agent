@@ -103,6 +103,20 @@ class NotConnected extends StatelessWidget {
   }
 }
 
+/// A row that a click opens (Z3 D2). Not the [ListTile]'s own onTap: that
+/// one takes the focus, so Tab on the row would stop at the row itself
+/// before its buttons; from the keyboard Enter opens the row.
+class RowTap extends StatelessWidget {
+  const RowTap({super.key, required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      InkWell(onTap: onTap, canRequestFocus: false, child: child);
+}
+
 /// A card that groups a section's rows under an icon and a title, with an
 /// optional one-line summary. Shared by the sections (A3 D6).
 class SectionCard extends StatelessWidget {
@@ -112,6 +126,7 @@ class SectionCard extends StatelessWidget {
     required this.title,
     this.line = '',
     this.children = const [],
+    this.onOpen,
   });
 
   final IconData icon;
@@ -119,30 +134,48 @@ class SectionCard extends StatelessWidget {
   final String line;
   final List<Widget> children;
 
+  /// What a click on the card opens (Z3 D2); null for a card that only
+  /// groups its rows.
+  final VoidCallback? onOpen;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 20, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(title, style: theme.textTheme.titleMedium),
-              ],
-            ),
-            if (line.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, left: 28),
-                child: Text(line, style: theme.textTheme.bodyMedium),
+      clipBehavior: onOpen == null ? null : Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        // The keys reach the card as a row of the list, not by Tab.
+        canRequestFocus: false,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 20, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Text(title, style: theme.textTheme.titleMedium),
+                  if (onOpen != null) ...[
+                    const Spacer(),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ],
+                ],
               ),
-            ...children,
-          ],
+              if (line.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 28),
+                  child: Text(line, style: theme.textTheme.bodyMedium),
+                ),
+              ...children,
+            ],
+          ),
         ),
       ),
     );

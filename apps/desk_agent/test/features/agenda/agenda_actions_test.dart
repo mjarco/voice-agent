@@ -17,6 +17,7 @@ import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import '../../app/keys.dart';
+import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
 
 class _Tokens implements TokenStore {
@@ -229,5 +230,20 @@ void main() {
         OccurrenceStatus.done), 'Nic nie przypada na ten dzień');
     expect(refusalMessage(Exception(), OccurrenceStatus.skipped),
         'Nie pominięto');
+  });
+
+  testWidgets('a click on a row opens its routine, ticked or not (Z3 D2)', (
+    t,
+  ) async {
+    for (final name in ['Poranne leki', 'Śniadanie']) {
+      await t.pumpWidget(await _host(_Agenda()));
+      await t.pumpAndSettle();
+      await t.tap(find.text(name));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.byType(RoutineDetailScreen), findsOneWidget, reason: name);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpAndSettle();
+    }
   });
 }

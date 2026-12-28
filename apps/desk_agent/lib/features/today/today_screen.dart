@@ -8,6 +8,7 @@ import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
 import 'package:desk_agent/core/chat_repository_provider.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -89,19 +90,24 @@ class _TodayBody extends ConsumerWidget {
         const <PendingUtterance>[];
     // One sequence for the list keys, in the order the blocks stand (A28
     // D5): the pinned matters (ADR-CORE-158 of personal-agent), the agenda,
-    // the next step, the words for the evening, the
-    // matters, what moved lately. A row's buttons are its reactions, reached by Tab on the row
-    // under the cursor (D4); an open triage's two buttons belong to its
-    // commitment's row.
+    // the next step, the words for the evening, the food, the matters, what
+    // moved lately, what was opened, the shopping. A row's buttons are its
+    // reactions, reached by Tab on the row under the cursor (D4); an open
+    // triage's two buttons belong to its commitment's row.
     final pinned = view.matters.pinned;
     final agenda = view.agenda.items;
     final agendaStart = pinned.length;
     final step = view.nextStep;
     final stepIndex = agendaStart + agenda.length;
     final pendingStart = stepIndex + (step == null ? 0 : 1);
-    final mattersStart = pendingStart + pending.length;
+    final foodIndex = pendingStart + pending.length;
+    final mattersStart = foodIndex + 1;
     final movedStart = mattersStart + view.matters.items.length;
     final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
+    // After every row the cards of what moved and what was opened can have.
+    final openedStart = movedStart + moved + 1;
+    final opened = ref.watch(recentlyOpenedProvider).valueOrNull?.length ?? 0;
+    final shoppingIndex = openedStart + opened + 1;
     void openMatter(String id) {
       final container = ProviderScope.containerOf(context, listen: false);
       requestPage(
@@ -168,10 +174,20 @@ class _TodayBody extends ConsumerWidget {
                 _PendingTile(index: pendingStart + i, item: p),
             ],
           ),
-        SectionCard(
-          icon: Icons.restaurant_outlined,
-          title: 'Jedzenie',
-          line: view.food.line,
+        // The day's food and shopping open their sections, by a click and by
+        // Enter (Z3 D2; the owner's "z dziś dobrze było by przejść także do
+        // jedzenia"); ⌘[ comes back.
+        KeyRow(
+          index: foodIndex,
+          id: 'food',
+          onOpen: () => selectSection(ref, DeskSection.jedzenie),
+          child: SectionCard(
+            key: const Key('today-food'),
+            icon: Icons.restaurant_outlined,
+            title: 'Jedzenie',
+            line: view.food.line,
+            onOpen: () => selectSection(ref, DeskSection.jedzenie),
+          ),
         ),
         SectionCard(
           icon: Icons.topic_outlined,
@@ -216,14 +232,20 @@ class _TodayBody extends ConsumerWidget {
           }, row.id),
         ),
         OpenedCard(
-          // After every row "Ostatnio ruszone" can have, with its button.
-          firstIndex: movedStart + moved + 1,
+          firstIndex: openedStart,
           onOpen: (row) => _openAgain(context, ref, row.kind, row.id),
         ),
-        SectionCard(
-          icon: Icons.shopping_cart_outlined,
-          title: 'Zakupy',
-          line: view.shopping.line,
+        KeyRow(
+          index: shoppingIndex,
+          id: 'shopping',
+          onOpen: () => selectSection(ref, DeskSection.zakupy),
+          child: SectionCard(
+            key: const Key('today-shopping'),
+            icon: Icons.shopping_cart_outlined,
+            title: 'Zakupy',
+            line: view.shopping.line,
+            onOpen: () => selectSection(ref, DeskSection.zakupy),
+          ),
         ),
       ],
     );
@@ -303,8 +325,15 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       container.invalidate(openTriagesProvider);
     }
 
+    final open = item.isTask && item.routineId.isNotEmpty
+        ? () => requestPage(
+            ref,
+            RoutinePageRequest(item.routineId, onClosed: reread),
+          )
+        : null;
+
     // The list keys (A24 D4): Enter opens a task's routine, Space is the
-    // check (with its Cofnij).
+    // check (with its Cofnij). A click opens it too (Z3 D2).
     return KeyRow(
       index: widget.index,
       // A task has PA's key; a meeting has none, so its time and title
@@ -313,85 +342,83 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       id: item.key.isNotEmpty
           ? 'item-${item.key}'
           : 'meeting-${widget.index}-${item.time}-${item.title}',
-      onOpen: item.isTask && item.routineId.isNotEmpty
-          ? () => requestPage(
-              ref,
-              RoutinePageRequest(item.routineId, onClosed: reread),
-            )
-          : null,
+      onOpen: open,
       onDone: done == null || _busy
           ? null
           : () => _run(done, 'Zrobione', 'Nie odhaczono'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            dense: true,
-            leading: Icon(
-              item.isTask ? Icons.check_circle_outline : Icons.schedule,
-              color: lateColor(context, item.late),
-            ),
-            title: Text(item.title),
-            subtitle: CommitmentSubtitle.maybe(
-              note: item.note,
-              noteColor: lateColor(context, item.late),
-              mark: item.nature == null || item.routineId.isEmpty
-                  ? null
-                  : NatureMark(
-                      subject: NatureSubject.commitment,
-                      id: item.routineId,
-                      nature: item.nature,
-                    ),
-              moved: item.moved,
-              matter: matterId == null
-                  ? null
-                  : CommitmentMatterLink(
-                      key: Key('today-matter-${item.key}'),
+          RowTap(
+            onTap: open,
+            child: ListTile(
+              dense: true,
+              leading: Icon(
+                item.isTask ? Icons.check_circle_outline : Icons.schedule,
+                color: lateColor(context, item.late),
+              ),
+              title: Text(item.title),
+              subtitle: CommitmentSubtitle.maybe(
+                note: item.note,
+                noteColor: lateColor(context, item.late),
+                mark: item.nature == null || item.routineId.isEmpty
+                    ? null
+                    : NatureMark(
+                        subject: NatureSubject.commitment,
+                        id: item.routineId,
+                        nature: item.nature,
+                      ),
+                moved: item.moved,
+                matter: matterId == null
+                    ? null
+                    : CommitmentMatterLink(
+                        key: Key('today-matter-${item.key}'),
+                        matterId: matterId,
+                        matterTitle: matter?.matterTitle ?? '',
+                        onClosed: reread,
+                        taskId: item.routineId,
+                      ),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (item.time.isNotEmpty) Text(item.time),
+                  if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else ...[
+                    if (done != null)
+                      IconButton(
+                        key: Key('today-done-${item.key}'),
+                        tooltip: 'Zrobione',
+                        icon: const Icon(Icons.check),
+                        onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
+                      ),
+                    if (skip != null)
+                      IconButton(
+                        key: Key('today-skip-${item.key}'),
+                        tooltip: 'Pomiń',
+                        icon: const Icon(Icons.redo),
+                        onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
+                      ),
+                  ],
+                  // A task only: a meeting is not a commitment to talk through.
+                  if (item.isTask)
+                    TalkAboutButton(
+                      key: Key('today-talk-${item.key}'),
+                      name: item.title,
                       matterId: matterId,
-                      matterTitle: matter?.matterTitle ?? '',
+                      matterTitle: matter?.matterTitle,
                       onClosed: reread,
-                      taskId: item.routineId,
-                    ),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (item.time.isNotEmpty) Text(item.time),
-                if (_busy)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                else ...[
-                  if (done != null)
-                    IconButton(
-                      key: Key('today-done-${item.key}'),
-                      tooltip: 'Zrobione',
-                      icon: const Icon(Icons.check),
-                      onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
-                    ),
-                  if (skip != null)
-                    IconButton(
-                      key: Key('today-skip-${item.key}'),
-                      tooltip: 'Pomiń',
-                      icon: const Icon(Icons.redo),
-                      onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
                     ),
                 ],
-                // A task only: a meeting is not a commitment to talk through.
-                if (item.isTask)
-                  TalkAboutButton(
-                    key: Key('today-talk-${item.key}'),
-                    name: item.title,
-                    matterId: matterId,
-                    matterTitle: matter?.matterTitle,
-                    onClosed: reread,
-                  ),
-              ],
+              ),
             ),
           ),
           if (widget.triage case final t?)

@@ -181,7 +181,10 @@ class _AgendaBody extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _RoutineTile(item: r),
+                      _RoutineTile(
+                        item: r,
+                        onOpen: () => _openRoutine(context, ref, r.routineId),
+                      ),
                       if (triages[r.routineId] case final t?)
                         TriageButtons(
                           triage: t,
@@ -206,7 +209,10 @@ class _AgendaBody extends ConsumerWidget {
                   index: res.routineItems.length + i,
                   id: 'ticked-${t.routineId}@${t.scheduledFor}',
                   onOpen: () => _openRoutine(context, ref, t.routineId),
-                  child: _TickedTile(item: t),
+                  child: _TickedTile(
+                    item: t,
+                    onOpen: () => _openRoutine(context, ref, t.routineId),
+                  ),
                 ),
             ],
           ),
@@ -336,9 +342,12 @@ class _CalendarsButtonState extends ConsumerState<_CalendarsButton> {
 }
 
 class _RoutineTile extends ConsumerWidget {
-  const _RoutineTile({required this.item});
+  const _RoutineTile({required this.item, required this.onOpen});
 
   final AgendaRoutineItem item;
+
+  /// A click on the row opens the routine, as Enter does (Z3 D2).
+  final VoidCallback onOpen;
 
   Future<void> _resolve(
       BuildContext context, WidgetRef ref, OccurrenceStatus status) {
@@ -363,101 +372,108 @@ class _RoutineTile extends ConsumerWidget {
     }
 
     final matterId = item.matterId;
-    return ListTile(
-      dense: true,
-      leading: Icon(
-        Icons.radio_button_unchecked,
-        color: lateColor(context, item.late),
-      ),
-      title: Text(item.routineName),
-      subtitle: CommitmentSubtitle.maybe(
-        note: item.late.isLate ? 'zaległe' : null,
-        noteColor: lateColor(context, item.late),
-        mark: item.nature == null
-            ? null
-            : NatureMark(
-                subject: NatureSubject.commitment,
-                id: item.routineId,
-                nature: item.nature,
-              ),
-        moved: item.moved,
-        matter: matterId == null
-            ? null
-            : CommitmentMatterLink(
-                key: Key('agenda-matter-${item.routineId}'),
-                matterId: matterId,
-                matterTitle: item.matterTitle ?? '',
-                onClosed: reread,
-                taskId: item.routineId,
-              ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (item.startTime?.isNotEmpty ?? false) Text(item.startTime!),
-          IconButton(
-            key: Key('agenda-done-${item.routineId}'),
-            tooltip: 'Zrobione',
-            icon: const Icon(Icons.check),
-            onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
-          ),
-          IconButton(
-            key: Key('agenda-skip-${item.routineId}'),
-            tooltip: 'Pomiń',
-            icon: const Icon(Icons.redo),
-            onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
-          ),
-          TalkAboutButton(
-            key: Key('agenda-talk-${item.routineId}'),
-            name: item.routineName,
-            matterId: matterId,
-            matterTitle: item.matterTitle,
-            onClosed: reread,
-          ),
-        ],
+    return RowTap(
+      onTap: onOpen,
+      child: ListTile(
+        dense: true,
+        leading: Icon(
+          Icons.radio_button_unchecked,
+          color: lateColor(context, item.late),
+        ),
+        title: Text(item.routineName),
+        subtitle: CommitmentSubtitle.maybe(
+          note: item.late.isLate ? 'zaległe' : null,
+          noteColor: lateColor(context, item.late),
+          mark: item.nature == null
+              ? null
+              : NatureMark(
+                  subject: NatureSubject.commitment,
+                  id: item.routineId,
+                  nature: item.nature,
+                ),
+          moved: item.moved,
+          matter: matterId == null
+              ? null
+              : CommitmentMatterLink(
+                  key: Key('agenda-matter-${item.routineId}'),
+                  matterId: matterId,
+                  matterTitle: item.matterTitle ?? '',
+                  onClosed: reread,
+                  taskId: item.routineId,
+                ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (item.startTime?.isNotEmpty ?? false) Text(item.startTime!),
+            IconButton(
+              key: Key('agenda-done-${item.routineId}'),
+              tooltip: 'Zrobione',
+              icon: const Icon(Icons.check),
+              onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
+            ),
+            IconButton(
+              key: Key('agenda-skip-${item.routineId}'),
+              tooltip: 'Pomiń',
+              icon: const Icon(Icons.redo),
+              onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
+            ),
+            TalkAboutButton(
+              key: Key('agenda-talk-${item.routineId}'),
+              name: item.routineName,
+              matterId: matterId,
+              matterTitle: item.matterTitle,
+              onClosed: reread,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _TickedTile extends ConsumerWidget {
-  const _TickedTile({required this.item});
+  const _TickedTile({required this.item, required this.onOpen});
 
   final AgendaTickedItem item;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.outline;
     final skipped = item.status == OccurrenceStatus.skipped;
-    return ListTile(
-      dense: true,
-      leading: Icon(skipped ? Icons.remove_circle_outline : Icons.check_circle,
-          color: muted),
-      title: Text(item.routineName, style: TextStyle(color: muted)),
-      subtitle: skipped
-          ? Text('pominięte', style: TextStyle(color: muted))
-          : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (item.time != null) Text(item.time!, style: TextStyle(color: muted)),
-          TextButton(
-            key: Key('agenda-undo-${item.routineId}'),
-            // The day is always sent: a recurring routine needs it, and PA
-            // removes a one-off's one tick whatever the day (as the phone).
-            onPressed: () => _write(
-              context,
-              ref,
-              (r) => r.unresolveOccurrence(item.routineId,
-                  scheduledFor: item.scheduledFor),
-              (e) => e is AgendaException && e.code == 'not_resolved'
-                  ? 'Nie ma czego cofnąć'
-                  : 'Nie cofnięto',
+    return RowTap(
+      onTap: onOpen,
+      child: ListTile(
+        dense: true,
+        leading: Icon(skipped ? Icons.remove_circle_outline : Icons.check_circle,
+            color: muted),
+        title: Text(item.routineName, style: TextStyle(color: muted)),
+        subtitle: skipped
+            ? Text('pominięte', style: TextStyle(color: muted))
+            : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (item.time != null) Text(item.time!, style: TextStyle(color: muted)),
+            TextButton(
+              key: Key('agenda-undo-${item.routineId}'),
+              // The day is always sent: a recurring routine needs it, and PA
+              // removes a one-off's one tick whatever the day (as the phone).
+              onPressed: () => _write(
+                context,
+                ref,
+                (r) => r.unresolveOccurrence(item.routineId,
+                    scheduledFor: item.scheduledFor),
+                (e) => e is AgendaException && e.code == 'not_resolved'
+                    ? 'Nie ma czego cofnąć'
+                    : 'Nie cofnięto',
+              ),
+              child: const Text('Cofnij'),
             ),
-            child: const Text('Cofnij'),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
