@@ -110,6 +110,7 @@ class DeskAgentApp extends ConsumerWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B5BDB)),
         useMaterial3: true,
         pageTransitionsTheme: deskPageTransitionsTheme,
+        snackBarTheme: deskSnackBarTheme,
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -118,6 +119,7 @@ class DeskAgentApp extends ConsumerWidget {
         ),
         useMaterial3: true,
         pageTransitionsTheme: deskPageTransitionsTheme,
+        snackBarTheme: deskSnackBarTheme,
       ),
       // ⌘+ ⌘− ⌘0: the text's size over the system's (A28 D2).
       builder: (context, child) {

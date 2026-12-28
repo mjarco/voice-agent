@@ -271,4 +271,34 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyL, meta: true);
     expect(find.byKey(const Key('focus-ring')), findsNothing);
   });
+
+  testWidgets('Esc closes the message first and only then leaves the page; '
+      'every message has a ✕ (Z3 D3)', (tester) async {
+    final container = await pumpApp(tester);
+    await open(tester, const Scaffold(body: Text('strona')));
+    void show(String text) => container
+        .read(scaffoldMessengerKeyProvider)
+        .currentState!
+        .showSnackBar(
+          SnackBar(
+            content: Text(text),
+            action: SnackBarAction(label: 'Cofnij', onPressed: () {}),
+          ),
+        );
+
+    show('Zrobione: test');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Zrobione: test'), findsNothing);
+    expect(find.text('strona'), findsOneWidget);
+
+    show('Zrobione: drugie');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('Zrobione: drugie'), findsNothing);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('strona'), findsNothing);
+  });
 }
