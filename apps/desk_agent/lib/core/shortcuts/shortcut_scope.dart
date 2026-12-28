@@ -21,6 +21,7 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.newOtherLabel,
     this.onFocusField,
     this.onRefresh,
+    this.onStep,
     this.onFavourite,
     this.favouriteLabel,
     this.stopAnswer,
@@ -63,6 +64,9 @@ class ShortcutScope extends ConsumerStatefulWidget {
 
   /// ⌘R: read again.
   final VoidCallback? onRefresh;
+
+  /// ← (-1) and → (1): the day or the week before and after (Z4).
+  final void Function(int delta)? onStep;
 
   /// ⌘D: the path shown into Ulubione or out of it (F10).
   final VoidCallback? onFavourite;

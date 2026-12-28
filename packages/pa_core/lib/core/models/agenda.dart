@@ -72,6 +72,25 @@ class AgendaResponse {
   }
 }
 
+/// `GET /agenda/days` of personal-agent (ADR-API-162 there): the owner's days
+/// one by one, each as `GET /agenda` gives one day. Nothing is overdue on a
+/// day ahead, and the meetings that are over stay.
+class AgendaDays {
+  const AgendaDays({required this.today, required this.days});
+
+  /// The owner's day now, `YYYY-MM-DD`.
+  final String today;
+  final List<AgendaResponse> days;
+
+  factory AgendaDays.fromMap(Map<String, dynamic> map) => AgendaDays(
+        today: map['today'] as String,
+        days: [
+          for (final d in map['days'] as List<dynamic>)
+            AgendaResponse.fromMap(d as Map<String, dynamic>),
+        ],
+      );
+}
+
 /// A routine due in the agenda's window: a recurring routine's day or a
 /// one-off during (and, overdue, after) its window. A row is never ticked
 /// off yet: a tick takes it off the agenda.
@@ -91,6 +110,7 @@ class AgendaRoutineItem {
     this.nature,
     Lateness? late,
     this.isTriage = false,
+    this.everyDay = false,
   }) : late = late ?? (overdue ? Lateness.plain : Lateness.none);
 
   final String routineId;
@@ -128,6 +148,9 @@ class AgendaRoutineItem {
 
   /// PA's own commitment to talk something through; it has no kind.
   final bool isTriage;
+
+  /// It occurs on each of the next seven days; only [AgendaDays] says so.
+  final bool everyDay;
 
   bool get isOneOff => kind == RoutineKind.oneOff;
 
@@ -170,6 +193,7 @@ class AgendaRoutineItem {
       nature: Nature.tryFromMap(map['nature']),
       late: Lateness.of(overdue: map['overdue'] == true, tone: map['tone']),
       isTriage: map['triage'] == true,
+      everyDay: map['every_day'] == true,
     );
   }
 
@@ -189,6 +213,7 @@ class AgendaRoutineItem {
       if (nature != null) 'nature': nature!.toMap(),
       if (overdue && late.tone != null) 'tone': late.tone,
       if (isTriage) 'triage': true,
+      if (everyDay) 'every_day': true,
     };
   }
 }

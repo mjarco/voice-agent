@@ -58,6 +58,11 @@ enum DeskCommand {
   nextReaction,
   previousReaction,
 
+  /// ← and →: the day or the week before and after, in a view that shows one
+  /// (Agenda, Z4).
+  earlier,
+  later,
+
   /// Copy the agent's last answer.
   copyAnswer,
 
@@ -118,6 +123,8 @@ class DeskIntent extends Intent {
   bool get yieldsToText =>
       command == DeskCommand.up ||
       command == DeskCommand.down ||
+      command == DeskCommand.earlier ||
+      command == DeskCommand.later ||
       command == DeskCommand.open ||
       command == DeskCommand.done ||
       command == DeskCommand.delete ||
@@ -284,6 +291,18 @@ final List<DeskShortcut> deskShortcuts = [
     DeskIntent(DeskCommand.escape),
     'Zatrzymaj odpowiedź, zamknij komunikat albo wstecz',
     DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.arrowLeft),
+    DeskIntent(DeskCommand.earlier),
+    'Agenda: dzień albo tydzień wcześniej',
+    DeskShortcutGroup.list,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.arrowRight),
+    DeskIntent(DeskCommand.later),
+    'Agenda: dzień albo tydzień później',
+    DeskShortcutGroup.list,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowUp),
