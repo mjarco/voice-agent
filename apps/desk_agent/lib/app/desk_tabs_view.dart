@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:desk_agent/core/before_quit.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 
 /// The shown tab's providers over the whole window (ADR-ARCH-021 §2): set
@@ -48,7 +49,9 @@ class _TabbedShellState extends ConsumerState<TabbedShell> {
   /// as the tray's Zakończ does (review of Z2, finding 5).
   late final _exit = AppLifecycleListener(
     onExitRequested: () async {
+      final quit = ref.read(beforeQuitProvider);
       await ref.read(deskTabsProvider).keepNow();
+      await quit.run();
       return AppExitResponse.exit;
     },
   );

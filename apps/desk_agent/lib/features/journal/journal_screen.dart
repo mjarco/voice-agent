@@ -27,7 +27,8 @@ class JournalScreen extends ConsumerStatefulWidget {
 }
 
 class _JournalScreenState extends ConsumerState<JournalScreen> {
-  final _field = FocusNode(debugLabel: 'journal');
+  var _field = FocusNode(debugLabel: 'journal');
+  String? _editor;
   late final AppLifecycleListener _lifecycle;
   Timer? _midnight;
 
@@ -48,7 +49,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _back);
     _waitForMidnight();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _open();
+      _openDrafts();
+    });
   }
 
   @override
@@ -73,43 +77,85 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
   bool get _configured => ref.read(deskConfigProvider).isConfigured;
 
-  /// Reads the week shown; today's week is ready to write under today.
+  /// Shows the week and reads it; today's week is ready to write under today
+  /// at once when it is held already, else when it is read.
   Future<void> _open() async {
     if (!mounted || !_configured) return;
     final week = _week;
+    final held = week.loaded;
+    if (held && _picked == null) _write(_today);
     await week.open();
-    if (!mounted || week != _week || !week.loaded || _picked != null) return;
-    _write(_today);
+    if (held || !mounted || week != _week || !week.loaded) return;
+    if (_picked == null) _write(_today);
+  }
+
+  /// Weeks with text kept from a run before save when they are opened.
+  Future<void> _openDrafts() async {
+    if (!mounted || !_configured) return;
+    final address = ref.read(deskConfigProvider).apiBaseUrl ?? '';
+    for (final monday in await journalDrafts(address)) {
+      if (!mounted) return;
+      unawaited(ref.read(journalWeekProvider(monday)).open());
+    }
   }
 
   void _write(DateTime day) {
     _week.goTo(day);
-    _field.requestFocus();
+    // After the frame: a week just read is shown by a new editor.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted && _mayFocus) _field.requestFocus();
+      })
+      ..scheduleFrame();
   }
 
-  /// The window came back: maybe on another day, maybe after an entry made
-  /// elsewhere.
+  /// Not over a dialog or a page, nor out of another field being written in.
+  bool get _mayFocus {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final now = FocusManager.instance.primaryFocus;
+    return now == _field ||
+        now?.context?.findAncestorWidgetOfExactType<EditableText>() == null;
+  }
+
+  /// The window came back, or midnight passed: maybe another day, maybe an
+  /// entry made elsewhere. Who writes over midnight is left where they are.
   void _back() {
     if (!mounted || !_configured) return;
     final now = _now();
-    if (now != _today) {
-      setState(() => _today = now);
-      unawaited(_open());
+    if (now == _today) return unawaited(_week.open());
+    final week = _week;
+    final edited = week.editedAt;
+    final writing =
+        edited != null &&
+        ref.read(journalClockProvider)().difference(edited) <
+            const Duration(minutes: 5);
+    setState(() {
+      _today = now;
+      if (writing && _monday != week.monday) _picked = week.monday;
+    });
+    if (writing) {
+      if (_picked == null) week.goTo(now, moveCaret: false);
     } else {
-      unawaited(_reread());
+      unawaited(_open());
     }
   }
 
-  Future<void> _reread() async {
-    final week = _week;
-    await week.open();
-    // A file read anew has no heading of today while nothing is written.
-    if (mounted && week == _week && _picked == null && !week.dirty) {
-      final at = week.controller.selection;
-      final had = week.controller.text;
-      week.goTo(_today);
-      if (week.controller.text == had) week.controller.selection = at;
-    }
+  Future<void> _reread() => _week.open();
+
+  /// A new editor for each week and each file read (its ⌘Z starts anew), the
+  /// focus carried over.
+  void _renewField(String editor) {
+    if (_editor == editor) return;
+    final first = _editor == null;
+    _editor = editor;
+    if (first) return;
+    final old = _field;
+    final focused = old.hasFocus;
+    _field = FocusNode(debugLabel: 'journal');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (focused && mounted) _field.requestFocus();
+      old.dispose();
+    });
   }
 
   void _step(int delta) => _show(dayAfter(_monday, 7 * delta));
@@ -125,9 +171,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The address is read from the preferences after the first frame.
-    ref.listen(deskConfigProvider.select((c) => c.isConfigured), (_, on) {
-      if (on) WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    // The address is read from the preferences after the first frame, and
+    // another one is another journal.
+    ref.listen(deskConfigProvider.select((c) => c.apiBaseUrl), (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _open();
+        _openDrafts();
+      });
     });
     if (!ref.watch(deskConfigProvider).isConfigured) {
       return NotConnected(onOpenSettings: widget.onOpenSettings);
@@ -137,9 +187,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       (_, _) => unawaited(_reread()),
     );
     final week = ref.watch(journalWeekProvider(_monday));
+    final editor = '${week.path}#${week.version}';
+    _renewField(editor);
+    final unsaved = [
+      ...ref.watch(journalUnsavedProvider).where((m) => m != _monday),
+    ]..sort();
     return ShortcutScope(
       onRefresh: _reread,
-      onFocusField: _field.requestFocus,
+      onFocusField: () => _field.requestFocus(),
       onStep: _step,
       child: CallbackShortcuts(
         bindings: {
@@ -158,11 +213,27 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               week: week,
               today: _today,
               onStep: _step,
-              onDay: _write,
+              onDay: (day) {
+                week.goTo(day);
+                _field.requestFocus();
+              },
               onThisWeek: _picked == null
                   ? null
                   : () => _show(mondayOf(_today)),
             ),
+            if (unsaved.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: TextButton.icon(
+                  key: const Key('journal-unsaved'),
+                  icon: const Icon(Icons.warning_amber_outlined),
+                  label: Text(
+                    'Tydzień ${isoWeekOf(unsaved.first).week} nie jest '
+                    'zapisany. Pokaż',
+                  ),
+                  onPressed: () => _show(unsaved.first),
+                ),
+              ),
             if (week.conflict) _Conflict(week, onDone: _open),
             Expanded(child: _body(week)),
           ],
@@ -179,9 +250,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           : SectionError(message: filesErrorText(e), onRetry: _open);
     }
     final editor = Padding(
+      key: ValueKey(_editor),
       padding: const EdgeInsets.all(16),
       child: TextField(
         key: const Key('journal-editor'),
+        readOnly: week.resolving,
         controller: week.controller,
         focusNode: _field,
         expands: true,
@@ -365,12 +438,12 @@ class _Conflict extends StatelessWidget {
     actions: [
       TextButton(
         key: const Key('journal-conflict-theirs'),
-        onPressed: () => _take(keepMine: false),
+        onPressed: week.resolving ? null : () => _take(keepMine: false),
         child: const Text('Odrzuć mój tekst'),
       ),
       FilledButton(
         key: const Key('journal-conflict-copy'),
-        onPressed: () => _take(keepMine: true),
+        onPressed: week.resolving ? null : () => _take(keepMine: true),
         child: const Text('Zapisz mój jako kopię'),
       ),
     ],

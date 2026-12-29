@@ -64,10 +64,17 @@ List<({DateTime day, int start, int body, int end})> journalDays(
 }
 
 /// [text] with a heading for [day], at its place among the days; unchanged
-/// when it has one. An empty text gets the week's title first.
+/// when it has one, but for the empty lines that writing under an empty day
+/// needs. An empty text gets the week's title first.
 String withDay(String text, DateTime monday, DateTime day) {
   final days = journalDays(text, monday);
-  if (days.any((d) => d.day == day)) return text;
+  final own = days.where((d) => d.day == day).firstOrNull;
+  if (own != null) {
+    if (text.substring(own.body, own.end).trim().isNotEmpty) return text;
+    final rest = text.substring(own.end);
+    return '${text.substring(0, own.body).trimRight()}\n\n'
+        '${rest.isEmpty ? '' : '\n\n$rest'}';
+  }
   final later = days.where((d) => d.day.isAfter(day)).firstOrNull;
   final cut = later?.start ?? text.length;
   final before = text.substring(0, cut).trimRight();

@@ -114,6 +114,10 @@ class FakeFilesRepository implements FilesRepository {
   }) async {
     calls.add('replace $path $etag');
     _writable(path);
+    // As PA: a file that is gone is 404, not 412.
+    if (!_etags.containsKey(path)) {
+      throw const FileNotFoundException('not found', code: 'not_found');
+    }
     if (_etags[path] != etag) {
       throw const FileChangedException('changed', code: 'changed');
     }
