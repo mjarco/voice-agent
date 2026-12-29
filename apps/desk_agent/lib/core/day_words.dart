@@ -1,4 +1,5 @@
-const _weekdays = [
+/// The days of a week, from Monday.
+const weekdays = [
   'poniedziałek',
   'wtorek',
   'środa',
@@ -32,7 +33,7 @@ DateTime mondayOf(DateTime d) => dayAfter(d, 1 - d.weekday);
 
 /// "wtorek 29 grudnia", with "dziś", "jutro" or "wczoraj" before it.
 String dayTitle(DateTime day, DateTime today) {
-  final name = '${_weekdays[day.weekday - 1]} ${_dayMonth(day)}'
+  final name = '${weekdays[day.weekday - 1]} ${dayMonth(day)}'
       '${day.year == today.year ? '' : ' ${day.year}'}';
   if (day == today) return 'dziś, $name';
   if (day == dayAfter(today)) return 'jutro, $name';
@@ -45,11 +46,12 @@ String weekTitle(DateTime monday) {
   final sunday = dayAfter(monday, 6);
   final from = monday.month == sunday.month
       ? '${monday.day}'
-      : _dayMonth(monday);
-  return '$from – ${_dayMonth(sunday)}';
+      : dayMonth(monday);
+  return '$from – ${dayMonth(sunday)}';
 }
 
-String _dayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+/// "29 grudnia".
+String dayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
 /// "Poniedziałek …" at the start of a line.
 String capitalised(String s) =>

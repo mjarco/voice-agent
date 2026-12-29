@@ -47,7 +47,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit9, meta: true);
     expect(shown(), DeskSection.pliki);
 
-    // Eleven sections fit the window's first size, Settings too: the rail
+    // Twelve sections fit the window's first size, Settings too: the rail
     // does not scroll. 800 is the window with its title bar of 28.
     final settings = tester.getRect(find.byTooltip('Ustawienia'));
     expect(settings.bottom, lessThanOrEqualTo(800 - 28));
@@ -317,7 +317,7 @@ void main() {
     expect(keys.toSet().length, keys.length);
     // The sections' digits and letters, then the rest (⌘⇧N among them); the
     // tabs' five (Z2 D7), ⌘] (D8), and ← → of Agenda (Z4).
-    expect(deskShortcuts.length, 9 + 11 + 24 + 5 + 1 + 2);
+    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);

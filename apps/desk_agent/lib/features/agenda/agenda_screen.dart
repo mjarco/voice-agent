@@ -10,7 +10,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
-import 'package:desk_agent/features/agenda/agenda_words.dart';
+import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';

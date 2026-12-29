@@ -17,7 +17,7 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_providers.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
-import 'package:desk_agent/features/agenda/agenda_words.dart';
+import 'package:desk_agent/core/day_words.dart';
 
 import '../../app/keys.dart';
 
