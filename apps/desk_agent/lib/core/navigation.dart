@@ -18,7 +18,8 @@ enum DeskSection {
   miejsca('Miejsca', Icons.place_outlined),
   pliki('Pliki', Icons.folder_outlined),
   wykresy('Wykresy', Icons.insights_outlined),
-  finanse('Finanse', Icons.account_balance_wallet_outlined);
+  finanse('Finanse', Icons.account_balance_wallet_outlined),
+  dziennik('Dziennik', Icons.edit_note_outlined);
 
   const DeskSection(this.label, this.icon);
   final String label;

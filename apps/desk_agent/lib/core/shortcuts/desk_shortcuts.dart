@@ -59,7 +59,7 @@ enum DeskCommand {
   previousReaction,
 
   /// ← and →: the day or the week before and after, in a view that shows one
-  /// (Agenda, Z4).
+  /// (Agenda, Z4; Dziennik, Z6.1).
   earlier,
   later,
 
@@ -187,7 +187,7 @@ class DeskShortcut {
 /// The first letters of the sections, for the Ctrl+letter family (M2: "dodaj
 /// jeszcze rodzinę skrótów ctrl+znak"): Dziś, Agenda, Sprawy, Zakupy,
 /// Rozmowy, Jedzenie, Pinezki, Miejsca; Pliki by its L (P is Pinezki's; F5);
-/// Wykresy; Finanse.
+/// Wykresy; Finanse; Dziennik by its I (D is Dziś's, Z Zakupy's).
 const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.dzis: LogicalKeyboardKey.keyD,
   DeskSection.agenda: LogicalKeyboardKey.keyA,
@@ -200,6 +200,7 @@ const Map<DeskSection, LogicalKeyboardKey> sectionLetters = {
   DeskSection.pliki: LogicalKeyboardKey.keyL,
   DeskSection.wykresy: LogicalKeyboardKey.keyW,
   DeskSection.finanse: LogicalKeyboardKey.keyF,
+  DeskSection.dziennik: LogicalKeyboardKey.keyI,
 };
 
 const List<LogicalKeyboardKey> _digits = [
@@ -218,7 +219,7 @@ const List<LogicalKeyboardKey> _digits = [
 /// (the table of the exploration's 06 §3, accepted in M2). No shortcut is
 /// global: they work while desk-agent's window is the key window.
 final List<DeskShortcut> deskShortcuts = [
-  // Nine digits: the tenth and eleventh sections, Wykresy and Finanse, have
+  // Nine digits: the sections after the ninth, from Wykresy on, have
   // their letters only (⌘0 is the text's normal size).
   for (final s in DeskSection.values.take(_digits.length))
     DeskShortcut(
@@ -295,13 +296,13 @@ final List<DeskShortcut> deskShortcuts = [
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowLeft),
     DeskIntent(DeskCommand.earlier),
-    'Agenda: dzień albo tydzień wcześniej',
+    'Agenda, Dziennik: dzień albo tydzień wcześniej',
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowRight),
     DeskIntent(DeskCommand.later),
-    'Agenda: dzień albo tydzień później',
+    'Agenda, Dziennik: dzień albo tydzień później',
     DeskShortcutGroup.list,
   ),
   const DeskShortcut(

@@ -38,6 +38,7 @@ import 'package:desk_agent/features/files/favourites_panel.dart';
 import 'package:desk_agent/features/charts/charts_screen.dart';
 import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/files/files_screen.dart';
+import 'package:desk_agent/features/journal/journal_screen.dart';
 import 'package:desk_agent/features/matters/matters_screen.dart';
 import 'package:desk_agent/features/menu_bar/menu_bar_popover.dart';
 import 'package:desk_agent/features/pins/pins_screen.dart';
@@ -327,15 +328,19 @@ class HomeShell extends ConsumerWidget {
                         onDestinationSelected: (i) =>
                             selectSection(ref, DeskSection.values[i]),
                         labelType: NavigationRailLabelType.all,
-                        // No mark above the sections: eleven of them and
-                        // Settings fill the window's first height.
+                        // Twelve sections and Settings fill the window's
+                        // first height: no mark above them, and labels with
+                        // no space of their own around the line.
+                        selectedLabelTextStyle: _railLabel(context, true),
+                        unselectedLabelTextStyle: _railLabel(context, false),
                         trailing: Expanded(
                           child: Align(
                             alignment: Alignment.bottomCenter,
                             child: Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.only(bottom: 4),
                               child: IconButton(
                                 tooltip: 'Ustawienia',
+                                visualDensity: VisualDensity.compact,
                                 icon: const Icon(Icons.settings_outlined),
                                 onPressed: showSettings,
                               ),
@@ -414,6 +419,16 @@ class HomeShell extends ConsumerWidget {
     );
   }
 
+  TextStyle? _railLabel(BuildContext context, bool selected) {
+    final theme = Theme.of(context);
+    return theme.textTheme.labelMedium?.copyWith(
+      height: 1,
+      color: selected
+          ? theme.colorScheme.onSurface
+          : theme.colorScheme.onSurfaceVariant,
+    );
+  }
+
   Widget _sectionBody(DeskSection section, VoidCallback openSettings) {
     switch (section) {
       case DeskSection.dzis:
@@ -438,6 +453,8 @@ class HomeShell extends ConsumerWidget {
         return ChartsScreen(onOpenSettings: openSettings);
       case DeskSection.finanse:
         return FinanceScreen(onOpenSettings: openSettings);
+      case DeskSection.dziennik:
+        return JournalScreen(onOpenSettings: openSettings);
     }
   }
 }
