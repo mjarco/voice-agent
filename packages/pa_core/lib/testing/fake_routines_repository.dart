@@ -20,6 +20,7 @@ Routine sampleRoutine({
   bool ended = false,
   RoutineOccurrence? resolved,
   List<RoutineStep> steps = const [],
+  String? stepsFor,
   bool existing = false,
   DateTime? updatedAt,
   Nature? nature,
@@ -43,6 +44,7 @@ Routine sampleRoutine({
     ended: ended,
     resolved: resolved,
     steps: steps,
+    stepsFor: stepsFor,
     existing: existing,
     createdAt: DateTime(2026, 4, 1),
     updatedAt: updatedAt ?? DateTime(2026, 4, 18),
@@ -144,6 +146,23 @@ class FakeRoutinesRepository implements RoutinesRepository {
     calls.add('unresolve $routineId $scheduledFor');
     lastUnresolve = (routineId: routineId, day: scheduledFor);
     if (actionError != null) throw actionError!;
+  }
+
+  /// Changes the step in [detail] too, as personal-agent would.
+  @override
+  Future<void> tickStep(String routineId, String stepId,
+      {required bool done, String? scheduledFor}) async {
+    calls.add('${done ? 'tick' : 'untick'} $stepId $scheduledFor');
+    if (actionError != null) throw actionError!;
+    final d = detail;
+    if (d == null) return;
+    detail = Routine.fromMap({
+      ...d.toMap(),
+      'steps': [
+        for (final s in d.steps)
+          {...s.toMap(), if (s.id == stepId) 'done': done},
+      ],
+    });
   }
 
   @override

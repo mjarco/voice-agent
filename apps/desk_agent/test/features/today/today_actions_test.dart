@@ -121,6 +121,7 @@ final _view = TodayView.fromMap({
         'title': 'Leki',
         'key': 'r2',
         'routine_id': 'r2',
+        'steps': {'done': 2, 'total': 5},
         'done': {
           'method': 'POST',
           'path': '/routines/r2/resolve',
@@ -191,6 +192,13 @@ List<Key> _focusedKeys() {
 }
 
 void main() {
+  testWidgets('a task with steps says how far it is (Z5)', (t) async {
+    await t.pumpWidget(await _host(_Today(_view), _Story()));
+    await t.pumpAndSettle();
+    expect(find.text('kroki 2 z 5'), findsOneWidget);
+    expect(find.textContaining('kroki'), findsOneWidget);
+  });
+
   testWidgets('done and skip send the calls the day view carries', (t) async {
     final today = _Today(_view);
     await t.pumpWidget(await _host(today, _Story()));

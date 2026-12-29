@@ -9,6 +9,7 @@ class RoutinePatch {
     this.term,
     this.startTime,
     this.steps,
+    this.stepInputs,
     this.missed,
     this.lastDay,
   });
@@ -19,6 +20,7 @@ class RoutinePatch {
         term = null,
         startTime = null,
         steps = null,
+        stepInputs = null,
         missed = null,
         lastDay = (value: day);
 
@@ -26,6 +28,9 @@ class RoutinePatch {
   final RoutineTerm? term;
   final ({String? value})? startTime;
   final List<String>? steps;
+
+  /// [RoutineInput.stepInputs], when [steps] are sent.
+  final List<RoutineStepInput>? stepInputs;
   final RoutineMissed? missed;
   final ({String? value})? lastDay;
 
@@ -46,7 +51,8 @@ class RoutinePatch {
         if (name != null) 'name': name,
         if (term != null) 'term': term!.toMap(),
         if (startTime != null) 'start_time': startTime!.value,
-        if (steps != null) 'steps': steps,
+        if (steps != null)
+          'steps': stepInputs?.map((s) => s.toJson()).toList() ?? steps,
         if (missed != null) 'missed': missed!.name,
         if (lastDay != null) 'last_day': lastDay!.value,
       };
@@ -73,8 +79,14 @@ class RoutinePatch {
     };
     final oldSteps = [...old.steps]
       ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final sent = input.stepInputs;
     final stepsChanged = !_sameList(
-        oldSteps.map((s) => s.text).toList(), input.steps);
+            oldSteps.map((s) => s.text).toList(), input.steps) ||
+        (sent != null &&
+            (!_sameList(oldSteps.map((s) => s.id).toList(),
+                    sent.map((s) => s.id).toList()) ||
+                !_sameList(oldSteps.map((s) => s.recipeId).toList(),
+                    sent.map((s) => s.recipeId).toList())));
 
     RoutineMissed? missed;
     ({String? value})? lastDay;
@@ -98,12 +110,13 @@ class RoutinePatch {
       startTime:
           input.startTime != old.startTime ? (value: input.startTime) : null,
       steps: stepsChanged ? input.steps : null,
+      stepInputs: stepsChanged ? sent : null,
       missed: missed,
       lastDay: lastDay,
     );
   }
 
-  static bool _sameList(List<String> a, List<String> b) {
+  static bool _sameList(List<String?> a, List<String?> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;

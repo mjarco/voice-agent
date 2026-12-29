@@ -67,6 +67,10 @@ final _sample = AgendaResponse.fromMap({
       'scheduled_for': '2026-12-22',
       'start_time': '08:00',
       'overdue': false,
+      'templates': [
+        {'id': 's1', 'text': 'magnez', 'sort_order': 0, 'done': true},
+        {'id': 's2', 'text': 'witamina D', 'sort_order': 1, 'done': false},
+      ],
     },
     {
       'routine_id': 'r2',
@@ -146,6 +150,7 @@ void main() {
     expect(find.text('Zapłacić rachunek'), findsOneWidget);
     expect(find.text('zaległe'), findsOneWidget);
     expect(find.text('Śniadanie'), findsOneWidget);
+    expect(find.text('kroki 1 z 2'), findsOneWidget); // Z5
   });
 
   testWidgets('opened again it reads the day again, also when the reminders '

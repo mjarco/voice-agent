@@ -112,6 +112,7 @@ class Routine {
     this.missed = RoutineMissed.lapses,
     this.activeSince,
     this.steps = const [],
+    this.stepsFor,
     this.ended = false,
     this.lastDay,
     this.nextDue,
@@ -148,6 +149,11 @@ class Routine {
   final String? activeSince;
 
   final List<RoutineStep> steps;
+
+  /// The occurrence of a recurring routine (`YYYY-MM-DD`) the [steps] are
+  /// ticked for; null for the other kinds, with none left, or from an older
+  /// server.
+  final String? stepsFor;
 
   /// A recurring routine after its last day, a one-off or someday one once
   /// ticked off ([resolved] holds the tick).
@@ -220,6 +226,7 @@ class Routine {
       missed: RoutineMissed.fromString(map['missed']),
       activeSince: _string(map['active_since']),
       steps: RoutineStep.listFrom(map['steps']),
+      stepsFor: _string(map['steps_for']),
       ended: map['ended'] == true,
       lastDay: _string(map['last_day']),
       nextDue: _string(map['next_due']),
@@ -254,6 +261,7 @@ class Routine {
       'missed': missed.name,
       'active_since': activeSince,
       'steps': steps.map((s) => s.toMap()).toList(),
+      if (stepsFor != null) 'steps_for': stepsFor,
       'ended': ended,
       'last_day': lastDay,
       'next_due': nextDue,
@@ -272,20 +280,54 @@ class Routine {
   }
 }
 
-/// A step of a routine, in order. The agenda sends them as `templates`.
+/// The recipe a step points at: one of the own meals.
+typedef StepRecipe = ({String id, String name});
+
+/// One step of a routine (personal-agent's ADR-CORE-163). The agenda sends
+/// them as `templates`.
 class RoutineStep {
-  const RoutineStep({required this.text, required this.sortOrder});
+  const RoutineStep({
+    required this.text,
+    required this.sortOrder,
+    this.id,
+    this.done = false,
+    this.recipeId,
+    this.recipe,
+  });
 
   final String text;
   final int sortOrder;
 
+  /// What a tick names; null from an older server.
+  final String? id;
+
+  /// Ticked, in the state shown: of a recurring routine for one occurrence.
+  final bool done;
+
+  /// The own meal set on the step, null with none.
+  final String? recipeId;
+
+  /// The recipe to open: the one set, else the one the text names.
+  final StepRecipe? recipe;
+
   factory RoutineStep.fromMap(Map<String, dynamic> map) {
     final order = map['sort_order'];
+    final recipe = map['recipe'];
     return RoutineStep(
       text: map['text'] as String,
       sortOrder: order is int ? order : 0,
+      id: _string(map['id']),
+      done: map['done'] == true,
+      recipeId: _string(map['recipe_id']),
+      recipe: recipe is Map<String, dynamic> &&
+              recipe['id'] is String &&
+              recipe['name'] is String
+          ? (id: recipe['id'] as String, name: recipe['name'] as String)
+          : null,
     );
   }
+
+  static String? _string(Object? v) => v is String && v.isNotEmpty ? v : null;
 
   /// The steps of [value], in order; a malformed step is dropped.
   static List<RoutineStep> listFrom(Object? value) {
@@ -299,8 +341,22 @@ class RoutineStep {
     return steps;
   }
 
-  Map<String, dynamic> toMap() => {'text': text, 'sort_order': sortOrder};
+  Map<String, dynamic> toMap() => {
+        'text': text,
+        'sort_order': sortOrder,
+        if (id != null) 'id': id,
+        if (done) 'done': true,
+        if (recipeId != null) 'recipe_id': recipeId,
+        if (recipe case final r?) 'recipe': {'id': r.id, 'name': r.name},
+      };
 }
+
+/// "kroki 2 z 5", or null with no steps.
+String? stepsLine(List<RoutineStep> steps) => steps.isEmpty
+    ? null
+    : stepsCount(steps.where((s) => s.done).length, steps.length);
+
+String stepsCount(int done, int total) => 'kroki $done z $total';
 
 /// A tick of a routine: its day done or skipped.
 class RoutineOccurrence {

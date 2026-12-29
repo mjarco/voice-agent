@@ -33,6 +33,54 @@ void main() {
     ],
   );
 
+  group('steps with ids and recipes (ADR-CORE-163)', () {
+    final meals = sampleRoutine(dueOn: '2026-12-28', steps: const [
+      RoutineStep(id: 'a', text: 'bigos', sortOrder: 0, recipeId: 'm1'),
+      RoutineStep(id: 'b', text: 'kasza', sortOrder: 1),
+    ]);
+    RoutinePatch between(List<RoutineStepInput> steps) => RoutinePatch.between(
+          meals,
+          RoutineInput(
+            name: meals.name,
+            term: const OneOffTerm('2026-12-28', TimeWindow.day),
+            steps: [for (final s in steps) s.text],
+            stepInputs: steps,
+          ),
+          today: _today,
+        );
+    const a = RoutineStepInput(id: 'a', text: 'bigos', recipeId: 'm1');
+    const b = RoutineStepInput(id: 'b', text: 'kasza');
+
+    test('unchanged, nothing is sent', () {
+      expect(between([a, b]).toMap(), isEmpty);
+    });
+
+    test('a new recipe alone sends the steps, a new step without an id', () {
+      expect(
+          between([
+            a,
+            const RoutineStepInput(id: 'b', text: 'kasza', recipeId: 'm2'),
+            const RoutineStepInput(text: 'umyć'),
+          ]).toMap(),
+          {
+            'steps': [
+              {'id': 'a', 'text': 'bigos', 'recipe_id': 'm1'},
+              {'id': 'b', 'text': 'kasza', 'recipe_id': 'm2'},
+              'umyć',
+            ],
+          });
+    });
+
+    test('a step written again under the same words is another step', () {
+      expect(between([a, const RoutineStepInput(text: 'kasza')]).toMap(), {
+        'steps': [
+          {'id': 'a', 'text': 'bigos', 'recipe_id': 'm1'},
+          'kasza',
+        ],
+      });
+    });
+  });
+
   group('RoutinePatch.between', () {
     test('an unchanged form sends nothing, whatever order the rule has', () {
       final patch = RoutinePatch.between(gym, _same(gym), today: _today);

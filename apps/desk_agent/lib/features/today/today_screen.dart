@@ -4,6 +4,7 @@ import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/nature_port.dart';
+import 'package:pa_core/core/models/routine.dart' show stepsCount;
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
@@ -360,6 +361,9 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
               title: Text(item.title),
               subtitle: CommitmentSubtitle.maybe(
                 note: item.note,
+                steps: item.steps == null
+                    ? null
+                    : stepsCount(item.steps!.done, item.steps!.total),
                 noteColor: lateColor(context, item.late),
                 mark: item.nature == null || item.routineId.isEmpty
                     ? null

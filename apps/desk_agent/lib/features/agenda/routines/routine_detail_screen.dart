@@ -10,6 +10,7 @@ import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/features/agenda/routines/routine_steps.dart';
 import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
@@ -181,8 +182,6 @@ class RoutineDetailScreen extends ConsumerWidget {
     final today = formatRoutineDay(ref.read(routinesClockProvider)());
     final badge = endBadgePl(r);
     final live = badge == null;
-    final steps = [...r.steps]
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -322,15 +321,9 @@ class RoutineDetailScreen extends ConsumerWidget {
               ],
             ),
             CommitmentProgress(routineId: routineId),
-            if (steps.isNotEmpty) ...[
+            if (r.steps.isNotEmpty) ...[
               const SizedBox(height: 24),
-              Text('Kroki', style: theme.textTheme.titleSmall),
-              for (final s in steps)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.chevron_right),
-                  title: Text(s.text),
-                ),
+              RoutineSteps(routine: r, live: live),
             ],
             const SizedBox(height: 24),
             // Its folder in matters (F5), inside its matter's when it has

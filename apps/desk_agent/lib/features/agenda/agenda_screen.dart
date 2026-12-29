@@ -519,6 +519,7 @@ class _WeekBody extends ConsumerWidget {
                       title: Text(r.routineName),
                       subtitle: CommitmentSubtitle.maybe(
                         note: r.late.isLate ? 'zaległe' : null,
+                        steps: stepsLine(r.steps),
                         noteColor: lateColor(context, r.late),
                         matter: (r.matterTitle ?? '').isEmpty
                             ? null
@@ -705,6 +706,7 @@ class _RoutineTile extends ConsumerWidget {
         title: Text(item.routineName),
         subtitle: CommitmentSubtitle.maybe(
           note: item.late.isLate ? 'zaległe' : null,
+          steps: stepsLine(item.steps),
           noteColor: lateColor(context, item.late),
           mark: item.nature == null
               ? null
