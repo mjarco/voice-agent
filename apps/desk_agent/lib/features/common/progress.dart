@@ -51,7 +51,9 @@ class MovedLine extends StatelessWidget {
 /// kept with Enter or ⌘↩. The words stay in the field when they could not be
 /// kept.
 class ProgressField extends StatefulWidget {
-  const ProgressField({super.key, required this.onSay});
+  const ProgressField({super.key, required this.onSay, this.focusNode});
+
+  final FocusNode? focusNode;
 
   /// Keeps the sentence; false when it could not, and the field has it back.
   final Future<bool> Function(String text) onSay;
@@ -92,6 +94,7 @@ class _ProgressFieldState extends State<ProgressField> {
       child: TextField(
         key: const Key('progress-text'),
         controller: _text,
+        focusNode: widget.focusNode,
         maxLength: progressMaxLength,
         textAlignVertical: TextAlignVertical.center,
         textCapitalization: TextCapitalization.sentences,
@@ -310,7 +313,14 @@ Future<void> undoProgress(
 /// "Co się ruszyło" on a commitment's page: the field, and what was said and
 /// saved before, each with its Usuń. Nothing on an older personal-agent.
 class CommitmentProgress extends ConsumerWidget {
-  const CommitmentProgress({super.key, required this.routineId});
+  const CommitmentProgress({
+    super.key,
+    required this.routineId,
+    this.focusNode,
+  });
+
+  /// The field's, for the page's ⌘L.
+  final FocusNode? focusNode;
 
   final String routineId;
 
@@ -327,6 +337,7 @@ class CommitmentProgress extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ProgressField(
+            focusNode: focusNode,
             onSay: (text) => sayOnCommitment(context, ref, routineId, text),
           ),
           for (final e in entries.take(30))

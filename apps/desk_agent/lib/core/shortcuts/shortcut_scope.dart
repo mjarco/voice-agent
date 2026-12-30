@@ -20,6 +20,7 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onNewOther,
     this.newOtherLabel,
     this.onEdit,
+    this.onSave,
     this.onFocusField,
     this.onRefresh,
     this.onStep,
@@ -62,6 +63,9 @@ class ShortcutScope extends ConsumerStatefulWidget {
 
   /// E with no row under the cursor (Z7 D1): edit what the page shows.
   final VoidCallback? onEdit;
+
+  /// ⌘S (Z8 D3): save what is unsaved here; null with nothing to save.
+  final VoidCallback? onSave;
 
   /// ⌘L: the cursor to the conversation field or the add field.
   final VoidCallback? onFocusField;

@@ -12,55 +12,35 @@ import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 /// `RoutineFormNotifier`, with the desk's Polish messages (A10).
 class RoutineFormController extends StateNotifier<RoutineFormState> {
   RoutineFormController(
-    this._repository,
-    this._editId, {
+    this._repository, {
     DateTime Function() clock = DateTime.now,
   }) : _clock = clock,
-       super(RoutineFormState(loading: _editId != null)) {
-    if (_editId != null) load();
-  }
+       super(const RoutineFormState());
 
   final RoutinesRepository _repository;
-  final String? _editId;
   final DateTime Function() _clock;
 
   RoutineInput? _pendingInput;
-  RoutinePatch? _pendingPatch;
+
+  /// The routine edited and what changes in it; null for a new one.
+  ({String id, RoutinePatch patch})? _pendingEdit;
   RoutineOverdueException? _overdue;
 
-  bool get isEdit => _editId != null;
   RoutineFormState get current => state;
 
-  Future<void> load() async {
-    state = state.copyWith(loading: true, error: () => null);
-    try {
-      final routine = await _repository.fetchRoutineDetail(_editId!);
-      if (!mounted) return;
-      state = RoutineFormState(routine: routine);
-    } on RoutinesException catch (e) {
-      if (!mounted) return;
-      state = state.copyWith(
-        loading: false,
-        error: () => 'Nie wczytano rutyny: $e',
-      );
-    }
-  }
-
-  Future<void> save(RoutineInput input) async {
-    if (state.saving || state.loading) return;
+  /// Creates [input], or, with [old], sends what it changes in that routine;
+  /// with nothing to send [old] itself counts as saved.
+  Future<void> save(RoutineInput input, {Routine? old}) async {
+    if (state.saving) return;
     _pendingInput = input;
-    _pendingPatch = null;
-    final old = state.routine;
-    if (isEdit && old != null) {
+    _pendingEdit = null;
+    if (old != null) {
       final patch = RoutinePatch.between(old, input, today: _today());
       if (patch.isEmpty) {
-        state = state.copyWith(
-          error: () => 'Nic się nie zmieniło.',
-          errorField: () => null,
-        );
+        state = RoutineFormState(saved: old);
         return;
       }
-      _pendingPatch = patch;
+      _pendingEdit = (id: old.id, patch: patch);
     }
     await _submit();
   }
@@ -81,7 +61,12 @@ class RoutineFormController extends StateNotifier<RoutineFormState> {
       // Resolved elsewhere: saved again below.
     } on RoutinesException catch (e) {
       if (!mounted) return;
-      state = state.copyWith(saving: false, error: () => e.message);
+      // Not asked again by itself: the next save asks.
+      state = state.copyWith(
+        saving: false,
+        error: () => e.message,
+        overdueDay: () => null,
+      );
       return;
     }
     if (!mounted) return;
@@ -108,17 +93,12 @@ class RoutineFormController extends StateNotifier<RoutineFormState> {
     final input = _pendingInput;
     if (input == null) return;
     _overdue = null;
-    state = state.copyWith(
-      saving: true,
-      error: () => null,
-      errorField: () => null,
-      overdueDay: () => null,
-    );
+    state = const RoutineFormState(saving: true);
     try {
-      final patch = _pendingPatch;
-      final saved = patch == null
+      final edit = _pendingEdit;
+      final saved = edit == null
           ? await _repository.createRoutine(input)
-          : await _repository.editRoutine(_editId!, patch);
+          : await _repository.editRoutine(edit.id, edit.patch);
       if (!mounted) return;
       if (saved.existing) {
         state = state.copyWith(
@@ -158,12 +138,12 @@ class RoutineFormController extends StateNotifier<RoutineFormState> {
   }
 }
 
-/// One controller per form: keyed by the edited routine's id, null for new.
+/// One controller per form or page: keyed by the edited routine's id, null
+/// for a new one.
 final routineFormControllerProvider = StateNotifierProvider.autoDispose
-    .family<RoutineFormController, RoutineFormState, String?>((ref, editId) {
+    .family<RoutineFormController, RoutineFormState, String?>((ref, _) {
       return RoutineFormController(
         ref.watch(routinesRepositoryProvider),
-        editId,
         clock: ref.watch(routinesClockProvider),
       );
     });

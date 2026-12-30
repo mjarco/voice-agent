@@ -208,7 +208,7 @@ void main() {
     final c = await pumpTabs(tester);
     final tabs = c.read(deskTabsProvider);
     final first = tabs.active;
-    first.container.read(unsavedEditProvider.notifier).state = 'notatka.md';
+    first.container.read(unsavedEditsProvider.notifier).state = {'page': 'notatka.md'};
     tabs.open();
     await tester.pumpAndSettle();
 
@@ -217,7 +217,7 @@ void main() {
     expect(tabs.tabs, hasLength(2));
     expect(find.textContaining('notatka.md'), findsOneWidget);
 
-    first.container.read(unsavedEditProvider.notifier).state = null;
+    first.container.read(unsavedEditsProvider.notifier).state = const {};
     expect(tabs.closeAsked(first), isTrue);
     await tester.pumpAndSettle();
     expect(tabs.tabs, hasLength(1));
@@ -325,7 +325,7 @@ void main() {
     expect(first.section, DeskSection.agenda);
     expect(tabs.tabs, hasLength(1));
 
-    first.container.read(unsavedEditProvider.notifier).state = 'a.md';
+    first.container.read(unsavedEditsProvider.notifier).state = {'page': 'a.md'};
     final shown = tabs.showSection(DeskSection.rozmowy);
     expect(tabs.tabs, hasLength(2));
     expect(identical(shown, tabs.active.container), isTrue);

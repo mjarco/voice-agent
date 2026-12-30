@@ -118,8 +118,31 @@ final viewSeedProvider = Provider<ViewSeed>((ref) => const ViewSeed());
 /// The name of a file with unsaved edits on a page of the shown section
 /// (F5), null when none: [selectSection] refuses to leave the section while
 /// it is set, as Back asks first. Per tab: ⌘W refuses to close a tab while
-/// its own is set (Z2 D5).
-final unsavedEditProvider = StateProvider<String?>((ref) => null);
+/// its own is set (Z2 D5). The newest of [unsavedEditsProvider].
+final unsavedEditProvider = Provider<String?>(unsavedEdit);
+
+String? unsavedEdit(Ref ref) =>
+    ref.watch(unsavedEditsProvider).values.lastOrNull;
+
+/// The unsaved edits of a tab's pages, by the page that holds each (Z8 D3): a
+/// page saved over another with its own edit leaves that one guarded.
+final unsavedEditsProvider = StateProvider<Map<Object, String>>(
+  (ref) => const {},
+);
+
+/// Says that [page] holds unsaved edits of [name], or with null none.
+void markUnsaved(
+  StateController<Map<Object, String>> edits,
+  Object page,
+  String? name,
+) {
+  if (!edits.mounted) return;
+  edits.state = {
+    for (final e in edits.state.entries)
+      if (!identical(e.key, page)) e.key: e.value,
+    page: ?name,
+  };
+}
 
 /// Which section is selected in the rail.
 final selectedSectionProvider = StateProvider<DeskSection>(initialSection);
@@ -269,16 +292,17 @@ NavigatorState? currentSectionNavigator(WidgetRef ref) => ref
 /// the Ctrl+letter family (A24).
 void selectSection(WidgetRef ref, DeskSection section) {
   final unsaved = ref.read(unsavedEditProvider);
-  if (unsaved != null && section != ref.read(selectedSectionProvider)) {
+  if (unsaved != null) {
     // A switch drops the section's pages, and the text with them (F5): the
-    // macOS menu takes Ctrl+S (Sprawy) before the editor sees it.
+    // macOS menu takes Ctrl+S (Sprawy) before the editor sees it. So does
+    // the section shown, going back to its first screen (Z8 D3).
     ref.read(scaffoldMessengerKeyProvider).currentState
       ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             'Najpierw zapisz albo zakończ edycję: $unsaved. '
-            'Zmiany przepadłyby przy zmianie sekcji.',
+            'Zmiany przepadłyby przy przejściu do sekcji.',
           ),
         ),
       );
@@ -352,9 +376,11 @@ bool goBack(WidgetRef ref) {
   final navigator = currentSectionNavigator(ref);
   if (navigator != null && navigator.canPop()) {
     // ⌘] opens the page again, once it is really left (Z2 D8).
-    final page = pageRequestOf(topRoute(navigator))?.lasting;
-    navigator.maybePop().then((left) {
-      if (left && page != null) forward._add(ForwardPage(page));
+    final route = topRoute(navigator);
+    final page = pageRequestOf(route)?.lasting;
+    navigator.maybePop().then((_) {
+      // Still there when it asks about its unsaved edits first.
+      if (page != null && !(route?.isActive ?? false)) forward._add(ForwardPage(page));
     });
     return true;
   }

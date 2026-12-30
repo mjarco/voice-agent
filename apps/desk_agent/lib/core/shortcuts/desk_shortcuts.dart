@@ -78,6 +78,9 @@ enum DeskCommand {
   /// open the row under the cursor in a new tab (Z2 D10).
   submit,
 
+  /// ⌘S: save what the page shown has unsaved (Z8 D3), wherever the cursor is.
+  save,
+
   /// ⌘Z outside a text field: the "Cofnij" of the last action's message
   /// (A29). In a text field ⌘Z stays the field's own undo.
   undo,
@@ -279,6 +282,15 @@ final List<DeskShortcut> deskShortcuts = [
     DeskIntent(DeskCommand.submit),
     'Zapisz formularz albo okno; na wierszu listy: otwórz w nowej zakładce',
     DeskShortcutGroup.section,
+  ),
+  // Not in the menu, which would take the key before the pages with their
+  // own ⌘S (a file, a note, a pin).
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyS, meta: true, includeRepeats: false),
+    DeskIntent(DeskCommand.save),
+    'Zapisz zmiany (zadanie, plik, notatka, pinezka)',
+    DeskShortcutGroup.section,
+    inMenu: false,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.keyR, meta: true),

@@ -9,6 +9,7 @@ import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
@@ -193,10 +194,10 @@ void main() {
         final repo = FakeRoutinesRepository()..detail = meals();
         await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
         expect(find.text('Kroki · 1 z 2'), findsOneWidget);
-        await tester.tap(find.text('podgrzać bigos'));
+        await tester.tap(find.byKey(const Key('step-tick-0')));
         await tester.pumpAndSettle();
         expect(find.text('Kroki · 2 z 2'), findsOneWidget);
-        await tester.tap(find.text('ugotować kaszę'));
+        await tester.tap(find.byKey(const Key('step-tick-1')));
         await tester.pumpAndSettle();
         expect(find.text('Kroki · 1 z 2'), findsOneWidget);
         expect(repo.calls, containsAllInOrder(['tick s1 null', 'untick s2 null']));
@@ -244,7 +245,7 @@ void main() {
           ..detail = meals(stepsFor: '2026-12-31');
         await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
         expect(find.text('Kroki · na 2026-12-31 · 1 z 2'), findsOneWidget);
-        await tester.tap(find.text('podgrzać bigos'));
+        await tester.tap(find.byKey(const Key('step-tick-0')));
         await tester.pumpAndSettle();
         expect(repo.calls, contains('tick s1 2026-12-31'));
       });
@@ -267,6 +268,8 @@ void main() {
             RoutineDetailScreen(key: UniqueKey(), routineId: 'r1'),
           );
           await tester.tap(find.text('podgrzać bigos'));
+          final box = find.byKey(const Key('step-tick-0'));
+          if (box.evaluate().isNotEmpty) await tester.tap(box);
           await tester.pumpAndSettle();
           expect(repo.calls, isNot(contains(startsWith('tick'))));
         }
@@ -280,7 +283,7 @@ void main() {
           ..detail = meals()
           ..actionError = RoutineNotFoundException('no such step');
         await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
-        await tester.tap(find.text('podgrzać bigos'));
+        await tester.tap(find.byKey(const Key('step-tick-0')));
         await tester.pumpAndSettle();
         expect(find.text('Nie zapisano: no such step'), findsOneWidget);
         expect(find.text('Kroki · 1 z 2'), findsOneWidget);
@@ -344,48 +347,44 @@ void main() {
         expect(focused(1), isTrue);
       });
 
-      testWidgets('read slowly, the form does not open over another page, and '
-          'closed it does not come back (Z7 D6)', (tester) async {
-        final repo = FakeRoutinesRepository()
-          ..detail = sampleRoutine(id: 'r1', name: 'Posiłki')
-          ..detailGate = Completer<void>();
-        await _pump(
-          tester,
-          repo,
-          const RoutineDetailScreen(routineId: 'r1', edit: true),
-          settle: false,
-        );
-        final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
-        nav.push(
-          MaterialPageRoute<void>(builder: (_) => const Text('ustawienia')),
-        );
-        // The page under it still shows its spinner.
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-        repo.detailGate!.complete();
-        await tester.pumpAndSettle();
-        expect(find.text('ustawienia'), findsOneWidget);
-        expect(find.byType(RoutineFormScreen), findsNothing);
-        nav.pop();
-        await tester.pumpAndSettle();
-        expect(find.byType(RoutineFormScreen), findsNothing);
-      });
-
-      testWidgets('opened for editing it shows the form at once (Z7 D1)', (
+      testWidgets('opened for editing it has the cursor in the name; read '
+          'slowly under another page it does not take it (Z8 D2)', (
         tester,
       ) async {
-        final repo = FakeRoutinesRepository()
-          ..detail = sampleRoutine(id: 'r1', name: 'Posiłki');
-        await _pump(
-          tester,
-          repo,
-          const RoutineDetailScreen(routineId: 'r1', edit: true),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(RoutineFormScreen), findsOneWidget);
+        bool named() => tester
+            .widget<TextField>(find.byKey(const Key('routine-name')))
+            .focusNode!
+            .hasFocus;
+        for (final covered in [false, true]) {
+          final repo = FakeRoutinesRepository()
+            ..detail = sampleRoutine(id: 'r1', name: 'Posiłki')
+            ..detailGate = Completer<void>();
+          await _pump(
+            tester,
+            repo,
+            RoutineDetailScreen(key: UniqueKey(), routineId: 'r1', edit: true),
+            settle: false,
+          );
+          final nav = tester.state<NavigatorState>(
+            find.byType(Navigator).first,
+          );
+          if (covered) {
+            nav.push(
+              MaterialPageRoute<void>(builder: (_) => const Text('ustawienia')),
+            );
+          }
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          repo.detailGate!.complete();
+          await tester.pumpAndSettle();
+          if (covered) nav.pop();
+          await tester.pumpAndSettle();
+          expect(named(), !covered);
+          await tester.pumpWidget(const SizedBox());
+        }
       });
 
-      testWidgets('the form keeps the ids, takes a recipe and drops one', (
+      testWidgets('a save keeps the ids, takes a recipe and drops one', (
         tester,
       ) async {
         final repo = FakeRoutinesRepository()
@@ -404,26 +403,25 @@ void main() {
         await _pump(
           tester,
           repo,
-          const RoutineFormScreen(editId: 'r1'),
+          const RoutineDetailScreen(routineId: 'r1'),
           overrides: [dietRepositoryProvider.overrideWithValue(diet)],
         );
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('routine-step-2')),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Przepis z nazwy: Bigos'), findsOneWidget);
-        expect(find.text('Przepis: Bigos'), findsOneWidget);
+        Future<void> menu(int i, String item) async {
+          await tester.tap(find.byKey(Key('routine-step-menu-$i')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(item));
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('Bigos'), findsNWidgets(2));
         await tester.enterText(find.byKey(const Key('routine-step-0')), 'obiad');
         await tester.pump();
-        expect(find.text('Przepis z nazwy: Bigos'), findsNothing);
-        await tester.tap(find.byKey(const Key('routine-step-unlink-1')));
-        await tester.pump();
-        await tester.tap(find.byKey(const Key('routine-step-recipe-2')));
-        await tester.pumpAndSettle();
+        expect(find.text('Bigos'), findsOneWidget);
+        await menu(1, 'Odłącz przepis');
+        await menu(2, 'Połącz z przepisem');
         await tester.tap(find.text('Zupa krem'));
         await tester.pumpAndSettle();
-        expect(find.text('Przepis: Zupa krem'), findsOneWidget);
+        expect(find.text('Zupa krem'), findsOneWidget);
         await tester.tap(find.byKey(const Key('routine-save')));
         await tester.pumpAndSettle();
         expect(repo.lastPatch!.toMap(), {
@@ -453,15 +451,13 @@ void main() {
             ),
           ],
         );
-      await _pump(tester, repo, const RoutineFormScreen(editId: 'r1'));
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('routine-step-0')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.byKey(const Key('routine-step-unlink-0')));
-      await tester.pump();
-      expect(find.text('Przepis z nazwy: Bigos'), findsOneWidget);
+      await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await tester.tap(find.byKey(const Key('routine-step-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Odłącz przepis'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bigos'), findsOneWidget);
+      expect(find.byKey(const Key('routine-save')), findsOneWidget);
     });
 
     testWidgets('archive asks first', (tester) async {
@@ -562,7 +558,7 @@ void main() {
       expect(repo.lastInput!.term, isA<SomedayTerm>());
     });
 
-    testWidgets('an edit fills the form and the owed-day dialog resolves it', (
+    testWidgets('an edit of the term asks about the owed day and resolves it', (
       tester,
     ) async {
       final repo = FakeRoutinesRepository()
@@ -580,10 +576,13 @@ void main() {
           ),
           sampleRoutine(id: 'r1', name: 'Rachunki'),
         ]);
-      await _pump(tester, repo, const RoutineFormScreen(editId: 'r1'));
+      await _pump(tester, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await tester.tap(find.byKey(const Key('routine-term')));
+      await tester.pumpAndSettle();
       expect(find.text('Rachunki'), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('routine-monthday')), '15');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('routine-save')));
       await tester.pumpAndSettle();
       expect(find.text('Zostało otwarte wystąpienie'), findsOneWidget);
@@ -594,6 +593,7 @@ void main() {
         'edit r1',
         'resolve r1 2026-12-10 done',
         'edit r1',
+        'detail r1',
       ]);
       expect(
         (repo.lastPatch!.term as RecurringTerm).rrule,
@@ -601,4 +601,271 @@ void main() {
       );
     });
   });
+
+  group('editing on the page (Z8)', () {
+    Finder key(String k) => find.byKey(Key(k));
+    String text(WidgetTester t, String k) =>
+        t.widget<TextField>(key(k)).controller!.text;
+    Routine task({
+      String name = 'Hydraulik',
+      String? description = 'Długa 5',
+      List<RoutineStep> steps = const [
+        RoutineStep(id: 's1', text: 'zadzwonić', sortOrder: 0),
+      ],
+      bool ended = false,
+    }) => sampleRoutine(
+      id: 'r1',
+      name: name,
+      dueOn: '2026-12-30',
+      description: description,
+      steps: steps,
+      ended: ended,
+    );
+    String? unsaved(WidgetTester t) => ProviderScope.containerOf(
+      t.element(find.byType(RoutineDetailScreen)),
+    ).read(unsavedEditProvider);
+
+    /// The page over another one, so it can be left.
+    Future<void> open(WidgetTester t, FakeRoutinesRepository repo) async {
+      await _pump(t, repo, const DeskKeys(child: _Under()));
+      await t.tap(find.text('otwórz'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Zapisz shows once something changed; ⌘S sends only that, '
+        'also with the cursor in no field', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(
+        t,
+        repo,
+        const DeskKeys(child: RoutineDetailScreen(routineId: 'r1')),
+      );
+      expect(key('routine-save'), findsNothing);
+      await press(t, LogicalKeyboardKey.keyS, meta: true);
+      expect(repo.calls, isNot(contains('edit r1')));
+
+      await t.enterText(key('routine-description'), 'Długa 5\npiec');
+      await t.pump();
+      expect(key('routine-save'), findsOneWidget);
+      expect(unsaved(t), 'Hydraulik');
+      await press(t, LogicalKeyboardKey.escape);
+      repo
+        ..saveAnswers.add(task(description: 'Długa 5\npiec'))
+        ..detail = task(description: 'Długa 5\npiec');
+      await press(t, LogicalKeyboardKey.keyS, meta: true);
+      await t.pumpAndSettle();
+      expect(repo.lastPatch!.toMap(), {'description': 'Długa 5\npiec'});
+      expect(key('routine-save'), findsNothing);
+      expect(unsaved(t), isNull);
+      expect(text(t, 'routine-description'), 'Długa 5\npiec');
+    });
+
+    testWidgets('a change taken back is no change', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.enterText(key('routine-name'), 'Inny');
+      await t.pump();
+      expect(key('routine-save'), findsOneWidget);
+      await t.enterText(key('routine-name'), 'Hydraulik');
+      await t.pump();
+      expect(key('routine-save'), findsNothing);
+    });
+
+    testWidgets('a step ticked and a change made elsewhere leave the unsaved '
+        'text; the save does not undo that change', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.enterText(key('routine-description'), 'mój tekst');
+      await t.pump();
+      repo.detail = task(name: 'Hydraulik z czatu');
+      await t.tap(key('step-tick-0'));
+      await t.pumpAndSettle();
+      expect(find.text('Kroki · 1 z 1'), findsOneWidget);
+      expect(text(t, 'routine-description'), 'mój tekst');
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(repo.lastPatch!.toMap(), {'description': 'mój tekst'});
+      // Nothing unsaved any more: what the chat wrote shows.
+      expect(text(t, 'routine-name'), 'Hydraulik z czatu');
+    });
+
+    testWidgets('a refused save keeps the text and says why', (t) async {
+      final repo = FakeRoutinesRepository()
+        ..detail = task()
+        ..saveAnswers.add(RoutineNameTakenException('nazwa zajęta'));
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.enterText(key('routine-name'), 'Piec');
+      await t.pump();
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(find.text('nazwa zajęta'), findsOneWidget);
+      expect(text(t, 'routine-name'), 'Piec');
+      expect(key('routine-save'), findsOneWidget);
+      await t.enterText(key('routine-name'), '');
+      await t.pump();
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(find.text('Podaj nazwę.'), findsOneWidget);
+    });
+
+    testWidgets('leaving with unsaved text asks: back to it, dropped, or '
+        'saved', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await open(t, repo);
+      Future<void> leave(String answer) async {
+        await t.enterText(key('routine-name'), 'Piec');
+        await t.pump();
+        await press(t, LogicalKeyboardKey.escape);
+        await press(t, LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        expect(key('routine-unsaved'), findsOneWidget);
+        await t.tap(
+          find.descendant(
+            of: key('routine-unsaved'),
+            matching: find.text(answer),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      await leave('Wróć');
+      expect(text(t, 'routine-name'), 'Piec');
+      await leave('Odrzuć');
+      expect(find.byType(RoutineDetailScreen), findsNothing);
+      expect(repo.calls, isNot(contains('edit r1')));
+
+      await t.tap(find.text('otwórz'));
+      await t.pumpAndSettle();
+      expect(text(t, 'routine-name'), 'Hydraulik');
+      repo.saveAnswers.add(task(name: 'Piec'));
+      await leave('Zapisz');
+      expect(repo.lastPatch!.toMap(), {'name': 'Piec'});
+      expect(find.byType(RoutineDetailScreen), findsNothing);
+    });
+
+    testWidgets('the section shown, picked again, does not drop unsaved text', (
+      t,
+    ) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await open(t, repo);
+      await t.enterText(key('routine-name'), 'Piec');
+      await t.pump();
+      await press(t, LogicalKeyboardKey.digit1, meta: true);
+      await t.pumpAndSettle();
+      expect(text(t, 'routine-name'), 'Piec');
+      await t.tap(key('routine-discard'));
+      await t.pumpAndSettle();
+      await press(t, LogicalKeyboardKey.digit1, meta: true);
+      await t.pumpAndSettle();
+      expect(find.byType(RoutineDetailScreen), findsNothing);
+    });
+
+    test('a page saved over another with its own edit leaves that one '
+        'guarded', () {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      final edits = c.read(unsavedEditsProvider.notifier);
+      markUnsaved(edits, 'a', 'Zadanie A');
+      markUnsaved(edits, 'b', 'Zadanie B');
+      expect(c.read(unsavedEditProvider), 'Zadanie B');
+      markUnsaved(edits, 'b', null);
+      expect(c.read(unsavedEditProvider), 'Zadanie A');
+      markUnsaved(edits, 'a', null);
+      expect(c.read(unsavedEditProvider), isNull);
+    });
+
+    testWidgets('Zrobione asks about unsaved text first', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.enterText(key('routine-description'), 'mój tekst');
+      await t.pump();
+      await t.tap(key('routine-done'));
+      await t.pumpAndSettle();
+      expect(repo.calls, isNot(contains(startsWith('resolve'))));
+      repo.saveAnswers.add(task(description: 'mój tekst'));
+      await t.tap(key('routine-unsaved-save'));
+      await t.pumpAndSettle();
+      expect(
+        repo.calls,
+        containsAllInOrder(['edit r1', 'resolve r1 null done']),
+      );
+    });
+
+    testWidgets('steps are added, written and removed in place', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.tap(key('routine-add-step'));
+      await t.pumpAndSettle();
+      // An empty row is not a change yet.
+      expect(key('routine-save'), findsNothing);
+      await t.enterText(key('routine-step-1'), 'umówić dzień');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(key('routine-step-2'), findsOneWidget);
+      await t.tap(key('routine-step-menu-0'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Usuń krok'));
+      await t.pumpAndSettle();
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(repo.lastPatch!.toMap(), {
+        'steps': ['umówić dzień'],
+      });
+    });
+
+    testWidgets('an older personal-agent: no description to write', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task(description: null);
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      expect(key('routine-name'), findsOneWidget);
+      expect(key('routine-description'), findsNothing);
+    });
+
+    testWidgets('one that ended is only shown', (t) async {
+      final repo = FakeRoutinesRepository()..detail = task(ended: true);
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      expect(key('routine-name'), findsNothing);
+      expect(key('routine-step-0'), findsNothing);
+      expect(key('routine-add-step'), findsNothing);
+      expect(find.text('Długa 5'), findsOneWidget);
+    });
+
+    testWidgets('a new one is created with its description', (t) async {
+      final repo = FakeRoutinesRepository();
+      await _pump(t, repo, const RoutineFormScreen());
+      await t.enterText(key('routine-name'), 'Strych');
+      await t.enterText(key('routine-description'), 'klucz u sąsiada');
+      await t.tap(find.text('Kiedyś'));
+      await t.pump();
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(
+        repo.lastInput!.toCreateMap()['description'],
+        'klucz u sąsiada',
+      );
+    });
+  });
+}
+
+class _Under extends ConsumerWidget {
+  const _Under();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final section = ref.watch(selectedSectionProvider);
+    return Navigator(
+      key: ref.watch(sectionNavigatorKeysProvider)[section],
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        builder: (context) => Center(
+          child: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const RoutineDetailScreen(routineId: 'r1'),
+              ),
+            ),
+            child: const Text('otwórz'),
+          ),
+        ),
+      ),
+    );
+  }
 }

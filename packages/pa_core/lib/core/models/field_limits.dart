@@ -20,6 +20,9 @@ abstract final class PaLimits {
   /// A commitment's (routine's, task's) name (`routine.MaxNameRunes`).
   static const commitmentName = 120;
 
+  /// A commitment's description (`routine.MaxDescriptionRunes`).
+  static const commitmentDescription = 4000;
+
   /// A meal's or a recipe's name (`diet.MaxNameRunes`).
   static const dietName = 120;
 

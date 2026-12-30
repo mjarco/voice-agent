@@ -98,6 +98,7 @@ class DeskCommands {
       DeskCommand.newOther =>
         _targets.resolve((s) => s.scope.onNewOther) != null,
       DeskCommand.edit => _edit != null,
+      DeskCommand.save => _targets.resolve((s) => s.scope.onSave) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
             _pageFields.isNotEmpty,
@@ -297,6 +298,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onNewOther)?.call();
       case DeskCommand.edit:
         _edit?.call();
+      case DeskCommand.save:
+        _targets.resolve((s) => s.scope.onSave)?.call();
       case DeskCommand.focusField:
         _focusField();
       case DeskCommand.submit:
@@ -452,6 +455,8 @@ class DeskCommands {
           keys(DeskCommand.edit),
           _targets.list?.current != null ? 'Edytuj wiersz' : 'Edytuj',
         ),
+      if (_targets.resolve((s) => s.scope.onSave) != null)
+        (keys(DeskCommand.save), 'Zapisz zmiany'),
       if (_targets.resolve(
             (s) => s.scope.onNewOther == null
                 ? null

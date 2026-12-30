@@ -16,7 +16,7 @@ void main() {
   group('RoutineFormController', () {
     test('a new routine is created with the input', () async {
       final repo = FakeRoutinesRepository();
-      final c = RoutineFormController(repo, null, clock: _clock);
+      final c = RoutineFormController(repo, clock: _clock);
       await c.save(_input);
       expect(repo.calls, ['create']);
       expect(repo.lastInput!.name, 'Podlać kwiaty');
@@ -30,7 +30,7 @@ void main() {
           ..saveAnswers.add(
             sampleRoutine(name: 'Podlać kwiaty', existing: true),
           );
-        final c = RoutineFormController(repo, null, clock: _clock);
+        final c = RoutineFormController(repo, clock: _clock);
         await c.save(_input);
         expect(c.current.saved, isNull);
         expect(c.current.errorField, RoutineFormField.name);
@@ -43,18 +43,17 @@ void main() {
       expect(_input.toCreateMap()['source'], 'phone');
     });
 
-    test('an edit with nothing changed sends nothing', () async {
+    test('an edit with nothing changed sends nothing and counts as saved', () async {
       final repo = FakeRoutinesRepository()
         ..detail = sampleRoutine(
           id: 'r1',
           name: 'Podlać kwiaty',
           rrule: 'FREQ=WEEKLY;BYDAY=MO',
         );
-      final c = RoutineFormController(repo, 'r1', clock: _clock);
-      await Future<void>.delayed(Duration.zero);
-      await c.save(_input);
-      expect(repo.calls, ['detail r1']);
-      expect(c.current.error, 'Nic się nie zmieniło.');
+      final c = RoutineFormController(repo, clock: _clock);
+      await c.save(_input, old: repo.detail);
+      expect(repo.calls, isEmpty);
+      expect(c.current.saved, same(repo.detail));
     });
 
     test(
@@ -70,15 +69,13 @@ void main() {
             ),
             sampleRoutine(id: 'r1', name: 'Podlać kwiaty'),
           ]);
-        final c = RoutineFormController(repo, 'r1', clock: _clock);
-        await Future<void>.delayed(Duration.zero);
-        await c.save(_input);
+        final c = RoutineFormController(repo, clock: _clock);
+          await c.save(_input, old: repo.detail);
         expect(c.current.overdueDay, '2026-12-21');
         expect(c.current.saved, isNull);
 
         await c.resolveOverdue(OccurrenceStatus.skipped);
         expect(repo.calls, [
-          'detail r1',
           'edit r1',
           'resolve r1 2026-12-21 skipped',
           'edit r1',
@@ -98,9 +95,8 @@ void main() {
             scheduledFor: '2026-12-21',
           ),
         );
-      final c = RoutineFormController(repo, 'r1', clock: _clock);
-      await Future<void>.delayed(Duration.zero);
-      await c.save(_input);
+      final c = RoutineFormController(repo, clock: _clock);
+      await c.save(_input, old: repo.detail);
       c.dismissOverdue();
       expect(c.current.overdueDay, isNull);
       await c.resolveOverdue(OccurrenceStatus.done);
@@ -110,7 +106,7 @@ void main() {
     test('an invalid rule with a last day marks the last day', () async {
       final repo = FakeRoutinesRepository()
         ..saveAnswers.add(RoutineInvalidRRuleException('no day left'));
-      final c = RoutineFormController(repo, null, clock: _clock);
+      final c = RoutineFormController(repo, clock: _clock);
       await c.save(
         const RoutineInput(
           name: 'x',

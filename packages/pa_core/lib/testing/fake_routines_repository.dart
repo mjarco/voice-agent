@@ -24,6 +24,7 @@ Routine sampleRoutine({
   bool existing = false,
   DateTime? updatedAt,
   Nature? nature,
+  String? description = '',
 }) {
   final k = kind ??
       (dueOn != null ? RoutineKind.oneOff : RoutineKind.recurring);
@@ -31,6 +32,7 @@ Routine sampleRoutine({
     id: id,
     name: name,
     nature: nature,
+    description: description,
     kind: k,
     rrule: k == RoutineKind.recurring ? rrule : '',
     dueOn: dueOn,

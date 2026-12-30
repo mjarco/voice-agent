@@ -12,6 +12,7 @@ class RoutinePatch {
     this.stepInputs,
     this.missed,
     this.lastDay,
+    this.description,
   });
 
   /// End after [day] (`YYYY-MM-DD`): the last day a recurring routine occurs.
@@ -22,6 +23,7 @@ class RoutinePatch {
         steps = null,
         stepInputs = null,
         missed = null,
+        description = null,
         lastDay = (value: day);
 
   final String? name;
@@ -34,12 +36,16 @@ class RoutinePatch {
   final RoutineMissed? missed;
   final ({String? value})? lastDay;
 
+  /// The whole new text; empty takes it off.
+  final String? description;
+
   bool get isEmpty =>
       name == null &&
       term == null &&
       startTime == null &&
       steps == null &&
       missed == null &&
+      description == null &&
       lastDay == null;
 
   /// Whether personal-agent counts this as a change of the schedule: such an
@@ -50,6 +56,7 @@ class RoutinePatch {
   Map<String, dynamic> toMap() => {
         if (name != null) 'name': name,
         if (term != null) 'term': term!.toMap(),
+        if (description != null) 'description': description,
         if (startTime != null) 'start_time': startTime!.value,
         if (steps != null)
           'steps': stepInputs?.map((s) => s.toJson()).toList() ?? steps,
@@ -109,6 +116,12 @@ class RoutinePatch {
       term: termChanged ? term : null,
       startTime:
           input.startTime != old.startTime ? (value: input.startTime) : null,
+      // Not to a server that keeps none: it would drop the text unsaid.
+      description: old.description != null &&
+              input.description != null &&
+              input.description != old.description
+          ? input.description
+          : null,
       steps: stepsChanged ? input.steps : null,
       stepInputs: stepsChanged ? sent : null,
       missed: missed,
