@@ -43,7 +43,10 @@ void main() {
     final items = leaves(menus);
     for (final s in deskShortcuts) {
       // A menu would take a plain letter from a text field (Z7 D1).
-      if (s.intent.byLetter || s.intent.command == DeskCommand.edit) {
+      // It would take ⌘S from the pages with their own (Z8 D3).
+      if (s.intent.byLetter ||
+          s.intent.command == DeskCommand.edit ||
+          s.intent.command == DeskCommand.save) {
         expect(items.where((e) => e.$2.shortcut == s.activator), isEmpty);
         continue;
       }

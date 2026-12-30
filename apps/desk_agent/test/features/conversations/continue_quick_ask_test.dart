@@ -187,7 +187,7 @@ void main() {
     addTearDown(container.dispose);
     final tabs = container.read(deskTabsProvider);
     final editing = tabs.active;
-    editing.container.read(unsavedEditProvider.notifier).state = 'notatki.md';
+    editing.container.read(unsavedEditsProvider.notifier).state = {'page': 'notatki.md'};
     editing.container.read(selectedSectionProvider.notifier).state =
         DeskSection.pliki;
     await t.pumpWidget(

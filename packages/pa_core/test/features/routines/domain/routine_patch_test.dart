@@ -267,4 +267,39 @@ void main() {
           'archived');
     });
   });
+
+  group('description (personal-agent ADR-CORE-164)', () {
+    RoutineInput input(String? description) => RoutineInput(
+          name: 'Morning routine',
+          term: const RecurringTerm('FREQ=DAILY'),
+          description: description,
+        );
+    Map<String, dynamic> patch(String? old, String? now) =>
+        RoutinePatch.between(sampleRoutine(description: old), input(now),
+                today: '2026-12-30')
+            .toMap();
+
+    test('is sent only when it changed, whole, and empty to take it off', () {
+      expect(patch('a', 'a\nb'), {'description': 'a\nb'});
+      expect(patch('a', ''), {'description': ''});
+      expect(patch('a', 'a'), isEmpty);
+    });
+
+    test('a form without it, or a server without it, sends nothing', () {
+      expect(patch('a', null), isEmpty);
+      expect(patch(null, 'b'), isEmpty);
+    });
+
+    test('a create sends one that is not empty', () {
+      expect(input('a').toCreateMap()['description'], 'a');
+      expect(input('').toCreateMap().containsKey('description'), isFalse);
+    });
+
+    test('a routine keeps it over toMap, and none from an older server', () {
+      final r = sampleRoutine(description: 'a\nb');
+      expect(Routine.fromMap(r.toMap()).description, 'a\nb');
+      final old = sampleRoutine(description: null).toMap();
+      expect(Routine.fromMap(old).description, isNull);
+    });
+  });
 }

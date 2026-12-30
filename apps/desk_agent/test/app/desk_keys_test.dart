@@ -363,8 +363,9 @@ void main() {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
     // The sections' digits and letters, then the rest (⌘⇧N among them); the
-    // tabs' five (Z2 D7), ⌘] (D8), ← → of Agenda (Z4), and C and E (Z7).
-    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2 + 2);
+    // tabs' five (Z2 D7), ⌘] (D8), ← → of Agenda (Z4), C and E (Z7), and
+    // ⌘S (Z8).
+    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2 + 2 + 1);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
@@ -375,6 +376,7 @@ void main() {
         DeskCommand.done,
         DeskCommand.delete,
         DeskCommand.submit,
+        DeskCommand.save,
         DeskCommand.copyItem,
         DeskCommand.newTab,
         DeskCommand.closeTab,

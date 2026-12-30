@@ -466,7 +466,7 @@ class _FilePageState extends ConsumerState<FilePage> {
     super.initState();
     _editing = widget.edit;
     markVisited(ref, _path);
-    _guard = ref.read(unsavedEditProvider.notifier);
+    _guard = ref.read(unsavedEditsProvider.notifier);
     _text.addListener(() {
       if (mounted) setState(() {});
       _markUnsaved();
@@ -474,7 +474,7 @@ class _FilePageState extends ConsumerState<FilePage> {
     _load();
   }
 
-  late final StateController<String?> _guard;
+  late final StateController<Map<Object, String>> _guard;
   bool _marked = false;
 
   /// Tells the shell this page holds unsaved text, so a section switch does
@@ -484,7 +484,7 @@ class _FilePageState extends ConsumerState<FilePage> {
     if (dirty == _marked) return;
     _marked = dirty;
     // Not during a build or a dispose: a provider is not changed there.
-    Future.microtask(() => _guard.state = dirty ? _name : null);
+    Future.microtask(() => markUnsaved(_guard, this, dirty ? _name : null));
   }
 
   @override
@@ -495,7 +495,7 @@ class _FilePageState extends ConsumerState<FilePage> {
 
   @override
   void dispose() {
-    if (_marked) Future.microtask(() => _guard.state = null);
+    if (_marked) Future.microtask(() => markUnsaved(_guard, this, null));
     _text.dispose();
     super.dispose();
   }

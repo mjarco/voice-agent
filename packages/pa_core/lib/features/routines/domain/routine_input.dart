@@ -81,6 +81,7 @@ class RoutineInput {
     this.missed = RoutineMissed.lapses,
     this.steps = const [],
     this.stepInputs,
+    this.description,
   });
 
   final String name;
@@ -96,6 +97,10 @@ class RoutineInput {
   /// them; null sends the texts alone, which personal-agent matches by text.
   final List<RoutineStepInput>? stepInputs;
 
+  /// Text of several lines; null from a form that does not hold it, so an
+  /// edit leaves it as it is.
+  final String? description;
+
   /// The body of `POST /routines`. A recurring routine's last day goes into
   /// the rule as UNTIL, the way personal-agent stores it, since a create
   /// takes no `last_day`.
@@ -104,6 +109,7 @@ class RoutineInput {
     return {
       'name': name,
       'start_time': startTime,
+      if (description?.isNotEmpty ?? false) 'description': description,
       'steps': stepInputs?.map((s) => s.toJson()).toList() ?? steps,
       'source': 'phone',
       ...switch (term) {

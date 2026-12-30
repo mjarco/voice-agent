@@ -63,20 +63,13 @@ class RoutinesScreen extends ConsumerWidget {
   }
 }
 
-/// Opens the form ([editId] null: a new one) and, after a save, reads the
-/// list again. Returns the saved routine.
-Future<Routine?> openRoutineForm(
-  BuildContext context,
-  WidgetRef ref, {
-  String? editId,
-}) async {
+/// Opens the form of a new one and, after a save, reads the list again.
+/// Returns the saved routine.
+Future<Routine?> openRoutineForm(BuildContext context, WidgetRef ref) async {
   final saved = await Navigator.of(context).push<Routine>(
-    MaterialPageRoute(builder: (_) => RoutineFormScreen(editId: editId)),
+    MaterialPageRoute(builder: (_) => const RoutineFormScreen()),
   );
-  if (saved != null) {
-    ref.invalidate(routinesProvider);
-    if (editId != null) ref.invalidate(routineDetailProvider(editId));
-  }
+  if (saved != null) ref.invalidate(routinesProvider);
   return saved;
 }
 

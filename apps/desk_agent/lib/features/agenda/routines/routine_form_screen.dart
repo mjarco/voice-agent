@@ -2,115 +2,40 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/features/routines/domain/routine_form_state.dart';
-import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
+import 'package:desk_agent/features/agenda/routines/routine_draft.dart';
+import 'package:desk_agent/features/agenda/routines/routine_fields.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart';
-import 'package:desk_agent/features/agenda/routines/routine_words.dart';
 import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
-import 'package:desk_agent/core/text_limit.dart';
-import 'package:pa_core/core/models/field_limits.dart';
-import 'package:flutter/services.dart';
 
-/// One step in the form: what it was, so its ticks stay with it, and its
-/// recipe.
-class _StepField {
-  _StepField({
-    String text = '',
-    this.id,
-    this.recipeId,
-    this.recipeName,
-    this.named,
-  }) : text = TextEditingController(text: text),
-       _namedIn = text;
-
-  factory _StepField.of(RoutineStep s) {
-    final set = s.recipeId != null && s.recipeId == s.recipe?.id;
-    return _StepField(
-      text: s.text,
-      id: s.id,
-      recipeId: s.recipeId,
-      recipeName: set ? s.recipe!.name : null,
-      named: set ? null : s.recipe?.name,
-    );
-  }
-
-  final TextEditingController text;
-  final String? id;
-
-  /// The recipe set on the step and its name, null when it is gone.
-  String? recipeId;
-  String? recipeName;
-
-  /// The recipe named in the text [_namedIn], with none set: it opens by
-  /// itself, so taking a set one off leaves it.
-  String? named;
-  String _namedIn;
-
-  String? get recipeLine => recipeId != null
-      ? 'Przepis: ${recipeName ?? 'już go nie ma'}'
-      : named != null && text.text == _namedIn
-      ? 'Przepis z nazwy: $named'
-      : null;
-
-  void unlink() {
-    final name = recipeName;
-    if (name != null &&
-        text.text.toLowerCase().contains(name.toLowerCase())) {
-      named = name;
-      _namedIn = text.text;
-    }
-    recipeId = null;
-    recipeName = null;
-  }
-
-  final focus = FocusNode();
-
-  void dispose() {
-    text.dispose();
-    focus.dispose();
-  }
-}
-
-/// The form of a routine or task (A10): every field of the phone's and the
-/// web's form — name; recurring / once / some day; the schedule (every day,
-/// chosen weekdays, every N weeks, a day of the month) or the day and its
-/// window; the hour; the last day; what happens to a missed day; the steps.
-/// [editId] null makes a new one. Pops with the saved routine.
+/// The form of a new routine or task (A10): every field of the phone's and
+/// the web's form — name; description; recurring / once / some day; the
+/// schedule or the day and its window; the hour; the last day; what happens
+/// to a missed day; the steps. One that exists is edited on its own page
+/// (Z8 D2). Pops with the saved routine.
 class RoutineFormScreen extends ConsumerStatefulWidget {
-  const RoutineFormScreen({super.key, this.editId});
-
-  final String? editId;
+  const RoutineFormScreen({super.key});
 
   @override
   ConsumerState<RoutineFormScreen> createState() => _RoutineFormScreenState();
 }
 
 class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
-  final _name = TextEditingController();
-  final _interval = TextEditingController(text: '2');
-  final _monthday = TextEditingController();
-  final List<_StepField> _steps = [];
+  final _draft = RoutineDraft()
+    ..steps.add(StepField())
+    ..begin();
 
-  bool _filled = false;
-  RoutineKind _type = RoutineKind.recurring;
-  String? _unknownRRule;
-  RoutineScheduleKind? _kind = RoutineScheduleKind.daily;
-  final Set<String> _days = {};
-  DateTime? _dueOn;
-  TimeWindow _dueWindow = TimeWindow.day;
-  TimeOfDay? _time;
-  DateTime? _lastDay;
-  RoutineMissed _missed = RoutineMissed.lapses;
-  bool _missedTouched = false;
   /// The kind, importance and answers of a new one, said before it exists; an
   /// existing one is corrected on its page.
   Nature _nature = const Nature();
@@ -118,9 +43,6 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   /// Every answer typed, by key: another kind and back keeps them.
   final Map<String, String> _answers = {};
   String? _validation;
-  RoutineFormField? _invalid;
-
-  bool get _isEdit => widget.editId != null;
 
   DateTime get _today {
     final now = ref.read(routinesClockProvider)();
@@ -128,244 +50,59 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   }
 
   RoutineFormController get _controller =>
-      ref.read(routineFormControllerProvider(widget.editId).notifier);
+      ref.read(routineFormControllerProvider(null).notifier);
+
+  late final StateController<Map<Object, String>> _unsaved = ref.read(
+    unsavedEditsProvider.notifier,
+  );
+  bool _marked = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (!_isEdit) {
-      _steps.add(_StepField());
-      _filled = true;
-    }
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    // As on the page of one that exists: a switch of sections or ⌘W does not
+    // drop what was written.
+    final dirty = _draft.dirty;
+    if (dirty == _marked) return;
+    _marked = dirty;
+    Future.microtask(
+      () => markUnsaved(_unsaved, this, dirty ? 'nowe zadanie' : null),
+    );
   }
 
   @override
   void dispose() {
-    _name.dispose();
-    _interval.dispose();
-    _monthday.dispose();
-    for (final c in _steps) {
-      c.dispose();
-    }
+    if (_marked) Future.microtask(() => markUnsaved(_unsaved, this, null));
+    _draft.dispose();
     super.dispose();
   }
 
-  void _fill(Routine r) {
-    _filled = true;
-    _name.text = r.name;
-    _type = r.kind;
-    _dueOn = parseRoutineDay(r.dueOn);
-    _dueWindow = r.dueWindow ?? TimeWindow.day;
-    final schedule = RoutineSchedule.parse(r.rrule);
-    if (!r.isRecurring) {
-      _kind = RoutineScheduleKind.daily;
-    } else if (schedule == null) {
-      _kind = null;
-      _unknownRRule = r.rrule;
-    } else {
-      _kind = schedule.kind;
-      _days
-        ..clear()
-        ..addAll(schedule.days);
-      if (schedule.kind == RoutineScheduleKind.weeks) {
-        _interval.text = '${schedule.interval}';
-      }
-      if (schedule.monthday != null) _monthday.text = '${schedule.monthday}';
-    }
-    _time = _parseTime(r.startTime);
-    // A last day already past (an ended routine) is not offered again.
-    final last = r.isRecurring ? parseRoutineDay(r.lastDay) : null;
-    _lastDay = last != null && !last.isBefore(_today) ? last : null;
-    if (r.isRecurring) {
-      _missed = r.missed;
-      _missedTouched = true;
-    }
-    _steps
-      ..clear()
-      ..addAll(r.steps.map(_StepField.of));
-    if (_steps.isEmpty) _steps.add(_StepField());
-  }
-
-  static TimeOfDay? _parseTime(String? hhmm) {
-    final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(hhmm ?? '');
-    if (m == null) return null;
-    return TimeOfDay(hour: int.parse(m[1]!), minute: int.parse(m[2]!));
-  }
-
-  static String _hhmm(TimeOfDay t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  void _touched(RoutineFormField field) {
-    if (_invalid == field) _invalid = null;
-    if (ref.read(routineFormControllerProvider(widget.editId)).errorField ==
-        field) {
-      _controller.clearErrorField();
-    }
-  }
-
-  void _setKind(RoutineScheduleKind? kind) {
-    setState(() {
-      _kind = kind;
-      _unknownRRule = null;
-      for (final f in [
-        RoutineFormField.schedule,
-        RoutineFormField.days,
-        RoutineFormField.interval,
-        RoutineFormField.monthday,
-      ]) {
-        _touched(f);
-      }
-      // A monthly routine waits, any other lapses, until the owner chooses.
-      if (!_missedTouched && kind != null) {
-        _missed = kind == RoutineScheduleKind.monthly
-            ? RoutineMissed.waits
-            : RoutineMissed.lapses;
-      }
-    });
-  }
-
-  (RoutineInput?, String?) _refuse(RoutineFormField field, String message) {
-    _invalid = field;
-    return (null, message);
-  }
-
-  /// The form as a [RoutineInput], or what to fix.
-  (RoutineInput?, String?) _input() {
-    _invalid = null;
-    final name = _name.text.trim();
-    if (name.isEmpty) return _refuse(RoutineFormField.name, 'Podaj nazwę.');
-    final startTime = _time == null ? null : _hhmm(_time!);
-    final stepInputs = [
-      for (final s in _steps)
-        if (s.text.text.trim().isNotEmpty)
-          RoutineStepInput(
-            id: s.id,
-            text: s.text.text.trim(),
-            recipeId: s.recipeId,
-          ),
-    ];
-    final steps = [for (final s in stepInputs) s.text];
-    switch (_type) {
-      case RoutineKind.oneOff:
-        final due = _dueOn;
-        if (due == null) {
-          return _refuse(RoutineFormField.dueOn, 'Wybierz dzień.');
-        }
-        return (
-          RoutineInput(
-            name: name,
-            term: OneOffTerm(formatRoutineDay(due), _dueWindow),
-            startTime: startTime,
-            steps: steps,
-            stepInputs: stepInputs,
-          ),
-          null,
-        );
-      case RoutineKind.someday:
-        return (
-          RoutineInput(
-            name: name,
-            term: const SomedayTerm(),
-            startTime: startTime,
-            steps: steps,
-            stepInputs: stepInputs,
-          ),
-          null,
-        );
-      case RoutineKind.recurring:
-        break;
-    }
-    final kind = _kind;
-    if (kind == null) {
-      return _refuse(RoutineFormField.schedule, 'Wybierz harmonogram.');
-    }
-    final days = routineWeekdays.where(_days.contains).toList();
-    RoutineSchedule schedule;
-    switch (kind) {
-      case RoutineScheduleKind.daily:
-        schedule = const RoutineSchedule.daily();
-      case RoutineScheduleKind.weekdays:
-        if (days.isEmpty) {
-          return _refuse(
-            RoutineFormField.days,
-            'Wybierz co najmniej jeden dzień tygodnia.',
-          );
-        }
-        schedule = RoutineSchedule.weekdays(days);
-      case RoutineScheduleKind.weeks:
-        if (days.isEmpty) {
-          return _refuse(
-            RoutineFormField.days,
-            'Wybierz co najmniej jeden dzień tygodnia.',
-          );
-        }
-        final n = int.tryParse(_interval.text.trim());
-        if (n == null || n < 2) {
-          return _refuse(
-            RoutineFormField.interval,
-            '„Co N tygodni” potrzebuje N od 2 wzwyż.',
-          );
-        }
-        schedule = RoutineSchedule.weeks(days, n);
-      case RoutineScheduleKind.monthly:
-        final d = int.tryParse(_monthday.text.trim());
-        if (d == null || d < 1 || d > 31) {
-          return _refuse(
-            RoutineFormField.monthday,
-            'Dzień miesiąca od 1 do 31.',
-          );
-        }
-        schedule = RoutineSchedule.monthly(d);
-    }
-    final from = _today;
-    final last = _lastDay;
-    if (last != null && last.isBefore(from)) {
-      return _refuse(
-        RoutineFormField.lastDay,
-        'Ostatni dzień nie może być przed dziś.',
-      );
-    }
-    if (last != null && !schedule.occursBetween(from, last)) {
-      return _refuse(
-        RoutineFormField.lastDay,
-        'Między ${formatRoutineDay(from)} a ostatnim dniem nie wypada żaden '
-        'dzień tego harmonogramu. Przesuń ostatni dzień albo go usuń.',
-      );
-    }
-    return (
-      RoutineInput(
-        name: name,
-        term: RecurringTerm(schedule.toRRule()),
-        startTime: startTime,
-        lastDay: last == null ? null : formatRoutineDay(last),
-        missed: _missed,
-        steps: steps,
-        stepInputs: stepInputs,
-      ),
-      null,
-    );
-  }
+  /// A change takes the mark off the field the save refused.
+  void _changed() => setState(() {
+    _draft.invalid = null;
+    _controller.clearErrorField();
+  });
 
   /// One more step, with the cursor in it.
   void _addStep() {
-    final step = _StepField();
-    setState(() => _steps.add(step));
+    final step = StepField();
+    setState(() => _draft.steps.add(step));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _steps.contains(step)) step.focus.requestFocus();
+      if (mounted && _draft.steps.contains(step)) step.focus.requestFocus();
     });
   }
 
   /// Enter in the step [i] (Z7 D2): on to the next one; in the last one a
   /// new one, unless it is still empty.
   void _nextStep(int i) {
-    if (i + 1 < _steps.length) {
-      _steps[i + 1].focus.requestFocus();
-    } else if (_steps[i].text.text.trim().isNotEmpty) {
+    if (i + 1 < _draft.steps.length) {
+      _draft.steps[i + 1].focus.requestFocus();
+    } else if (_draft.steps[i].text.text.trim().isNotEmpty) {
       _addStep();
     }
   }
 
-  Future<void> _pickRecipe(_StepField step) async {
+  Future<void> _pickRecipe(StepField step) async {
     final meal = await pickOwnMeal(context, title: 'Przepis do kroku');
     if (meal == null || !mounted) return;
     setState(() {
@@ -374,48 +111,40 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     });
   }
 
-  Future<void> _save() async {
-    final (input, problem) = _input();
-    setState(() => _validation = problem);
-    if (input == null) return;
-    await _controller.save(input);
-  }
-
-  Future<void> _askOverdue(String day) async {
-    final status = await showDialog<OccurrenceStatus>(
+  /// Back with something written asks first.
+  Future<void> _askToLeave() async {
+    final drop = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Zostało otwarte wystąpienie'),
-        content: Text(
-          'Wystąpienie z $day jest wciąż otwarte. Zmiana '
-          'harmonogramu wymaga najpierw odhaczenia go albo pominięcia.',
-        ),
+      builder: (c) => AlertDialog(
+        key: const Key('routine-unsaved'),
+        title: const Text('Niezapisane zmiany'),
+        content: const Text('Odrzucić nowe zadanie?'),
         actions: [
           TextButton(
-            key: const Key('overdue-cancel'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Anuluj'),
-          ),
-          TextButton(
-            key: const Key('overdue-skip'),
-            onPressed: () =>
-                Navigator.of(context).pop(OccurrenceStatus.skipped),
-            child: const Text('Pomiń'),
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('Wróć'),
           ),
           FilledButton(
-            key: const Key('overdue-done'),
-            onPressed: () => Navigator.of(context).pop(OccurrenceStatus.done),
-            child: const Text('Odhacz'),
+            key: const Key('routine-unsaved-discard'),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Odrzuć'),
           ),
         ],
       ),
     );
-    if (status == null) {
-      _controller.dismissOverdue();
-    } else {
-      await _controller.resolveOverdue(status);
-    }
+    if (drop == true && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _save() async {
+    final (input, problem) = _draft.input(_today);
+    setState(() => _validation = problem);
+    if (input == null) return;
+    final saved = await saveAskingForOwedDay(
+      context,
+      _controller,
+      () => _controller.save(input),
+    );
+    if (saved != null && mounted) _leave(saved);
   }
 
   /// Closes the form and keeps what was said of a new one behind it: the
@@ -427,16 +156,28 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       for (final f in n.fields)
         if (f.value.isNotEmpty) f.key: f.value,
     };
-    if (!_isEdit && (n.kind.isNotEmpty || n.importance.isNotEmpty)) {
-      unawaited(sayNature(
-        ProviderScope.containerOf(context, listen: false),
-        ScaffoldMessenger.maybeOf(context),
-        NatureSubject.commitment,
-        saved.id,
-        kind: n.kind.isEmpty ? null : n.kind,
-        importance: n.importance.isEmpty ? null : n.importance,
-        details: answers.isEmpty ? null : answers,
-      ));
+    if (n.kind.isNotEmpty || n.importance.isNotEmpty) {
+      unawaited(
+        sayNature(
+          ProviderScope.containerOf(context, listen: false),
+          ScaffoldMessenger.maybeOf(context),
+          NatureSubject.commitment,
+          saved.id,
+          kind: n.kind.isEmpty ? null : n.kind,
+          importance: n.importance.isEmpty ? null : n.importance,
+          details: answers.isEmpty ? null : answers,
+        ),
+      );
+    }
+    // An older personal-agent drops it unsaid.
+    if (saved.description == null && _draft.description.text.isNotEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Zapisano bez opisu: ten personal-agent jeszcze go nie przechowuje.',
+          ),
+        ),
+      );
     }
     navigator.pop(saved);
   }
@@ -459,7 +200,11 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         kind: v,
         fields: [
           for (final f in words.kind(v)?.fields ?? const <NatureField>[])
-            NatureField(key: f.key, label: f.label, value: _answers[f.key] ?? ''),
+            NatureField(
+              key: f.key,
+              label: f.label,
+              value: _answers[f.key] ?? '',
+            ),
         ],
       ),
     ),
@@ -480,96 +225,51 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     },
   );
 
-  Future<DateTime?> _pickDay(DateTime? initial, DateTime first) =>
-      showDatePicker(
-        context: context,
-        initialDate: initial ?? first,
-        firstDate: first,
-        lastDate: DateTime(first.year + 5),
-      );
-
-  // ⌘↩ saves, as "Zapisz" does, when it is enabled (A29).
+  // ⌘↩ and ⌘S save, as "Zapisz" does, when it is enabled (A29, Z8 D3).
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(routineFormControllerProvider(widget.editId));
-    return SubmitScope(
-      onSubmit: state.saving || state.loading || state.saved != null
-          ? null : _save,
-      child: _page(context, state),
-    );
-  }
-
-  Widget _page(BuildContext context, RoutineFormState state) {
-    ref.listen<RoutineFormState>(routineFormControllerProvider(widget.editId), (
-      prev,
-      next,
-    ) {
-      if (next.saved != null && prev?.saved == null) {
-        _leave(next.saved!);
-      }
-      if (next.overdueDay != null && prev?.overdueDay != next.overdueDay) {
-        _askOverdue(next.overdueDay!);
-      }
-    });
-    if (!_filled && state.routine != null) _fill(state.routine!);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEdit ? 'Edycja' : 'Nowa rutyna lub zadanie'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(
-              key: const Key('routine-save'),
-              onPressed:
-                  state.saving || state.loading || state.saved != null
-                  ? null : _save,
-              child: state.saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Zapisz'),
-            ),
-          ),
-        ],
-      ),
-      body: state.loading
-          ? const Center(child: CircularProgressIndicator())
-          : (_isEdit && state.routine == null)
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(state.error ?? 'Nie wczytano rutyny'),
-                  const SizedBox(height: 12),
-                  FilledButton.tonal(
-                    onPressed: _controller.load,
-                    child: const Text('Spróbuj ponownie'),
+    final state = ref.watch(routineFormControllerProvider(null));
+    final save = state.saving || state.saved != null ? null : _save;
+    return PopScope(
+      canPop: !_draft.dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askToLeave();
+      },
+      child: ShortcutScope(
+        onSave: save,
+        child: SubmitScope(
+          onSubmit: save,
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Nowa rutyna lub zadanie'),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: FilledButton(
+                    key: const Key('routine-save'),
+                    onPressed: save,
+                    child: state.saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Zapisz'),
                   ),
-                ],
-              ),
-            )
-          : _form(context, state),
+                ),
+              ],
+            ),
+            body: _form(context, state),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _form(BuildContext context, RoutineFormState state) {
     final theme = Theme.of(context);
-    final marked = _invalid ?? state.errorField;
+    final marked = _draft.invalid ?? state.errorField;
     final problem = _validation ?? state.error;
-    InputDecoration deco(
-      String label,
-      RoutineFormField field, {
-      String? hint,
-    }) => InputDecoration(
-      labelText: label,
-      hintText: hint,
-      border: const OutlineInputBorder(),
-      errorText: marked == field ? '' : null,
-      errorStyle: const TextStyle(height: 0, fontSize: 0),
-    );
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
@@ -585,88 +285,46 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
-            TextField(
-              key: const Key('routine-name'),
-              controller: _name,
-              maxLength: PaLimits.commitmentName,
-              maxLengthEnforcement: MaxLengthEnforcement.none,
-              inputFormatters: [RuneLimit(PaLimits.commitmentName)],
-              buildCounter: nearLimitCounter,
-              autofocus: !_isEdit,
-              decoration: deco('Nazwa', RoutineFormField.name),
-              onChanged: (_) => setState(() => _touched(RoutineFormField.name)),
+            RoutineNameField(
+              draft: _draft,
+              autofocus: true,
+              marked: marked == RoutineFormField.name,
+              onChanged: _changed,
             ),
             const SizedBox(height: 16),
-            SegmentedButton<RoutineKind>(
-              key: const Key('routine-kind'),
-              segments: [
-                for (final k in RoutineKind.values)
-                  ButtonSegment(value: k, label: Text(kindLabel(k))),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) => setState(() => _type = s.first),
-            ),
+            RoutineDescriptionField(draft: _draft, onChanged: _changed),
             const SizedBox(height: 16),
-            ...switch (_type) {
-              RoutineKind.recurring => _recurring(theme, deco),
-              RoutineKind.oneOff => _oneOff(marked),
-              RoutineKind.someday => [
-                Text(
-                  'Bez dnia: czeka, aż je zrobisz.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            },
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Text('Godzina'),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  key: const Key('routine-time'),
-                  onPressed: () async {
-                    final t = await showTimePicker(
-                      context: context,
-                      initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0),
-                    );
-                    if (t != null) setState(() => _time = t);
-                  },
-                  child: Text(_time == null ? 'bez godziny' : _hhmm(_time!)),
-                ),
-                if (_time != null)
-                  IconButton(
-                    tooltip: 'Usuń godzinę',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => setState(() => _time = null),
-                  ),
-              ],
+            RoutineTermFields(
+              draft: _draft,
+              today: _today,
+              marked: marked,
+              onChanged: _changed,
             ),
-            if (!_isEdit)
-              if (ref.watch(natureWordsProvider).valueOrNull
-                  case final words?) ...[
-                const SizedBox(height: 24),
-                Text(
-                  'Rodzaj i ważność (gdy pominiesz, PA zgadnie)',
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 8),
-                _natureOfNew(words),
-              ],
+            if (ref.watch(natureWordsProvider).valueOrNull
+                case final words?) ...[
+              const SizedBox(height: 24),
+              Text(
+                'Rodzaj i ważność (gdy pominiesz, PA zgadnie)',
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              _natureOfNew(words),
+            ],
             const SizedBox(height: 24),
             Text('Kroki', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            for (var i = 0; i < _steps.length; i++)
+            for (var i = 0; i < _draft.steps.length; i++)
               Padding(
                 // The field stays with its step when one above it goes.
-                key: ObjectKey(_steps[i]),
+                key: ObjectKey(_draft.steps[i]),
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: TextField(
                         key: Key('routine-step-$i'),
-                        controller: _steps[i].text,
-                        focusNode: _steps[i].focus,
+                        controller: _draft.steps[i].text,
+                        focusNode: _draft.steps[i].focus,
                         // Enter keeps the cursor for [_nextStep].
                         onEditingComplete: () {},
                         onSubmitted: (_) => _nextStep(i),
@@ -674,34 +332,34 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                           isDense: true,
                           border: const OutlineInputBorder(),
                           hintText: 'Krok ${i + 1}',
-                          helperText: _steps[i].recipeLine,
+                          helperText: _draft.steps[i].recipeLine,
                         ),
                         // The recipe a text names goes when the text does.
-                        onChanged: _steps[i].named == null
+                        onChanged: _draft.steps[i].named == null
                             ? null
                             : (_) => setState(() {}),
                       ),
                     ),
-                    if (_steps[i].recipeId == null)
+                    if (_draft.steps[i].recipeId == null)
                       IconButton(
                         key: Key('routine-step-recipe-$i'),
                         tooltip: 'Połącz z przepisem',
                         icon: const Icon(Icons.menu_book_outlined),
-                        onPressed: () => _pickRecipe(_steps[i]),
+                        onPressed: () => _pickRecipe(_draft.steps[i]),
                       )
                     else
                       IconButton(
                         key: Key('routine-step-unlink-$i'),
                         tooltip: 'Odłącz przepis',
                         icon: const Icon(Icons.link_off),
-                        onPressed: () => setState(_steps[i].unlink),
+                        onPressed: () => setState(_draft.steps[i].unlink),
                       ),
                     IconButton(
                       tooltip: 'Usuń krok',
                       icon: const Icon(Icons.remove_circle_outline),
                       onPressed: () => setState(() {
-                        _steps.removeAt(i).dispose();
-                        if (_steps.isEmpty) _steps.add(_StepField());
+                        _draft.steps.removeAt(i).dispose();
+                        if (_draft.steps.isEmpty) _draft.steps.add(StepField());
                       }),
                     ),
                   ],
@@ -721,194 +379,4 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       ),
     );
   }
-
-  List<Widget> _recurring(
-    ThemeData theme,
-    InputDecoration Function(String, RoutineFormField, {String? hint}) deco,
-  ) {
-    final kind = _kind;
-    return [
-      if (_unknownRRule != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            'Harmonogram „$_unknownRRule” nie mieści się w formularzu: '
-            'wybierz nowy.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
-      DropdownButtonFormField<RoutineScheduleKind>(
-        key: const Key('routine-schedule'),
-        initialValue: kind,
-        decoration: deco('Harmonogram', RoutineFormField.schedule),
-        items: const [
-          DropdownMenuItem(
-            value: RoutineScheduleKind.daily,
-            child: Text('Codziennie'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.weekdays,
-            child: Text('Wybrane dni tygodnia'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.weeks,
-            child: Text('Co N tygodni'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.monthly,
-            child: Text('Dzień miesiąca'),
-          ),
-        ],
-        onChanged: _setKind,
-      ),
-      if (kind == RoutineScheduleKind.weekdays ||
-          kind == RoutineScheduleKind.weeks) ...[
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final d in routineWeekdays)
-              FilterChip(
-                key: Key('routine-day-$d'),
-                label: Text(weekdayShort[d]!),
-                selected: _days.contains(d),
-                onSelected: (on) => setState(() {
-                  on ? _days.add(d) : _days.remove(d);
-                  _touched(RoutineFormField.days);
-                }),
-              ),
-          ],
-        ),
-      ],
-      if (kind == RoutineScheduleKind.weeks) ...[
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          widthFactor: 1,
-          child: SizedBox(
-            width: 160,
-            child: TextField(
-              key: const Key('routine-interval'),
-              controller: _interval,
-              keyboardType: TextInputType.number,
-              decoration: deco('Co ile tygodni', RoutineFormField.interval),
-              onChanged: (_) =>
-                  setState(() => _touched(RoutineFormField.interval)),
-            ),
-          ),
-        ),
-      ],
-      if (kind == RoutineScheduleKind.monthly) ...[
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          widthFactor: 1,
-          child: SizedBox(
-            width: 160,
-            child: TextField(
-              key: const Key('routine-monthday'),
-              controller: _monthday,
-              keyboardType: TextInputType.number,
-              decoration: deco('Dzień miesiąca', RoutineFormField.monthday),
-              onChanged: (_) =>
-                  setState(() => _touched(RoutineFormField.monthday)),
-            ),
-          ),
-        ),
-      ],
-      const SizedBox(height: 16),
-      Row(
-        children: [
-          const Text('Ostatni dzień'),
-          const SizedBox(width: 12),
-          OutlinedButton(
-            key: const Key('routine-last-day'),
-            onPressed: () async {
-              final d = await _pickDay(_lastDay, _today);
-              if (d != null) {
-                setState(() {
-                  _lastDay = d;
-                  _touched(RoutineFormField.lastDay);
-                });
-              }
-            },
-            child: Text(
-              _lastDay == null ? 'bez końca' : formatRoutineDay(_lastDay!),
-            ),
-          ),
-          if (_lastDay != null)
-            IconButton(
-              tooltip: 'Bez końca',
-              icon: const Icon(Icons.clear),
-              onPressed: () => setState(() {
-                _lastDay = null;
-                _touched(RoutineFormField.lastDay);
-              }),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      Text(
-        'Gdy nikt nie odhaczy jej w jej dniu',
-        style: theme.textTheme.titleSmall,
-      ),
-      const SizedBox(height: 8),
-      SegmentedButton<RoutineMissed>(
-        key: const Key('routine-missed'),
-        segments: const [
-          ButtonSegment(value: RoutineMissed.lapses, label: Text('Przepada')),
-          ButtonSegment(value: RoutineMissed.waits, label: Text('Czeka')),
-        ],
-        selected: {_missed},
-        onSelectionChanged: (s) => setState(() {
-          _missed = s.first;
-          _missedTouched = true;
-        }),
-      ),
-    ];
-  }
-
-  List<Widget> _oneOff(RoutineFormField? marked) => [
-    Row(
-      children: [
-        const Text('Dzień'),
-        const SizedBox(width: 12),
-        OutlinedButton(
-          key: const Key('routine-due-on'),
-          style: marked == RoutineFormField.dueOn
-              ? OutlinedButton.styleFrom(
-                  side: BorderSide(color: Theme.of(context).colorScheme.error),
-                )
-              : null,
-          onPressed: () async {
-            final d = await _pickDay(_dueOn, _today);
-            if (d != null) {
-              setState(() {
-                _dueOn = d;
-                _touched(RoutineFormField.dueOn);
-              });
-            }
-          },
-          child: Text(_dueOn == null ? 'wybierz' : formatRoutineDay(_dueOn!)),
-        ),
-        const SizedBox(width: 16),
-        DropdownButton<TimeWindow>(
-          key: const Key('routine-window'),
-          value: _dueWindow,
-          items: const [
-            DropdownMenuItem(value: TimeWindow.day, child: Text('tego dnia')),
-            DropdownMenuItem(
-              value: TimeWindow.week,
-              child: Text('w ciągu tygodnia od niego'),
-            ),
-            DropdownMenuItem(
-              value: TimeWindow.month,
-              child: Text('w ciągu miesiąca od niego'),
-            ),
-          ],
-          onChanged: (w) => setState(() => _dueWindow = w ?? TimeWindow.day),
-        ),
-      ],
-    ),
-  ];
 }

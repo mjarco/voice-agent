@@ -305,6 +305,11 @@ class _ConversationDetailScreenState
             action: SnackBarAction(
               label: 'Pinezki',
               onPressed: () {
+                if (ref.read(unsavedEditProvider) != null) {
+                  // A page under this one has unsaved edits: it says so.
+                  selectSection(ref, DeskSection.pinezki);
+                  return;
+                }
                 ref.read(selectedSectionProvider.notifier).state =
                     DeskSection.pinezki;
                 navigator.popUntil((route) => route.isFirst);

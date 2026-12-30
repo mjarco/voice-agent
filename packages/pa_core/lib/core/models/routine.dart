@@ -111,6 +111,7 @@ class Routine {
     required this.status,
     this.missed = RoutineMissed.lapses,
     this.activeSince,
+    this.description,
     this.steps = const [],
     this.stepsFor,
     this.ended = false,
@@ -147,6 +148,10 @@ class Routine {
 
   /// The owner's day (`YYYY-MM-DD`) the routine last became active.
   final String? activeSince;
+
+  /// What the owner wants to remember of it, of several lines; empty without
+  /// one, null from a personal-agent that keeps none (before ADR-CORE-164).
+  final String? description;
 
   final List<RoutineStep> steps;
 
@@ -225,6 +230,8 @@ class Routine {
       status: RoutineStatus.fromString(map['status']),
       missed: RoutineMissed.fromString(map['missed']),
       activeSince: _string(map['active_since']),
+      description:
+          map['description'] is String ? map['description'] as String : null,
       steps: RoutineStep.listFrom(map['steps']),
       stepsFor: _string(map['steps_for']),
       ended: map['ended'] == true,
@@ -260,6 +267,7 @@ class Routine {
       'status': status.toJson(),
       'missed': missed.name,
       'active_since': activeSince,
+      if (description != null) 'description': description,
       'steps': steps.map((s) => s.toMap()).toList(),
       if (stepsFor != null) 'steps_for': stepsFor,
       'ended': ended,
