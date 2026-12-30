@@ -60,14 +60,30 @@ class StepField {
     recipeName = null;
   }
 
-  /// The same step as [stored]: its id and the names of its recipe.
+  /// The same step as [stored], as it was sent: its id and, while the recipe
+  /// is still the one sent, the recipe's name.
   void adopt(StepField stored) {
     id = stored.id;
+    if (recipeId != stored.recipeId) return;
     recipeName = stored.recipeName;
     named = stored.named;
     namedId = stored.namedId;
     _namedIn = stored._namedIn;
   }
+
+  /// All of [stored]; the text is left alone, and the cursor with it, when it
+  /// says the same.
+  void copy(StepField stored) {
+    recipeId = stored.recipeId;
+    adopt(stored);
+    if (written != stored.written) text.text = stored.text.text;
+  }
+
+  /// The text as it is sent.
+  String get written => text.text.trim();
+
+  bool same(StepField other) =>
+      written == other.written && recipeId == other.recipeId;
 
   /// The recipe this step opens, by the set one or its text; null with none,
   /// or when the set one is gone.
@@ -85,12 +101,23 @@ class StepField {
   }
 }
 
+/// What the owner can change of a routine apart from the rest.
+enum RoutinePart { name, description, term, lastDay, missed, time, steps }
+
+/// What a save sent, to tell what was written since.
+typedef RoutineSent = ({
+  Map<RoutinePart, String> values,
+  List<(StepField, String)> steps,
+});
+
 /// What the owner is writing of a routine or a task: every field of the form,
 /// used by the form of a new one and by the page of one that exists (Z8 D2).
 ///
-/// On the page it holds [base], the routine it was filled from, so a save
-/// sends only what the owner changed, and a routine read again meanwhile (a
-/// step ticked, the chat's edit) does not take the owner's text away.
+/// On the page it holds [base], the routine as last read or saved, and merges
+/// a newer one into the fields part by part: a part the owner changed stays,
+/// any other takes what is new (a step ticked, the chat's edit). So the
+/// difference from [base] is always the owner's own change, and a save sends
+/// only that (Z8 D4).
 class RoutineDraft {
   final name = TextEditingController();
   final description = TextEditingController();
@@ -112,92 +139,211 @@ class RoutineDraft {
   /// The field the last [input] refused.
   RoutineFormField? invalid;
 
-  /// The routine it was filled from; null for a new one.
+  /// The routine the fields are compared with; null for a new one.
   Routine? get base => _base;
   Routine? _base;
+  Map<RoutinePart, String>? _clean;
 
-  /// Grows when the fields are filled anew: a menu that keeps its own choice
-  /// (the schedule's) is built again by it.
-  int get filled => _filled;
-  int _filled = 0;
-  String _clean = '';
+  /// Something differs from [base], or in a new one from [begin].
+  bool get dirty => _edited.isNotEmpty;
 
-  /// Something differs from [base].
-  bool get dirty => _base != null && values != _clean;
+  /// Takes the fields as they are for the start of a new one.
+  void begin() => _clean = _values;
 
-  /// All the owner can change, as one text to compare: a change taken back
-  /// is no change.
-  String get values => [
-    name.text,
-    description.text,
-    type.name,
-    ...switch (type) {
-      RoutineKind.recurring => [
-        '${schedule?.name}',
-        if (schedule == null) '$unknownRRule',
-        if (schedule == RoutineScheduleKind.weekdays ||
-            schedule == RoutineScheduleKind.weeks)
-          routineWeekdays.where(days.contains).join(','),
-        if (schedule == RoutineScheduleKind.weeks) interval.text,
-        if (schedule == RoutineScheduleKind.monthly) monthday.text,
-        '$lastDay',
-        missed.name,
-      ],
-      RoutineKind.oneOff => ['$dueOn', dueWindow.name],
-      RoutineKind.someday => const <String>[],
-    },
-    '$time',
-    for (final s in _written) ...[s.text.text, '${s.recipeId}'],
-  ].join('\u0000');
-
-  /// The steps with a text; an empty row is not one yet.
-  Iterable<StepField> get _written =>
-      steps.where((s) => s.text.text.trim().isNotEmpty);
-
-  /// Takes [r] as read or saved: what the owner wrote stays while [dirty],
-  /// and the cursor stays where it is when nothing in [r] is new.
-  void take(Routine r, DateTime today) {
-    if (dirty) return;
-    _set(r, today);
+  /// The parts the owner changed: one taken back is no change.
+  Set<RoutinePart> get _edited {
+    final clean = _clean;
+    if (clean == null) return const {};
+    return _differing(clean);
   }
 
-  /// Takes what the save of [sent] (its [values]) stored: what was written
-  /// since the save began stays, as a change of [r].
-  void saved(Routine r, DateTime today, {required String sent}) {
-    if (values == sent) {
-      _set(r, today);
-      return;
+  Set<RoutinePart> _differing(Map<RoutinePart, String> from) {
+    final now = _values;
+    return {
+      for (final p in RoutinePart.values)
+        if (now[p] != from[p]) p,
+    };
+  }
+
+  /// Every part as it would be sent, as a text to compare.
+  Map<RoutinePart, String> get _values {
+    final recurring = type == RoutineKind.recurring;
+    return {
+      RoutinePart.name: name.text.trim(),
+      RoutinePart.description: _about,
+      RoutinePart.term: [
+        type.name,
+        ...switch (type) {
+          RoutineKind.recurring => [
+            schedule?.name ?? '$unknownRRule',
+            if (schedule == RoutineScheduleKind.weekdays ||
+                schedule == RoutineScheduleKind.weeks)
+              routineWeekdays.where(days.contains).join(','),
+            if (schedule == RoutineScheduleKind.weeks) interval.text.trim(),
+            if (schedule == RoutineScheduleKind.monthly) monthday.text.trim(),
+          ],
+          RoutineKind.oneOff => ['$dueOn', dueWindow.name],
+          RoutineKind.someday => const <String>[],
+        },
+      ].join(' '),
+      RoutinePart.lastDay: recurring ? '$lastDay' : '',
+      RoutinePart.missed: recurring ? missed.name : '',
+      RoutinePart.time: '$time',
+      RoutinePart.steps: [
+        for (final s in _written) ...[s.written, '${s.recipeId}'],
+      ].join('\u0000'),
+    };
+  }
+
+  /// The description as personal-agent keeps it.
+  String get _about =>
+      description.text.trimRight().replaceFirst(RegExp(r'^\n+'), '');
+
+  /// The steps with a text; an empty row is not one yet.
+  Iterable<StepField> get _written => steps.where((s) => s.written.isNotEmpty);
+
+  /// Takes [r] as read: the owner's changes stay.
+  void take(Routine r, DateTime today) => _merge(r, today, keep: _edited);
+
+  /// What is sent now, for [saved].
+  RoutineSent get sending =>
+      (values: _values, steps: [for (final s in _written) (s, s.written)]);
+
+  /// Takes what the save of [sent] stored: what was written since stays.
+  void saved(Routine r, DateTime today, {required RoutineSent sent}) {
+    final stored = [for (final s in r.steps) StepField.of(s)];
+    // The steps come back in the order sent: the new ones have ids now.
+    if (stored.length == sent.steps.length) {
+      for (final (i, (field, text)) in sent.steps.indexed) {
+        if (stored[i].written == text) field.adopt(stored[i]);
+      }
     }
-    final stored = RoutineDraft().._load(r, today);
-    _base = r;
-    _clean = stored.values;
-    stored.dispose();
+    for (final s in stored) {
+      s.dispose();
+    }
+    _merge(
+      r,
+      today,
+      keep: _differing(sent.values),
+      known: {for (final (field, _) in sent.steps) ?field.id},
+    );
   }
 
   /// Drops what the owner wrote.
-  void reset(Routine r, DateTime today) => _set(r, today);
-
-  void _set(Routine r, DateTime today) {
-    final next = RoutineDraft().._load(r, today);
-    if (_base != null && next.values == values) {
-      for (final (i, s) in _written.indexed) {
-        s.adopt(next.steps[i]);
-      }
-      next.dispose();
-    } else {
-      next.dispose();
-      _load(r, today);
+  void reset(Routine r, DateTime today) {
+    for (final s in steps.where((s) => s.written.isEmpty).toList()) {
+      steps.remove(s);
+      s.dispose();
     }
+    _merge(r, today, keep: const {});
+  }
+
+  /// Fills the parts not in [keep] from [r]. [known] are the ids of steps the
+  /// owner had, so one of them missing here was removed by the owner.
+  void _merge(
+    Routine r,
+    DateTime today, {
+    required Set<RoutinePart> keep,
+    Set<String> known = const {},
+  }) {
+    final next = RoutineDraft().._load(r, today);
+    void write(TextEditingController to, String text, String was) {
+      if (was != text.trim()) to.text = text;
+    }
+
+    if (!keep.contains(RoutinePart.name)) {
+      write(name, next.name.text, name.text.trim());
+    }
+    if (!keep.contains(RoutinePart.description) && _about != next._about) {
+      description.text = next.description.text;
+    }
+    if (!keep.contains(RoutinePart.term)) {
+      type = next.type;
+      schedule = next.schedule;
+      unknownRRule = next.unknownRRule;
+      days
+        ..clear()
+        ..addAll(next.days);
+      write(interval, next.interval.text, interval.text.trim());
+      write(monthday, next.monthday.text, monthday.text.trim());
+      dueOn = next.dueOn;
+      dueWindow = next.dueWindow;
+    }
+    if (!keep.contains(RoutinePart.lastDay)) lastDay = next.lastDay;
+    if (!keep.contains(RoutinePart.missed)) {
+      missed = next.missed;
+      missedTouched = next.missedTouched;
+    }
+    if (!keep.contains(RoutinePart.time)) time = next.time;
+    _mergeSteps(next, edited: keep.contains(RoutinePart.steps), known: known);
     _base = r;
-    _clean = values;
-    invalid = null;
+    _clean = next._values;
+    next.dispose();
+  }
+
+  void _mergeSteps(
+    RoutineDraft next, {
+    required bool edited,
+    required Set<String> known,
+  }) {
+    final had = {
+      for (final s in _base?.steps ?? const <RoutineStep>[])
+        if (s.id != null) s.id!: StepField.of(s),
+    };
+    final stored = {for (final s in next.steps) ?s.id: s};
+    if (edited) {
+      for (final f in steps.toList()) {
+        final was = had[f.id];
+        final now = stored[f.id];
+        if (f.id == null || was == null) continue;
+        if (now != null) {
+          if (f.same(was)) f.copy(now);
+        } else if (f.same(was)) {
+          // Removed elsewhere, and not touched here.
+          steps.remove(f);
+          f.dispose();
+        } else {
+          f.id = null;
+        }
+      }
+      // Added elsewhere: after the last one written.
+      final here = {for (final f in steps) ?f.id};
+      for (final s in next.steps) {
+        if (s.id == null ||
+            had.containsKey(s.id) ||
+            known.contains(s.id) ||
+            here.contains(s.id)) {
+          continue;
+        }
+        final at = steps.lastIndexWhere((f) => f.written.isNotEmpty);
+        steps.insert(at + 1, StepField()..copy(s));
+      }
+    } else {
+      final left = _written.toList();
+      final empty = steps.where((s) => s.written.isEmpty).toList();
+      final now = <StepField>[];
+      for (final s in next.steps) {
+        final at = left.indexWhere(
+          (f) => f.id == null ? f.written == s.written : f.id == s.id,
+        );
+        now.add((at < 0 ? StepField() : left.removeAt(at))..copy(s));
+      }
+      for (final f in left) {
+        f.dispose();
+      }
+      steps
+        ..clear()
+        ..addAll(now)
+        ..addAll(empty);
+    }
+    for (final s in had.values) {
+      s.dispose();
+    }
   }
 
   void _load(Routine r, DateTime today) {
-    _filled++;
-    if (name.text != r.name) name.text = r.name;
-    final about = r.description ?? '';
-    if (description.text != about) description.text = about;
+    name.text = r.name;
+    description.text = r.description ?? '';
     type = r.kind;
     dueOn = parseRoutineDay(r.dueOn);
     dueWindow = r.dueWindow ?? TimeWindow.day;
@@ -225,12 +371,7 @@ class RoutineDraft {
       missed = r.missed;
       missedTouched = true;
     }
-    for (final s in steps) {
-      s.dispose();
-    }
-    steps
-      ..clear()
-      ..addAll(r.steps.map(StepField.of));
+    steps.addAll(r.steps.map(StepField.of));
   }
 
   void dispose() {
@@ -270,7 +411,6 @@ class RoutineDraft {
     invalid = null;
     final named = name.text.trim();
     if (named.isEmpty) return _refuse(RoutineFormField.name, 'Podaj nazwę.');
-    // As personal-agent keeps it, so the same text is no change.
     final about = description.text.trimRight().replaceFirst(
       RegExp(r'^\n+'),
       '',
@@ -317,6 +457,28 @@ class RoutineDraft {
         );
       case RoutineKind.recurring:
         break;
+    }
+    // A term the owner left alone is not judged again (Z8 D4): the form may
+    // not know its rule, and its last day may have no occurrence before it.
+    final base = _base;
+    final edited = _edited;
+    if (base != null &&
+        base.isRecurring &&
+        !edited.contains(RoutinePart.term) &&
+        !edited.contains(RoutinePart.lastDay)) {
+      return (
+        RoutineInput(
+          name: named,
+          description: about,
+          term: RecurringTerm(base.rrule),
+          startTime: startTime,
+          lastDay: lastDay == null ? null : formatRoutineDay(lastDay!),
+          missed: missed,
+          steps: texts,
+          stepInputs: stepInputs,
+        ),
+        null,
+      );
     }
     final picked = schedule;
     if (picked == null) {

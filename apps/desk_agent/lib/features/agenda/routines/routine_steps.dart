@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/routine.dart';
 
@@ -55,15 +56,30 @@ class RoutineSteps extends ConsumerWidget {
     }
   }
 
+  /// Tab in the step [i], down or up: past the last one, as anywhere else.
+  /// The rows not under the list's cursor are out of Tab's own order.
+  void _tab(int i, int delta) {
+    final steps = draft!.steps;
+    final to = i + delta;
+    if (to >= 0 && to < steps.length) {
+      steps[to].focus.requestFocus();
+    } else {
+      delta > 0 ? steps[i].focus.nextFocus() : steps[i].focus.previousFocus();
+    }
+  }
+
   void _remove(StepField step) {
-    draft!.steps.remove(step);
+    // Gone meanwhile, by a change made elsewhere.
+    if (!draft!.steps.remove(step)) return;
     step.dispose();
     onChanged();
   }
 
   Future<void> _pickRecipe(BuildContext context, StepField step) async {
     final meal = await pickOwnMeal(context, title: 'Przepis do kroku');
-    if (meal == null || !context.mounted) return;
+    if (meal == null || !context.mounted || !draft!.steps.contains(step)) {
+      return;
+    }
     step
       ..recipeId = meal.id
       ..recipeName = meal.name;
@@ -117,21 +133,33 @@ class RoutineSteps extends ConsumerWidget {
               recipe: f.recipe,
               onRecipe: opens(f.recipe),
               onEdit: f.focus.requestFocus,
-              text: TextField(
-                key: Key('routine-step-$i'),
-                controller: f.text,
-                focusNode: f.focus,
-                // Enter keeps the cursor for [_next].
-                onEditingComplete: () {},
-                onSubmitted: (_) => _next(i),
-                onChanged: (_) => onChanged(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Krok ${i + 1}',
-                  helperText: f.recipeId != null && f.recipeName == null
-                      ? 'Przepisu już nie ma'
-                      : null,
+              text: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.tab): () =>
+                      _tab(i, 1),
+                  const SingleActivator(
+                    LogicalKeyboardKey.tab,
+                    shift: true,
+                  ): () =>
+                      _tab(i, -1),
+                },
+                child: TextField(
+                  key: Key('routine-step-$i'),
+                  controller: f.text,
+                  focusNode: f.focus,
+                  selectAllOnFocus: false,
+                  // Enter keeps the cursor for [_next].
+                  onEditingComplete: () {},
+                  onSubmitted: (_) => _next(i),
+                  onChanged: (_) => onChanged(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Krok ${i + 1}',
+                    helperText: f.recipeId != null && f.recipeName == null
+                        ? 'Przepisu już nie ma'
+                        : null,
+                  ),
                 ),
               ),
               menu: PopupMenuButton<VoidCallback>(

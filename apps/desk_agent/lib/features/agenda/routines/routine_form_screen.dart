@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/core/models/nature.dart';
@@ -31,7 +32,9 @@ class RoutineFormScreen extends ConsumerStatefulWidget {
 }
 
 class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
-  final _draft = RoutineDraft()..steps.add(StepField());
+  final _draft = RoutineDraft()
+    ..steps.add(StepField())
+    ..begin();
 
   /// The kind, importance and answers of a new one, said before it exists; an
   /// existing one is corrected on its page.
@@ -49,8 +52,27 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   RoutineFormController get _controller =>
       ref.read(routineFormControllerProvider(null).notifier);
 
+  late final StateController<Map<Object, String>> _unsaved = ref.read(
+    unsavedEditsProvider.notifier,
+  );
+  bool _marked = false;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    // As on the page of one that exists: a switch of sections or ⌘W does not
+    // drop what was written.
+    final dirty = _draft.dirty;
+    if (dirty == _marked) return;
+    _marked = dirty;
+    Future.microtask(
+      () => markUnsaved(_unsaved, this, dirty ? 'nowe zadanie' : null),
+    );
+  }
+
   @override
   void dispose() {
+    if (_marked) Future.microtask(() => markUnsaved(_unsaved, this, null));
     _draft.dispose();
     super.dispose();
   }
@@ -89,6 +111,30 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     });
   }
 
+  /// Back with something written asks first.
+  Future<void> _askToLeave() async {
+    final drop = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('routine-unsaved'),
+        title: const Text('Niezapisane zmiany'),
+        content: const Text('Odrzucić nowe zadanie?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('Wróć'),
+          ),
+          FilledButton(
+            key: const Key('routine-unsaved-discard'),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Odrzuć'),
+          ),
+        ],
+      ),
+    );
+    if (drop == true && mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _save() async {
     final (input, problem) = _draft.input(_today);
     setState(() => _validation = problem);
@@ -120,6 +166,16 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
           kind: n.kind.isEmpty ? null : n.kind,
           importance: n.importance.isEmpty ? null : n.importance,
           details: answers.isEmpty ? null : answers,
+        ),
+      );
+    }
+    // An older personal-agent drops it unsaid.
+    if (saved.description == null && _draft.description.text.isNotEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Zapisano bez opisu: ten personal-agent jeszcze go nie przechowuje.',
+          ),
         ),
       );
     }
@@ -174,31 +230,37 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(routineFormControllerProvider(null));
     final save = state.saving || state.saved != null ? null : _save;
-    return ShortcutScope(
-      onSave: save,
-      child: SubmitScope(
-        onSubmit: save,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Nowa rutyna lub zadanie'),
-            actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: FilledButton(
-                  key: const Key('routine-save'),
-                  onPressed: save,
-                  child: state.saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Zapisz'),
+    return PopScope(
+      canPop: !_draft.dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askToLeave();
+      },
+      child: ShortcutScope(
+        onSave: save,
+        child: SubmitScope(
+          onSubmit: save,
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Nowa rutyna lub zadanie'),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: FilledButton(
+                    key: const Key('routine-save'),
+                    onPressed: save,
+                    child: state.saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Zapisz'),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            body: _form(context, state),
           ),
-          body: _form(context, state),
         ),
       ),
     );

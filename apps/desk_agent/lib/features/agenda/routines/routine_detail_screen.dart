@@ -153,7 +153,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
       return false;
     }
     setState(() => _problem = null);
-    final sent = _draft.values;
+    final sent = _draft.sending;
     final controller = _controller;
     final saved = await saveAskingForOwedDay(
       context,
@@ -506,7 +506,6 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: RoutineTermFields(
-                    key: ValueKey(_draft.filled),
                     draft: _draft,
                     today: _today,
                     marked: marked,
@@ -609,9 +608,9 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                 ],
               ),
               CommitmentProgress(
-              routineId: routineId,
-              focusNode: _progressFocus,
-            ),
+                routineId: routineId,
+                focusNode: _progressFocus,
+              ),
               if (editable || r.steps.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 RoutineSteps(

@@ -813,6 +813,83 @@ void main() {
       });
     });
 
+    testWidgets('E puts the cursor after the name, selecting nothing; Tab goes '
+        'from step to step', (t) async {
+      final repo = FakeRoutinesRepository()
+        ..detail = task(
+          steps: const [
+            RoutineStep(id: 's1', text: 'jeden', sortOrder: 0),
+            RoutineStep(id: 's2', text: 'dwa', sortOrder: 1),
+          ],
+        );
+      await _pump(
+        t,
+        repo,
+        const DeskKeys(child: RoutineDetailScreen(routineId: 'r1')),
+      );
+      await press(t, LogicalKeyboardKey.keyE);
+      await t.pumpAndSettle();
+      final name = t.widget<TextField>(key('routine-name'));
+      expect(name.focusNode!.hasFocus, isTrue);
+      expect(
+        name.controller!.selection,
+        const TextSelection.collapsed(offset: 9),
+      );
+      bool on(int i) =>
+          t.widget<TextField>(key('routine-step-$i')).focusNode!.hasFocus;
+      await t.tap(key('routine-step-0'));
+      await t.pump();
+      await press(t, LogicalKeyboardKey.tab);
+      expect(on(1), isTrue);
+      await press(t, LogicalKeyboardKey.tab, shift: true);
+      expect(on(0), isTrue);
+    });
+
+    testWidgets('the hour picked while the task is read again is kept', (
+      t,
+    ) async {
+      final repo = FakeRoutinesRepository()..detail = task();
+      await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));
+      await t.tap(key('routine-term'));
+      await t.pumpAndSettle();
+      await t.tap(key('routine-time'));
+      await t.pumpAndSettle();
+      repo.detail = task(name: 'Hydraulik z czatu');
+      ProviderScope.containerOf(
+        t.element(find.byType(RoutineDetailScreen)),
+      ).invalidate(routineDetailProvider('r1'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(text(t, 'routine-name'), 'Hydraulik z czatu');
+      await t.tap(key('routine-save'));
+      await t.pumpAndSettle();
+      expect(repo.lastPatch!.toMap(), {'start_time': '09:00'});
+    });
+
+    testWidgets('a new one written is not left without asking', (t) async {
+      final repo = FakeRoutinesRepository();
+      await _pump(t, repo, const _Under());
+      final nav = t.state<NavigatorState>(find.byType(Navigator).last);
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const RoutineFormScreen()),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(key('routine-description'), 'klucz');
+      await t.pump();
+      await nav.maybePop();
+      await t.pumpAndSettle();
+      expect(key('routine-unsaved'), findsOneWidget);
+      await t.tap(find.text('Wróć'));
+      await t.pumpAndSettle();
+      expect(text(t, 'routine-description'), 'klucz');
+      await nav.maybePop();
+      await t.pumpAndSettle();
+      await t.tap(key('routine-unsaved-discard'));
+      await t.pumpAndSettle();
+      expect(find.byType(RoutineFormScreen), findsNothing);
+    });
+
     testWidgets('an older personal-agent: no description to write', (t) async {
       final repo = FakeRoutinesRepository()..detail = task(description: null);
       await _pump(t, repo, const RoutineDetailScreen(routineId: 'r1'));

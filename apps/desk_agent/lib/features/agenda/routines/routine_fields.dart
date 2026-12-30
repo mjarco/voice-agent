@@ -37,6 +37,8 @@ class RoutineNameField extends StatelessWidget {
     controller: draft.name,
     focusNode: focusNode,
     style: style,
+    // By E or ⌘L the cursor comes to add, not to write it over.
+    selectAllOnFocus: false,
     maxLength: PaLimits.commitmentName,
     maxLengthEnforcement: MaxLengthEnforcement.none,
     inputFormatters: [RuneLimit(PaLimits.commitmentName)],
@@ -62,6 +64,7 @@ class RoutineDescriptionField extends StatelessWidget {
   Widget build(BuildContext context) => TextField(
     key: const Key('routine-description'),
     controller: draft.description,
+    selectAllOnFocus: false,
     minLines: 2,
     maxLines: null,
     keyboardType: TextInputType.multiline,
@@ -116,6 +119,8 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
   RoutineDraft get _draft => widget.draft;
 
   void _change(VoidCallback change) {
+    // A picker may close after the fields were folded or the page left.
+    if (!mounted) return;
     setState(change);
     widget.onChanged();
   }
@@ -205,29 +210,33 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
             style: theme.textTheme.bodySmall,
           ),
         ),
-      DropdownButtonFormField<RoutineScheduleKind>(
-        key: const Key('routine-schedule'),
-        initialValue: kind,
-        decoration: deco('Harmonogram', RoutineFormField.schedule),
-        items: const [
-          DropdownMenuItem(
-            value: RoutineScheduleKind.daily,
-            child: Text('Codziennie'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.weekdays,
-            child: Text('Wybrane dni tygodnia'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.weeks,
-            child: Text('Co N tygodni'),
-          ),
-          DropdownMenuItem(
-            value: RoutineScheduleKind.monthly,
-            child: Text('Dzień miesiąca'),
-          ),
-        ],
-        onChanged: (k) => _change(() => _draft.setSchedule(k)),
+      // It keeps its own choice, so another schedule builds it anew.
+      KeyedSubtree(
+        key: ValueKey(_draft.schedule),
+        child: DropdownButtonFormField<RoutineScheduleKind>(
+          key: const Key('routine-schedule'),
+          initialValue: kind,
+          decoration: deco('Harmonogram', RoutineFormField.schedule),
+          items: const [
+            DropdownMenuItem(
+              value: RoutineScheduleKind.daily,
+              child: Text('Codziennie'),
+            ),
+            DropdownMenuItem(
+              value: RoutineScheduleKind.weekdays,
+              child: Text('Wybrane dni tygodnia'),
+            ),
+            DropdownMenuItem(
+              value: RoutineScheduleKind.weeks,
+              child: Text('Co N tygodni'),
+            ),
+            DropdownMenuItem(
+              value: RoutineScheduleKind.monthly,
+              child: Text('Dzień miesiąca'),
+            ),
+          ],
+          onChanged: (k) => _change(() => _draft.setSchedule(k)),
+        ),
       ),
       if (kind == RoutineScheduleKind.weekdays ||
           kind == RoutineScheduleKind.weeks) ...[
