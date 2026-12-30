@@ -39,6 +39,14 @@ final fileContentProvider = FutureProvider.autoDispose
       (ref, path) => ref.watch(filesRepositoryProvider).read(path),
     );
 
+/// A note's bytes for a preview beside a list (Z9): read again when a file
+/// changes anywhere.
+final notePreviewProvider = FutureProvider.autoDispose
+    .family<FileContent, String>((ref, path) {
+      watchAreas(ref, [PaArea.files]);
+      return ref.watch(filesRepositoryProvider).read(path);
+    });
+
 /// Hands a local file or an address to the system's own app: `open` on
 /// macOS, `xdg-open` on Linux. Replaced in tests.
 typedef SystemOpener = Future<void> Function(String target);

@@ -92,12 +92,13 @@ void main() {
     expect(_cursor(c), 'task-r1');
   });
 
-  testWidgets('a click on a task opens its page; its matter link goes back '
+  testWidgets('a double click on a task opens its page; its matter link goes back '
       'to the matter, with the task chosen', (t) async {
     final c = await _app(t);
     activeTabContainer(c).read(pageRequestProvider.notifier).state = const MatterPageRequest('m1');
     await t.pumpAndSettle();
     await t.tap(find.text('Kupić fugę'));
+    await t.tap(find.text('Kupić fugę').first);
     await t.pumpAndSettle();
     expect(find.byType(RoutineDetailScreen), findsOneWidget);
 

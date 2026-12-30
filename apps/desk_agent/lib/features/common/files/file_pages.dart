@@ -143,7 +143,11 @@ class FileEntryRow extends ConsumerWidget {
     required this.folder,
     required this.entry,
     required this.writable,
+    this.onTap,
   });
+
+  /// What a click does with the row's path and its opening; null opens it.
+  final void Function(String path, VoidCallback open)? onTap;
 
   final int index;
   final String folder;
@@ -177,7 +181,7 @@ class FileEntryRow extends ConsumerWidget {
         subtitle: Text(
           [?anchor, if (!e.isDir) _size(e.size), _when(e.modified)].join(' · '),
         ),
-        onTap: open,
+        onTap: onTap == null ? open : () => onTap!(path, open),
         trailing: e.isDir && !writable
             ? null
             : PopupMenuButton<String>(

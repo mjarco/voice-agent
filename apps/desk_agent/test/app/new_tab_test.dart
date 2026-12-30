@@ -70,7 +70,7 @@ Future<ProviderContainer> _onMatter(WidgetTester t, {String? taskId}) async {
 /// ⌘-click and ⌘↩ open a row's view in a new tab (Z2 D10).
 void main() {
   testWidgets('a click with ⌘ held opens the row in a new tab behind; a '
-      'plain click after it opens in place', (t) async {
+      'plain double click after it opens in place', (t) async {
     final c = await _onMatter(t);
     final tabs = c.read(deskTabsProvider);
     await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -96,6 +96,7 @@ void main() {
 
     tabs.activate(0);
     await t.pumpAndSettle();
+    await t.tap(find.text('Zadzwonić do hydraulika'));
     await t.tap(find.text('Zadzwonić do hydraulika'));
     await t.pumpAndSettle();
     expect(tabs.tabs, hasLength(2));

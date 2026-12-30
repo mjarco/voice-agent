@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 import 'package:pa_core/core/models/opened.dart';
@@ -18,12 +19,15 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
+import 'package:desk_agent/features/common/files/file_pages.dart';
+import 'package:desk_agent/features/common/files/file_preview.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_preview.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -82,10 +86,137 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   @override
   void initState() {
     super.initState();
-    final task = widget.taskId;
-    if (task != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _choose(task));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scopeKey.currentState?.list.addListener(_cursorMoved);
+      if (widget.taskId case final task?) _choose(task);
+    });
+  }
+
+  @override
+  void dispose() {
+    _rightScroll.dispose();
+    super.dispose();
+  }
+
+  // ── The preview (Z9 D2) ──────────────────────────────────────────────────
+
+  /// The key row last chosen among the tasks and the files; it stays while
+  /// the cursor goes on to Historia.
+  String? _previewId;
+
+  /// The page has two columns, so a click previews; in one it opens.
+  bool _twoColumns = false;
+
+  final _rightScroll = ScrollController();
+
+  /// The row last clicked and when, for a double click. Counted here, as a
+  /// double-tap recognizer would hold back every single click.
+  (String, DateTime)? _clicked;
+
+  void _cursorMoved() {
+    final id = _scopeKey.currentState?.list.cursorId;
+    if (!mounted || id == null || id == _previewId) return;
+    if (!id.startsWith('task-') && _file(id) == null) return;
+    setState(() => _previewId = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPreview());
+  }
+
+  /// The file or the folder of the matter at [path].
+  FileEntry? _file(String path) {
+    final f = ref.read(ownerFolderProvider(MatterFilesOwner(_id))).valueOrNull;
+    final folder = f?.path;
+    if (f == null || folder == null) return null;
+    return f.entries
+        .where((e) => joinTreePath(folder, e.name) == path)
+        .firstOrNull;
+  }
+
+  /// A click on the row [id]: the cursor, and the preview with it, goes
+  /// there; a second one opens it. Enter on a row that has the keyboard's
+  /// focus comes here too, and opens.
+  void _tap(String id, VoidCallback open) {
+    final now = DateTime.now();
+    final clicked = _clicked;
+    _clicked = (id, now);
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    if (!_twoColumns ||
+        // ⌘-click: in a new tab (Z2 D10).
+        HardwareKeyboard.instance.isMetaPressed ||
+        keys.contains(LogicalKeyboardKey.enter) ||
+        keys.contains(LogicalKeyboardKey.space) ||
+        (clicked != null &&
+            clicked.$1 == id &&
+            now.difference(clicked.$2).inMilliseconds < 500)) {
+      _clicked = null;
+      open();
+      return;
     }
+    _scopeKey.currentState?.list.select(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPreview());
+  }
+
+  /// The right column's top padding and the chat with its margin.
+  static const double _columnTop = 24;
+  static const double _chatHeight = 420;
+  static const double _gap = 16;
+
+  /// Scrolls the right column when the preview is out of sight. Its place is
+  /// known, and a lazy list may not have built it.
+  void _showPreview() {
+    if (!mounted || !_rightScroll.hasClients) return;
+    final p = _rightScroll.position;
+    final top = _columnTop + (_hasChat ? _chatHeight + _gap : 0);
+    final bottom = top + MatterPreview.height + _gap;
+    var to = p.pixels;
+    if (to + p.viewportDimension < bottom) to = bottom - p.viewportDimension;
+    if (to > top) to = top;
+    to = to.clamp(p.minScrollExtent, p.maxScrollExtent);
+    if (to == p.pixels) return;
+    p.animateTo(
+      to,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+    );
+  }
+
+  bool _hasChat = false;
+
+  /// The preview of the chosen task or file; null with none, or when it has
+  /// left the page.
+  Widget? _preview() {
+    final id = _previewId;
+    if (id == null) return null;
+    void close() {
+      setState(() => _previewId = null);
+      _scopeKey.currentState?.list.clearCursor();
+    }
+
+    if (id.startsWith('task-')) {
+      final task = ref
+          .watch(matterTasksProvider(_id))
+          .valueOrNull
+          ?.where((t) => 'task-${t.id}' == id)
+          .firstOrNull;
+      if (task == null) return null;
+      return MatterPreview(
+        id: id,
+        title: task.routine.name,
+        onOpen: () => _openTask(task),
+        onClose: close,
+        child: TaskPreview(task: task),
+      );
+    }
+    ref.watch(ownerFolderProvider(MatterFilesOwner(_id)));
+    final entry = _file(id);
+    if (entry == null) return null;
+    return MatterPreview(
+      id: id,
+      title: entry.name,
+      onOpen: () => openTreePath(context, ref, id, isDir: entry.isDir),
+      onClose: close,
+      child: FilePreview(path: id, entry: entry),
+    );
   }
 
   /// The cursor on the task [routineId]'s row, once it is built.
@@ -113,6 +244,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     // show it (the commitment "Prześledzić odświeżanie widoków").
     ref.invalidate(ownerFolderProvider);
     ref.invalidate(folderListingProvider);
+    ref.invalidate(notePreviewProvider);
+    ref.invalidate(fileContentProvider);
   }
 
   /// Dziś (and the menu-bar popover) reads itself again: the pin and the
@@ -311,8 +444,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     );
     if (panel == null) return null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: SizedBox(height: 420, child: panel),
+      padding: const EdgeInsets.only(bottom: _gap),
+      child: SizedBox(height: _chatHeight, child: panel),
     );
   }
 
@@ -336,23 +469,32 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         _agenda(d),
         _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.
-        OwnerFilesCard(owner: MatterFilesOwner(_id)),
+        OwnerFilesCard(owner: MatterFilesOwner(_id), onTap: _tap),
         _offAgenda(d),
       ],
     ];
     final chat = _chat(d);
-    final right = <Widget>[
+    _hasChat = chat != null;
+    final preview = _preview();
+    List<Widget> right({required bool previews}) => [
       // Kept while scrolled away, so a talk in progress stays (A34 D2).
-      if (chat != null) _KeptAlive(child: chat),
-      _history(d, talkHere: chat != null),
+      if (chat != null) _KeptAlive(key: const ValueKey('chat'), child: chat),
+      if (previews && preview != null)
+        KeyedSubtree(key: const ValueKey('preview'), child: preview),
+      // By its key it keeps what is typed in it as the preview comes and goes.
+      KeyedSubtree(
+        key: const ValueKey('history'),
+        child: _history(d, talkHere: chat != null),
+      ),
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        if (box.maxWidth < 900) {
+        _twoColumns = box.maxWidth >= 900;
+        if (!_twoColumns) {
           return ListView(
             key: const Key('matter-page-list'),
             padding: const EdgeInsets.all(24),
-            children: [...left, ...right],
+            children: [...left, ...right(previews: false)],
           );
         }
         return Row(
@@ -367,8 +509,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(12, 24, 24, 24),
-                children: right,
+                controller: _rightScroll,
+                padding: const EdgeInsets.fromLTRB(12, _columnTop, 24, 24),
+                children: right(previews: true),
               ),
             ),
           ],
@@ -415,6 +558,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     ],
                   ),
           ),
+          // The whole tree's progress (Z9 D1), under the status.
+          if (!proposed && m.hasTree && !m.progress.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: MatterProgressView(matter: m),
+              ),
+            ),
           if (!proposed)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -539,17 +691,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (mounted) _reload();
   }
 
-  /// Its threads: the progress of the whole tree, the mini matters one level
-  /// down (theirs counted), and "Nowa mini sprawa" while the matter is open
-  /// (PA opens nothing under a closed one).
+  /// Its threads, one level down (theirs counted), and "Nowa mini sprawa"
+  /// while the matter is open (PA opens nothing under a closed one). Only
+  /// with a mini matter there (Z9 D1, the owner's "nie wiem po co jest"): the
+  /// first one is made by ⌘⇧N.
   Widget _miniMatters(MatterDetail d) {
     final m = d.matter;
     final closed = m.status == MatterStatus.closed;
     // An older PA has no tree: it would open a "mini" matter at the top.
-    if (!m.hasTree) return const SizedBox.shrink();
-    if (closed && d.miniMatters.isEmpty && m.progress.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    if (!m.hasTree || d.miniMatters.isEmpty) return const SizedBox.shrink();
     return MatterPageCard(
       key: const Key('matter-mini-block'),
       title: 'Mini sprawy',
@@ -563,20 +713,6 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
       ],
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: MatterProgressView(matter: m),
-        ),
-        // A closed matter takes no new mini matter: no hint to open one.
-        if (d.miniMatters.isEmpty && !closed)
-          const ListTile(
-            key: Key('matter-mini-empty'),
-            dense: true,
-            title: Text(
-              'Brak. Duży temat rozbij na wątki: „Nowa mini sprawa”.',
-            ),
-          )
-        else
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
             child: MiniMatterRows(
@@ -591,16 +727,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   }
 
   /// How many rows of the key list the mini matters' block takes, before
-  /// Historia's conversations.
+  /// the tasks.
   int _miniKeyRows(MatterDetail d) =>
       d.matter.status != MatterStatus.proposed && d.matter.hasTree
       ? d.miniMatters.length
       : 0;
-
-  /// How many rows of the key list the matter's tasks take (A29).
-  int _taskKeyRows(MatterDetail d) => d.matter.status == MatterStatus.proposed
-      ? 0
-      : ref.watch(matterTasksProvider(_id)).valueOrNull?.length ?? 0;
 
   /// "Przenieś do sprawy…": under another matter, or to the top.
   Future<void> _move(MatterSummary m) async {
@@ -723,7 +854,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return ListTile(
       key: Key('matter-task-${t.id}'),
       dense: true,
-      onTap: () => _openTask(t),
+      onTap: () => _tap('task-${t.id}', () => _openTask(t)),
       leading: SizedBox(
         width: 110,
         child: Text(
@@ -957,8 +1088,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget _history(MatterDetail d, {bool talkHere = false}) {
     final story = _story(d);
     // The conversations' places in the key list, top to bottom, after the
-    // mini matters' rows (A27) and the tasks' (A29).
-    final first = _miniKeyRows(d) + _taskKeyRows(d);
+    // left column's: the mini matters (A27), the tasks (A29), the files.
+    const first = 2 * OwnerFilesCard.firstKeyIndex;
     final index = <_StoryLine, int>{};
     for (final s in story) {
       if (s.conversation != null) index[s] = first + index.length;
@@ -1357,7 +1488,7 @@ class _Block extends StatelessWidget {
 /// A child of a lazy list kept alive while scrolled away: the matter's chat
 /// box, whose talk would otherwise start again (A34 D2).
 class _KeptAlive extends StatefulWidget {
-  const _KeptAlive({required this.child});
+  const _KeptAlive({super.key, required this.child});
 
   final Widget child;
 

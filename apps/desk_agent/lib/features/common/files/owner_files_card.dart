@@ -11,9 +11,15 @@ import 'package:desk_agent/features/common/files/file_pages.dart';
 /// onto the card. PA makes the folder (under its parents') on the first file
 /// (ADR-API-146); until then the card says there are none.
 class OwnerFilesCard extends ConsumerWidget {
-  const OwnerFilesCard({super.key, required this.owner});
+  const OwnerFilesCard({super.key, required this.owner, this.onTap});
 
   final FilesOwner owner;
+
+  /// [FileEntryRow.onTap] of its rows.
+  final void Function(String path, VoidCallback open)? onTap;
+
+  /// The rows' first place in the page's key list.
+  static const firstKeyIndex = 1000;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -101,10 +107,11 @@ class OwnerFilesCard extends ConsumerWidget {
                     : [
                         for (final (i, e) in f.entries.indexed)
                           FileEntryRow(
-                            index: 1000 + i,
+                            index: firstKeyIndex + i,
                             folder: f.path!,
                             entry: e,
                             writable: true,
+                            onTap: onTap,
                           ),
                       ],
               ),
