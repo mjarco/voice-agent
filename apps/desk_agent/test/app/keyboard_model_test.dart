@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/tabs/desk_tabs.dart';
+import 'package:desk_agent/core/desk_messenger.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -300,5 +302,108 @@ void main() {
 
     await press(tester, LogicalKeyboardKey.escape);
     expect(find.text('strona'), findsNothing);
+  });
+
+  testWidgets('a message is one line in the bottom right corner, as wide as '
+      'its text and buttons, and takes no click beside it (Z7 D3)', (
+    tester,
+  ) async {
+    final container = await pumpApp(tester);
+    var clicks = 0;
+    await open(
+      tester,
+      Scaffold(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => clicks++,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    void show(String text) => container
+        .read(scaffoldMessengerKeyProvider)
+        .currentState!
+        .showSnackBar(
+          SnackBar(
+            content: Text(text),
+            action: SnackBarAction(label: 'Cofnij', onPressed: () {}),
+          ),
+        );
+    show('Zrobione: test');
+    await tester.pumpAndSettle();
+    final window = tester.view.physicalSize;
+    final close = tester.getRect(find.byKey(const Key('message-close')));
+    final text = tester.getRect(find.text('Zrobione: test'));
+    expect(window.width - close.right, inInclusiveRange(5, 8));
+    expect(window.height - close.bottom, inInclusiveRange(5, 8));
+    expect(close.height, lessThanOrEqualTo(28));
+    // The test font is a square per letter: 14 of 12 px, and the buttons.
+    expect(close.right - text.left, lessThan(300));
+
+    // Left of the line, at its height: the click is the page's.
+    await tester.tapAt(Offset(text.left - 60, text.center.dy));
+    await tester.pumpAndSettle();
+    expect(clicks, 1);
+    // On the line it is the message's.
+    await tester.tapAt(text.center);
+    await tester.pumpAndSettle();
+    expect(clicks, 1);
+    await tester.tap(find.byKey(const Key('message-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Zrobione: test'), findsNothing);
+
+    // A long one stays one line inside the window.
+    final long = 'Nie zapisano: ${'bardzo długi powód ' * 20}';
+    show(long);
+    await tester.pumpAndSettle();
+    final cut = tester.getRect(find.text(long));
+    expect(cut.left, greaterThanOrEqualTo(5));
+    expect(cut.height, lessThan(20));
+    expect(find.text('Cofnij').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a message stands above a field at the bottom of the window '
+      '(Z7 D3)', (tester) async {
+    final container = await pumpApp(tester);
+    await open(
+      tester,
+      const Scaffold(
+        body: Column(
+          children: [
+            Expanded(child: SizedBox()),
+            AboveMessages(
+              child: SizedBox(key: Key('bottom'), height: 70, width: 900),
+            ),
+          ],
+        ),
+      ),
+    );
+    container
+        .read(scaffoldMessengerKeyProvider)
+        .currentState!
+        .showSnackBar(const SnackBar(content: Text('Skopiowano')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const Key('message-close'))).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byKey(const Key('bottom'))).top),
+    );
+  });
+
+  testWidgets('with two tabs open a message shows once and ✕ closes it '
+      '(Z7 D3)', (tester) async {
+    final container = await pumpApp(tester);
+    container.read(deskTabsProvider).open();
+    await tester.pumpAndSettle();
+    container
+        .read(scaffoldMessengerKeyProvider)
+        .currentState!
+        .showSnackBar(const SnackBar(content: Text('Skopiowano')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Skopiowano').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const Key('message-close')).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Skopiowano'), findsNothing);
   });
 }
