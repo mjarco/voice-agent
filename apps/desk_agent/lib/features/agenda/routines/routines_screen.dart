@@ -162,15 +162,16 @@ class _Row extends ConsumerWidget {
     final badge = endBadgePl(r);
     final muted = badge != null || r.status != RoutineStatus.active;
     final theme = Theme.of(context);
-    void openIt() => pushDeskPage<void>(
+    void openIt({bool edit = false}) => pushDeskPage<void>(
       context,
-      RoutinePageRequest(r.id),
-      (_) => RoutineDetailScreen(routineId: r.id),
+      RoutinePageRequest(r.id, edit: edit),
+      (_) => RoutineDetailScreen(routineId: r.id, edit: edit),
     );
     return KeyRow(
       index: index,
       id: 'routine-${r.id}',
       onOpen: openIt,
+      onEdit: badge == null ? () => openIt(edit: true) : null,
       child: ListTile(
         key: Key('routine-row-${r.id}'),
         dense: true,

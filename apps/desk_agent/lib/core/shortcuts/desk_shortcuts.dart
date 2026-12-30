@@ -20,6 +20,10 @@ enum DeskCommand {
   /// matter's page adds a task with ⌘N and opens a mini matter with ⌘⇧N.
   newOther,
 
+  /// E outside a text field: edit the row under the cursor, else the thing
+  /// the page shows (Z7 D1).
+  edit,
+
   /// The cursor to the section's conversation field or add field.
   focusField,
 
@@ -111,16 +115,27 @@ enum DeskCommand {
 /// sections there and the rest (⌃E, ⌃K, ⌃F, ⌃B, ⌃N…) stay the field's.
 @immutable
 class DeskIntent extends Intent {
-  const DeskIntent(this.command, {this.section, this.byControl = false});
+  const DeskIntent(
+    this.command, {
+    this.section,
+    this.byControl = false,
+    this.byLetter = false,
+  });
 
   final DeskCommand command;
   final DeskSection? section;
   final bool byControl;
 
+  /// Sent by a plain letter (Z7 D1): C does what ⌘N does, but in a text
+  /// field it is a letter.
+  final bool byLetter;
+
   /// Keys a text field uses itself: the list keys. Off while the focus is in
   /// an editable text field (A24 D1; the Ctrl+letter family left this list
   /// in A28 D1).
   bool get yieldsToText =>
+      byLetter ||
+      command == DeskCommand.edit ||
       command == DeskCommand.up ||
       command == DeskCommand.down ||
       command == DeskCommand.earlier ||
@@ -138,10 +153,11 @@ class DeskIntent extends Intent {
       other is DeskIntent &&
       other.command == command &&
       other.section == section &&
-      other.byControl == byControl;
+      other.byControl == byControl &&
+      other.byLetter == byLetter;
 
   @override
-  int get hashCode => Object.hash(command, section, byControl);
+  int get hashCode => Object.hash(command, section, byControl, byLetter);
 }
 
 /// Where a shortcut stands in the menu bar and in the list of shortcuts.
@@ -177,7 +193,8 @@ class DeskShortcut {
 
   /// Whether the menu bar lists it in its group. ⌘Z is not: Edycja's
   /// "Cofnij" already holds the key and does both (A29); nor is ⌘C, which
-  /// is Edycja's "Kopiuj" (A33).
+  /// is Edycja's "Kopiuj" (A33); nor the plain letters, which a menu would
+  /// take from a text field (Z7 D1).
   final bool inMenu;
 
   /// The keys as macOS writes them in a menu: ⌃⌥⇧⌘ then the key.
@@ -292,6 +309,20 @@ final List<DeskShortcut> deskShortcuts = [
     DeskIntent(DeskCommand.escape),
     'Zatrzymaj odpowiedź, zamknij komunikat albo wstecz',
     DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyC, includeRepeats: false),
+    DeskIntent(DeskCommand.newItem, byLetter: true),
+    'Nowe, jak ⌘N (w sprawie: nowe zadanie)',
+    DeskShortcutGroup.list,
+    inMenu: false,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyE, includeRepeats: false),
+    DeskIntent(DeskCommand.edit),
+    'Edytuj wiersz pod kursorem, a bez niego to, co otwarte',
+    DeskShortcutGroup.list,
+    inMenu: false,
   ),
   const DeskShortcut(
     SingleActivator(LogicalKeyboardKey.arrowLeft),

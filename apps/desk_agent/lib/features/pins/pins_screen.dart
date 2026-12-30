@@ -127,6 +127,7 @@ class _PinsList extends ConsumerWidget {
             id: p.recordId,
             onOpen: () => ref.read(pinPaneProvider.notifier).state =
                 PinPaneView(p.recordId),
+            onEdit: () => _edit(context, ref, p.recordId),
             onDelete: () => unpinPin(context, ref, p.recordId, p.pinName),
             child: ListTile(
             key: Key('pin-row-${p.recordId}'),
@@ -148,6 +149,19 @@ class _PinsList extends ConsumerWidget {
           ),
       ],
     );
+  }
+}
+
+/// E on a pin's row (Z7 D1): its form in the pane, once the pin is read; one
+/// that cannot be read is shown, with what went wrong.
+Future<void> _edit(BuildContext context, WidgetRef ref, String id) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final pane = container.read(pinPaneProvider.notifier);
+  try {
+    final pin = await container.read(pinDetailProvider(id).future);
+    if (context.mounted) pane.state = PinPaneForm(pin);
+  } on Object catch (_) {
+    if (context.mounted) pane.state = PinPaneView(id);
   }
 }
 

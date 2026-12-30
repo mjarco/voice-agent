@@ -143,6 +143,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                   index: i,
                   id: 'recipe-${m.id}',
                   onOpen: () => openRecipe(context, m),
+                  onEdit: () => openRecipeForm(context, edit: m),
                   child: ListTile(
                     key: Key('recipe-row-${m.id}'),
                     contentPadding: EdgeInsets.zero,
@@ -292,7 +293,9 @@ class RecipeScreen extends ConsumerWidget {
         : slotOrder(a.slot).compareTo(slotOrder(b.slot)));
     final muted =
         theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline);
-    return Scaffold(
+    return ShortcutScope(
+      onEdit: () => openRecipeForm(context, edit: meal),
+      child: Scaffold(
       appBar: AppBar(
         title: Text(meal.name),
         actions: [
@@ -421,6 +424,7 @@ class RecipeScreen extends ConsumerWidget {
               ),
             ),
         ],
+      ),
       ),
       ),
     );

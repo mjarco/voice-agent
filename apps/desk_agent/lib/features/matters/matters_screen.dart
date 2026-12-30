@@ -171,9 +171,31 @@ class _MattersBody extends ConsumerWidget {
             index: proposed.length + i,
             id: node.matter.id,
             onOpen: () => openMatter(context, ref, node.matter.id),
+            onEdit: () => _edit(context, ref, node.matter),
             child: _MatterCard(matter: node.matter, children: node.children),
           ),
       ],
+    );
+  }
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    MatterSummary m,
+  ) async {
+    final e = await askMatterEdit(context, m);
+    if (e == null || !context.mounted) return;
+    await _write(
+      context,
+      ref,
+      'zapisać',
+      (r) => r.editMatter(
+        m.id,
+        title: e.title,
+        nextStep: e.nextStep,
+        waitingFor: e.waitingFor,
+        keywords: e.keywords,
+      ),
     );
   }
 

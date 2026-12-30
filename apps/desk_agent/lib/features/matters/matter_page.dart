@@ -168,6 +168,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       newLabel: 'Dodaj zadanie',
       onNewOther: canNewMini ? () => _newMini(d.matter.title) : null,
       newOtherLabel: 'Nowa mini sprawa',
+      onEdit: d != null && !proposed ? () => _edit(d.matter) : null,
       // Tab goes to the chat box first (A28 D7), not to the first row; ↓
       // reaches the rows (A29).
       tabEntersList: false,
@@ -506,6 +507,23 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
   }
 
+  /// The matter's fields in one window (E, Z7 D1): this one's, or a mini
+  /// matter's under the cursor.
+  Future<void> _edit(MatterSummary m) async {
+    final e = await askMatterEdit(context, m);
+    if (e == null || !mounted) return;
+    await _run(
+      'zapisać',
+      (r) => r.editMatter(
+        m.id,
+        title: e.title,
+        nextStep: e.nextStep,
+        waitingFor: e.waitingFor,
+        keywords: e.keywords,
+      ),
+    );
+  }
+
   // ── The mini matters (A27) ───────────────────────────────────────────────
 
   /// Opens another matter of the tree (a mini matter, or one above) over this
@@ -562,6 +580,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             child: MiniMatterRows(
               nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
               onOpen: _openMatter,
+              onEdit: _edit,
               firstKeyIndex: 0,
             ),
           ),
@@ -669,6 +688,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     index: _miniKeyRows(d) + i,
                     id: 'task-${t.id}',
                     onOpen: () => _openTask(t),
+                    onEdit: () => _openTask(t, edit: true),
                     onDone: t.canTick ? () => _done(t) : null,
                     child: _taskRow(
                       t,
@@ -683,11 +703,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// The task's own page beside the rail, by Enter or a click (A34 D3);
   /// back here, the task stays chosen.
-  void _openTask(MatterTask t) => requestPage(
+  void _openTask(MatterTask t, {bool edit = false}) => requestPage(
     ref,
     RoutinePageRequest(
       t.routine.id,
       fromMatterId: _id,
+      edit: edit,
       onClosed: () {
         if (!mounted) return;
         _reload();

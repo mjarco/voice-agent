@@ -318,6 +318,145 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
   }
 }
 
+/// Asks for the fields of [m] in one window (E, Z7 D1): the title, the next
+/// step, what it waits for and the keywords. Null when cancelled or when
+/// nothing changed; else only the changed ones are not null.
+Future<MatterEdit?> askMatterEdit(BuildContext context, MatterSummary m) =>
+    showDialog<MatterEdit>(
+      context: context,
+      builder: (_) => _MatterEditDialog(matter: m),
+    );
+
+/// The changed fields of a matter; null for one left as it was.
+typedef MatterEdit = ({
+  String? title,
+  String? nextStep,
+  String? waitingFor,
+  String? keywords,
+});
+
+class _MatterEditDialog extends StatefulWidget {
+  const _MatterEditDialog({required this.matter});
+
+  final MatterSummary matter;
+
+  @override
+  State<_MatterEditDialog> createState() => _MatterEditDialogState();
+}
+
+class _MatterEditDialogState extends State<_MatterEditDialog> {
+  late final _title = TextEditingController(text: widget.matter.title);
+  late final _nextStep = TextEditingController(text: widget.matter.nextStep);
+  late final _waitingFor = TextEditingController(
+    text: widget.matter.waitingFor,
+  );
+  late final _keywords = TextEditingController(text: widget.matter.keywords);
+  bool _titleMissing = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _nextStep.dispose();
+    _waitingFor.dispose();
+    _keywords.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_title.text.trim().isEmpty) {
+      setState(() => _titleMissing = true);
+      return;
+    }
+    String? changed(TextEditingController c, String was) {
+      final now = c.text.trim();
+      return now == was.trim() ? null : now;
+    }
+
+    final m = widget.matter;
+    final edit = (
+      title: changed(_title, m.title),
+      nextStep: changed(_nextStep, m.nextStep),
+      waitingFor: changed(_waitingFor, m.waitingFor),
+      keywords: changed(_keywords, m.keywords),
+    );
+    final same = edit == (
+      title: null,
+      nextStep: null,
+      waitingFor: null,
+      keywords: null,
+    );
+    Navigator.pop<MatterEdit>(context, same ? null : edit);
+  }
+
+  Widget _field(
+    String key,
+    TextEditingController controller,
+    String label,
+    int max, {
+    bool first = false,
+  }) => Padding(
+    padding: EdgeInsets.only(top: first ? 0 : 12),
+    child: TextField(
+      key: Key('matter-edit-form-$key'),
+      controller: controller,
+      autofocus: first,
+      maxLength: max,
+      maxLengthEnforcement: MaxLengthEnforcement.none,
+      inputFormatters: [RuneLimit(max)],
+      buildCounter: nearLimitCounter,
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: first && _titleMissing ? 'Sprawa potrzebuje tytułu' : null,
+      ),
+      onChanged: first && _titleMissing
+          ? (_) => setState(() => _titleMissing = false)
+          : null,
+      onSubmitted: (_) => _save(),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('matter-edit-dialog'),
+    title: const Text('Edytuj sprawę'),
+    content: SizedBox(
+      width: 460,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field('title', _title, 'Tytuł', PaLimits.matterTitle, first: true),
+            _field(
+              'next-step',
+              _nextStep,
+              'Następny krok',
+              PaLimits.matterText,
+            ),
+            _field('waiting-for', _waitingFor, 'Czeka na', PaLimits.matterText),
+            _field(
+              'keywords',
+              _keywords,
+              'Słowa kluczowe',
+              PaLimits.matterKeywords,
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Anuluj'),
+      ),
+      FilledButton(
+        key: const Key('matter-edit-form-save'),
+        onPressed: _save,
+        child: const Text('Zapisz'),
+      ),
+    ],
+  );
+}
+
 /// A new task of a matter: its name and its day, `YYYY-MM-DD`, or null for
 /// someday.
 typedef NewMatterTask = ({String name, String? dueOn});

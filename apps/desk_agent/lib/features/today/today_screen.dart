@@ -344,6 +344,12 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
           ? 'item-${item.key}'
           : 'meeting-${widget.index}-${item.time}-${item.title}',
       onOpen: open,
+      onEdit: open == null
+          ? null
+          : () => requestPage(
+              ref,
+              RoutinePageRequest(item.routineId, edit: true, onClosed: reread),
+            ),
       onDone: done == null || _busy
           ? null
           : () => _run(done, 'Zrobione', 'Nie odhaczono'),

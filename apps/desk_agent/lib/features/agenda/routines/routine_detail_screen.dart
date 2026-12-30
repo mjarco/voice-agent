@@ -29,7 +29,11 @@ class RoutineDetailScreen extends ConsumerWidget {
     super.key,
     required this.routineId,
     this.fromMatterId,
+    this.edit = false,
   });
+
+  /// Opens its form at once, when it may be edited (E on its row, Z7 D1).
+  final bool edit;
 
   final String routineId;
 
@@ -114,9 +118,22 @@ class RoutineDetailScreen extends ConsumerWidget {
     id: routineId,
     child: ShortcutScope(
       onRefresh: () => ref.invalidate(routineDetailProvider(routineId)),
-      child: _page(context, ref),
+      onEdit: _editable(ref)
+          ? () => openRoutineForm(context, ref, editId: routineId)
+          : null,
+      child: _OnceReady(
+        ready: edit && _editable(ref),
+        run: () => openRoutineForm(context, ref, editId: routineId),
+        child: _page(context, ref),
+      ),
     ),
   );
+
+  /// An ended or archived one is not edited, as "Edytuj" is not shown.
+  bool _editable(WidgetRef ref) {
+    final d = ref.watch(routineDetailProvider(routineId)).valueOrNull;
+    return d != null && endBadgePl(d.routine) == null;
+  }
 
   Widget _page(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(routineDetailProvider(routineId));
@@ -370,5 +387,36 @@ class RoutineDetailScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Runs [run] once, after the first frame with [ready].
+class _OnceReady extends StatefulWidget {
+  const _OnceReady({
+    required this.ready,
+    required this.run,
+    required this.child,
+  });
+
+  final bool ready;
+  final VoidCallback run;
+  final Widget child;
+
+  @override
+  State<_OnceReady> createState() => _OnceReadyState();
+}
+
+class _OnceReadyState extends State<_OnceReady> {
+  var _ran = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.ready && !_ran) {
+      _ran = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.run();
+      });
+    }
+    return widget.child;
   }
 }

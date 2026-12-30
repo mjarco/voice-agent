@@ -186,9 +186,21 @@ class ConversationByIdPageRequest extends PageRequest {
 
 /// The page of the routine [routineId] (A24 D4: Enter on a task of Dziś).
 class RoutinePageRequest extends PageRequest {
-  const RoutinePageRequest(this.routineId, {this.fromMatterId, super.onClosed});
+  const RoutinePageRequest(
+    this.routineId, {
+    this.fromMatterId,
+    this.edit = false,
+    super.onClosed,
+  });
 
   final String routineId;
+
+  /// Opens for editing (E on its row, Z7 D1); not written down: a restart
+  /// opens it to read.
+  final bool edit;
+
+  @override
+  bool get acts => edit;
 
   /// The matter whose page opened it (A34 D3): the routine's link to that
   /// matter goes back to the page instead of opening it again.
