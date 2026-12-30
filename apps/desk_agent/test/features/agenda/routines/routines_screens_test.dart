@@ -283,6 +283,43 @@ void main() {
         expect(find.text('Kroki · 1 z 2'), findsOneWidget);
       });
 
+      testWidgets('Enter in the last step adds the next one and goes there; '
+          'in an empty last one it adds nothing (Z7 D2)', (tester) async {
+        await _pump(
+          tester,
+          FakeRoutinesRepository(),
+          const RoutineFormScreen(),
+        );
+        Finder step(int i) => find.byKey(Key('routine-step-$i'));
+        await tester.scrollUntilVisible(
+          step(0),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.enterText(step(0), 'Torba');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(step(1), findsOneWidget);
+        expect(tester.widget<TextField>(step(1)).focusNode!.hasFocus, isTrue);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(step(2), findsNothing);
+      });
+
+      testWidgets('opened for editing it shows the form at once (Z7 D1)', (
+        tester,
+      ) async {
+        final repo = FakeRoutinesRepository()
+          ..detail = sampleRoutine(id: 'r1', name: 'Posiłki');
+        await _pump(
+          tester,
+          repo,
+          const RoutineDetailScreen(routineId: 'r1', edit: true),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(RoutineFormScreen), findsOneWidget);
+      });
+
       testWidgets('the form keeps the ids, takes a recipe and drops one', (
         tester,
       ) async {
