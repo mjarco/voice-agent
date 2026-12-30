@@ -11,6 +11,7 @@ import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
@@ -231,6 +232,65 @@ void main() {
     expect(box.top, greaterThanOrEqualTo(0));
     expect(box.height, greaterThanOrEqualTo(MatterPreview.height));
     expect(box.bottom, lessThanOrEqualTo(1000));
+  });
+
+  testWidgets('a click takes the keys from a focused button, and ↓ goes on '
+      'from the place of a clicked row that has gone', (t) async {
+    await open(t);
+    Focus.of(t.element(find.text('Dodaj zadanie'))).requestFocus();
+    await t.pump();
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.enter);
+    expect(container.read(pageRequestProvider), isA<RoutinePageRequest>());
+    repo.tasks['m1'] = [_task('r2', 'Malarz')];
+    container.invalidate(matterTasksProvider('m1'));
+    await t.pumpAndSettle();
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    await files.delete(
+      'matters/m1/notatka.md',
+      etag: files.etagOf('matters/m1/notatka.md')!,
+    );
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+  });
+
+  testWidgets('a click into the preview leaves the arrows to the list; a long '
+      'note shows its start', (t) async {
+    await open(t);
+    files.put('matters/m1/notatka.md', ('wiersz\n\n' * 3000).codeUnits);
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    expect(key('preview-cut'), findsOneWidget);
+    await t.tap(shown(find.text('wiersz')).first);
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+  });
+
+  testWidgets('a low window: ↓ still reaches the files, and Historia keeps '
+      'its text out of sight', (t) async {
+    await open(t);
+    t.view.physicalSize = const Size(1400, 420);
+    await t.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(ProgressField),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(field, 'zadzwoniłem');
+    await t.pump();
+    await t.tapAt(const Offset(300, 200));
+    WindowKeys.take(t.element(find.byType(MatterPage)));
+    await t.pump();
+    for (var i = 0; i < 3; i++) {
+      await press(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(title(t), 'notatka.md');
+    await t.tap(key('matter-preview-close'));
+    await t.pumpAndSettle();
+    expect(find.text('zadzwoniłem', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('one column: no preview, a click opens', (t) async {

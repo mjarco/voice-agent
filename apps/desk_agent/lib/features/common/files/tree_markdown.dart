@@ -18,7 +18,12 @@ class TreeMarkdown extends ConsumerWidget {
     required this.path,
     required this.text,
     required this.onOpenPath,
+    this.selectable = true,
   });
+
+  /// Off where the page's selection does it (a preview): a click into the
+  /// text then leaves ↑ ↓ and Enter to the list.
+  final bool selectable;
 
   /// The file's tree path, which its relative links start from.
   final String path;
@@ -32,7 +37,7 @@ class TreeMarkdown extends ConsumerWidget {
     final theme = Theme.of(context);
     return MarkdownBody(
       data: text,
-      selectable: true,
+      selectable: selectable,
       softLineBreak: true,
       styleSheet: MarkdownStyleSheet.fromTheme(theme),
       // A task item as a box, read-only here (it is edited as text).

@@ -204,7 +204,12 @@ class KeyListController extends ChangeNotifier {
   /// does under the arrows.
   void select(String id) {
     _cursorId = id;
-    _cursorIndex = null;
+    // Its place, once built: when the row leaves the list, ↓ goes on there.
+    _cursorIndex = _rows.values
+        .where((r) => r.row.id == id)
+        .firstOrNull
+        ?.row
+        .index;
     _movedDown = true;
     notifyListeners();
   }
@@ -285,6 +290,23 @@ class KeyListController extends ChangeNotifier {
       _busy = false;
     }
   }
+}
+
+/// The window's own focus node, where the list keys work: a page whose row was
+/// clicked gives the focus there, so Enter and Space are the row's and not
+/// those of a button left focused (Z9 D4).
+class WindowKeys extends InheritedWidget {
+  const WindowKeys({super.key, required this.node, required super.child});
+
+  final FocusNode node;
+
+  static void take(BuildContext context) => context
+      .getInheritedWidgetOfExactType<WindowKeys>()
+      ?.node
+      .requestFocus();
+
+  @override
+  bool updateShouldNotify(WindowKeys old) => old.node != node;
 }
 
 /// Gives the rows under it their scope's [KeyListController].

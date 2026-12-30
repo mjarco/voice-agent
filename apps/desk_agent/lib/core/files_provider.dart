@@ -33,15 +33,9 @@ final ownerFolderProvider = FutureProvider.autoDispose
       },
     );
 
-/// A file's bytes, for an image in a markdown file and the image page.
+/// A file's bytes, for an image in a markdown file and a preview beside a
+/// list (Z9): read again when a file changes anywhere.
 final fileContentProvider = FutureProvider.autoDispose
-    .family<FileContent, String>(
-      (ref, path) => ref.watch(filesRepositoryProvider).read(path),
-    );
-
-/// A note's bytes for a preview beside a list (Z9): read again when a file
-/// changes anywhere.
-final notePreviewProvider = FutureProvider.autoDispose
     .family<FileContent, String>((ref, path) {
       watchAreas(ref, [PaArea.files]);
       return ref.watch(filesRepositoryProvider).read(path);

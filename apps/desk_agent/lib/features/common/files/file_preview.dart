@@ -14,12 +14,24 @@ import 'package:desk_agent/features/common/files/tree_markdown.dart';
 /// other file, and one too large to draw at once, only offers its own app.
 /// Not a visit: Ulubione and what was opened last do not count it.
 class FilePreview extends ConsumerWidget {
-  const FilePreview({super.key, required this.path, required this.entry});
+  const FilePreview({
+    super.key,
+    required this.path,
+    required this.entry,
+    required this.imageHeight,
+  });
 
   final String path;
   final FileEntry entry;
 
-  static const maxNoteBytes = 512 * 1024;
+  /// The room for an image, so all of it is seen at once.
+  final double imageHeight;
+
+  static const maxNoteBytes = 2 * 1024 * 1024;
+
+  /// How much of a note is drawn: the whole text is laid out at once, and ↓
+  /// walks through every note on its way.
+  static const maxNoteChars = 12000;
   static const maxImageBytes = 20 * 1024 * 1024;
 
   @override
@@ -31,7 +43,7 @@ class FilePreview extends ConsumerWidget {
     if (isImageName(entry.name) && entry.size <= maxImageBytes) {
       return Align(
         alignment: Alignment.topLeft,
-        child: TreeImage(path: path, maxHeight: double.infinity),
+        child: TreeImage(path: path, maxHeight: imageHeight),
       );
     }
     return Column(
@@ -54,24 +66,46 @@ class FilePreview extends ConsumerWidget {
   }
 
   Widget _note(BuildContext context, WidgetRef ref) => ref
-      .watch(notePreviewProvider(path))
+      .watch(fileContentProvider(path))
       .when(
         skipLoadingOnReload: true,
         loading: () => const LinearProgressIndicator(),
         error: (e, _) => _error(e, () {
-          ref.invalidate(notePreviewProvider(path));
+          ref.invalidate(fileContentProvider(path));
         }),
         data: (f) {
           final text = utf8.decode(f.bytes, allowMalformed: true);
-          return text.trim().isEmpty
-              ? const Text('Pusta notatka.')
-              : TreeMarkdown(
-                  path: path,
-                  text: text,
-                  onOpenPath: (p) => openTreePath(context, ref, p),
-                );
+          if (text.trim().isEmpty) return const Text('Pusta notatka.');
+          final start = _startOf(text);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TreeMarkdown(
+                path: path,
+                text: start,
+                selectable: false,
+                onOpenPath: (p) => openTreePath(context, ref, p),
+              ),
+              if (start.length < text.length)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    'To początek notatki. Całość po otwarciu.',
+                    key: const Key('preview-cut'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          );
         },
       );
+
+  /// The first [maxNoteChars] of [text], to the end of a line.
+  static String _startOf(String text) {
+    if (text.length <= maxNoteChars) return text;
+    final line = text.lastIndexOf('\n', maxNoteChars);
+    return text.substring(0, line > 0 ? line : maxNoteChars);
+  }
 
   Widget _folder(BuildContext context, WidgetRef ref) => ref
       .watch(folderListingProvider(path))

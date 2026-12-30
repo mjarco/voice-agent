@@ -19,6 +19,9 @@ class MatterPreview extends StatelessWidget {
 
   static const double height = 340;
 
+  /// What of [height] is left under the title row and inside the padding.
+  static const double contentHeight = 260;
+
   /// What is shown: another one starts at its top.
   final String id;
   final String title;
@@ -49,10 +52,13 @@ class MatterPreview extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  TextButton(
-                    key: const Key('matter-preview-open'),
-                    onPressed: onOpen,
-                    child: const Text('Otwórz (↩)'),
+                  Tooltip(
+                    message: 'Enter albo dwuklik na wierszu',
+                    child: TextButton(
+                      key: const Key('matter-preview-open'),
+                      onPressed: onOpen,
+                      child: const Text('Otwórz'),
+                    ),
                   ),
                   IconButton(
                     key: const Key('matter-preview-close'),
@@ -101,7 +107,7 @@ class TaskPreview extends StatelessWidget {
         ),
         if (about.isNotEmpty) ...[
           const SizedBox(height: 12),
-          SelectableText(about, key: const Key('task-preview-description')),
+          Text(about, key: const Key('task-preview-description')),
         ],
         if (r.steps.isNotEmpty) ...[
           const SizedBox(height: 12),

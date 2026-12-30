@@ -14,7 +14,7 @@ import 'package:desk_agent/core/files_provider.dart';
 void filesChanged(WidgetRef ref) {
   ref.invalidate(folderListingProvider);
   ref.invalidate(ownerFolderProvider);
-  ref.invalidate(notePreviewProvider);
+  ref.invalidate(fileContentProvider);
 }
 
 void _say(BuildContext context, String text) {

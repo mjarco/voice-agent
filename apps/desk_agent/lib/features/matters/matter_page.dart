@@ -144,6 +144,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         // ⌘-click: in a new tab (Z2 D10).
         HardwareKeyboard.instance.isMetaPressed ||
         keys.contains(LogicalKeyboardKey.enter) ||
+        keys.contains(LogicalKeyboardKey.numpadEnter) ||
         keys.contains(LogicalKeyboardKey.space) ||
         (clicked != null &&
             clicked.$1 == id &&
@@ -152,6 +153,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       open();
       return;
     }
+    // Enter and Space are the row's now, not those of a button left focused.
+    WindowKeys.take(context);
     _scopeKey.currentState?.list.select(id);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showPreview());
   }
@@ -215,7 +218,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       title: entry.name,
       onOpen: () => openTreePath(context, ref, id, isDir: entry.isDir),
       onClose: close,
-      child: FilePreview(path: id, entry: entry),
+      child: FilePreview(
+        path: id,
+        entry: entry,
+        imageHeight: MatterPreview.contentHeight,
+      ),
     );
   }
 
@@ -244,7 +251,6 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     // show it (the commitment "Prześledzić odświeżanie widoków").
     ref.invalidate(ownerFolderProvider);
     ref.invalidate(folderListingProvider);
-    ref.invalidate(notePreviewProvider);
     ref.invalidate(fileContentProvider);
   }
 
@@ -481,8 +487,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       if (chat != null) _KeptAlive(key: const ValueKey('chat'), child: chat),
       if (previews && preview != null)
         KeyedSubtree(key: const ValueKey('preview'), child: preview),
-      // By its key it keeps what is typed in it as the preview comes and goes.
-      KeyedSubtree(
+      // It keeps what is typed in it as the preview comes and goes, and when
+      // the preview pushes it out of sight.
+      _KeptAlive(
         key: const ValueKey('history'),
         child: _history(d, talkHere: chat != null),
       ),
@@ -501,10 +508,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ListView(
+              // Built whole: ↓ goes only to built rows, and would pass the
+              // files by when the blocks above them fill the window.
+              child: SingleChildScrollView(
                 key: const Key('matter-page-list'),
                 padding: const EdgeInsets.fromLTRB(24, 24, 12, 24),
-                children: left,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: left,
+                ),
               ),
             ),
             Expanded(
@@ -1486,7 +1498,8 @@ class _Block extends StatelessWidget {
 }
 
 /// A child of a lazy list kept alive while scrolled away: the matter's chat
-/// box, whose talk would otherwise start again (A34 D2).
+/// box, whose talk would otherwise start again (A34 D2), and Historia with
+/// its field.
 class _KeptAlive extends StatefulWidget {
   const _KeptAlive({super.key, required this.child});
 

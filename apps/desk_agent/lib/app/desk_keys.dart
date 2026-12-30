@@ -931,7 +931,11 @@ class _DeskKeysState extends ConsumerState<DeskKeys> {
         actions: {DeskIntent: _DeskAction(commands)},
         // A focused node under the bindings when nothing else has the
         // focus, so a key always reaches them.
-        child: Focus(focusNode: _window, autofocus: true, child: widget.child),
+        child: Focus(
+          focusNode: _window,
+          autofocus: true,
+          child: WindowKeys(node: _window, child: widget.child),
+        ),
       ),
     );
   }
