@@ -842,7 +842,10 @@ void main() {
       expect(find.text('Zamówić płytki'), findsOneWidget);
       expect(find.byKey(const Key('matter-task-r1')), findsOneWidget);
       expect(find.text('dziś'), findsOneWidget);
-      // The joined routine is on the agenda, so only the pin is "Dołączone".
+      // The joined routine is on the agenda, so only the pin is joined
+      // apart, under its own name (Z7 D4).
+      expect(find.text('Przypięte'), findsOneWidget);
+      expect(find.text('Zakończone i odłożone'), findsNothing);
       expect(find.byKey(const Key('matter-joined-l-pin')), findsOneWidget);
       expect(find.byKey(const Key('matter-joined-l-r1')), findsNothing);
       expect(find.text('Byłem w sklepie'), findsOneWidget);
@@ -996,6 +999,30 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.calls, ['link m1 pin pin2']);
       expect(find.byKey(const Key('matter-joined-l-pin2')), findsOneWidget);
+    });
+
+    testWidgets('E edits the matter in one window and saves only what '
+        'changed (Z7 D1)', (t) async {
+      final repo = await open(t);
+      final scope = t.widget<ShortcutScope>(find.byType(ShortcutScope).first);
+      scope.onEdit!();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-edit-dialog')), findsOneWidget);
+      await t.enterText(
+        find.byKey(const Key('matter-edit-form-waiting-for')),
+        'wycena',
+      );
+      await t.tap(find.byKey(const Key('matter-edit-form-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, hasLength(1));
+      expect(repo.calls.single, contains('wycena'));
+      expect(repo.calls.single, isNot(contains('Remont')));
+
+      scope.onEdit!();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-edit-form-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, hasLength(1));
     });
 
     testWidgets('a joined routine off the agenda stays, to be unlinked', (

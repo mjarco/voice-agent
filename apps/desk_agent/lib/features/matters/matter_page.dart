@@ -334,9 +334,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       if (!proposed) ...[
         _miniMatters(d),
         _agenda(d),
-        _joined(d),
+        _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.
         OwnerFilesCard(owner: MatterFilesOwner(_id)),
+        _offAgenda(d),
       ],
     ];
     final chat = _chat(d);
@@ -859,22 +860,32 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   // ── What is joined ──────────────────────────────────────────────────────
 
-  /// Pins, and the routines that are not on the agenda (done, paused, ended
-  /// or archived: a link carries no status, so one label says it), each with
-  /// Odłącz.
-  Widget _joined(MatterDetail d) {
-    final open = ref.watch(matterTasksProvider(_id)).value ?? const [];
-    final onAgenda = {for (final t in open) t.id};
-    final rows = [
+  Widget _pins(MatterDetail d) => _joined('Przypięte', [
+    for (final l in d.links)
+      if (l.kind == MatterLinkKind.pin) l,
+  ]);
+
+  /// The tasks and routines of the matter that are not on its agenda (done,
+  /// paused, ended or archived: a link carries no status, so one label says
+  /// it), last in the column (Z7 D4; the owner's "trzeba zmienić nazwę i
+  /// przenieść tą sekcję na dół tej kolumny").
+  Widget _offAgenda(MatterDetail d) {
+    final tasks = ref.watch(matterTasksProvider(_id));
+    // Not known yet: an open task must not flash here as put away.
+    if (!tasks.hasValue) return const SizedBox.shrink();
+    final onAgenda = {for (final t in tasks.requireValue) t.id};
+    return _joined('Zakończone i odłożone', [
       for (final l in d.links)
-        if (l.kind == MatterLinkKind.pin ||
-            (l.kind == MatterLinkKind.routine &&
-                !onAgenda.contains(l.targetId)))
+        if (l.kind == MatterLinkKind.routine && !onAgenda.contains(l.targetId))
           l,
-    ];
+    ]);
+  }
+
+  /// A block of links, each with Odłącz; none, no block.
+  Widget _joined(String title, List<MatterLink> rows) {
     if (rows.isEmpty) return const SizedBox.shrink();
     return _Block(
-      title: 'Dołączone',
+      title: title,
       children: [
         for (final l in rows)
           ListTile(
