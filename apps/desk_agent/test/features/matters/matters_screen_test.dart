@@ -521,10 +521,12 @@ void main() {
       await open(t, 'root');
       final block = find.byKey(const Key('matter-mini-block'));
       expect(block, findsOneWidget);
+      // The progress is the matter's own, in its state card (Z9 D1).
       expect(
         find.descendant(of: block, matching: find.text('1 z 3 zrobione')),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('1 z 3 zrobione'), findsOneWidget);
       expect(
         find.descendant(
           of: block,

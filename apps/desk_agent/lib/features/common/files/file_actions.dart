@@ -10,10 +10,11 @@ export 'package:pa_core/features/files/domain/file_writes.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
 
-/// After a write: every listing and folder is read again.
+/// After a write: every listing, folder and preview is read again.
 void filesChanged(WidgetRef ref) {
   ref.invalidate(folderListingProvider);
   ref.invalidate(ownerFolderProvider);
+  ref.invalidate(fileContentProvider);
 }
 
 void _say(BuildContext context, String text) {

@@ -1,0 +1,318 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
+import 'package:pa_core/testing/fake_files_repository.dart';
+import 'package:pa_core/testing/fake_matters_repository.dart';
+
+import 'package:desk_agent/app/desk_keys.dart';
+import 'package:desk_agent/core/files_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/files/file_pages.dart';
+import 'package:desk_agent/features/common/progress.dart';
+import 'package:desk_agent/features/matters/matter_page.dart';
+import 'package:desk_agent/features/matters/matter_preview.dart';
+import 'package:desk_agent/features/matters/matters_providers.dart';
+import '../../app/keys.dart';
+
+final _today = DateTime(2026, 12, 22, 10);
+
+Routine _task(String id, String name, {String? description}) => Routine(
+  id: id,
+  name: name,
+  kind: RoutineKind.oneOff,
+  dueOn: '2026-12-23',
+  nextDue: '2026-12-23',
+  startTime: '10:00',
+  description: description,
+  steps: description == null
+      ? const []
+      : const [
+          RoutineStep(id: 's1', text: 'zadzwonić', sortOrder: 0, done: true),
+          RoutineStep(id: 's2', text: 'zapłacić', sortOrder: 1),
+        ],
+  status: RoutineStatus.active,
+  createdAt: DateTime(2026),
+  updatedAt: DateTime(2026),
+);
+
+void main() {
+  late FakeMattersRepository repo;
+  late FakeFilesRepository files;
+  late ProviderContainer container;
+
+  Finder key(String k) => find.byKey(Key(k));
+  Finder shown(Finder f) =>
+      find.descendant(of: key('matter-preview'), matching: f);
+  String title(WidgetTester t) =>
+      t.widget<Text>(key('matter-preview-title')).data!;
+
+  Future<void> open(
+    WidgetTester t, {
+    double width = 1400,
+    String? taskId,
+    Map<String, dynamic> more = const {'children': <String>[]},
+  }) async {
+    t.view.physicalSize = Size(width, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final m = MatterSummary.fromMap({
+      'id': 'm1',
+      'title': 'Remont',
+      'status': 'active',
+      ...more,
+    });
+    repo = FakeMattersRepository(
+      matters: [m],
+      details: {
+        'm1': MatterDetail(
+          matter: m,
+          links: [
+            MatterLink(
+              id: 'l1',
+              kind: MatterLinkKind.conversation,
+              targetId: 'c1',
+              label: 'O płytkach',
+              createdAt: DateTime(2026, 12, 20),
+            ),
+          ],
+        ),
+      },
+    );
+    repo.tasks['m1'] = [
+      _task('r1', 'Hydraulik', description: 'ul. Długa 5'),
+      _task('r2', 'Malarz'),
+    ];
+    files = FakeFilesRepository(
+      files: {
+        'matters/m1/notatka.md': '# Wymiary\n\n120 na 80',
+        'matters/m1/plan.pdf': 'x',
+      },
+    );
+    files.ownerFolders[MatterFilesOwner('m1')] = 'matters/m1';
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mattersRepositoryProvider.overrideWithValue(repo),
+          filesRepositoryProvider.overrideWithValue(files),
+          mattersClockProvider.overrideWithValue(() => _today),
+        ],
+        child: MaterialApp(
+          home: DeskKeys(
+            child: MatterPage(matterId: 'm1', taskId: taskId),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    container = ProviderScope.containerOf(t.element(find.byType(MatterPage)));
+  }
+
+  testWidgets('↓ walks the tasks, then the files, and each is previewed; '
+      'Historia keeps the last one', (t) async {
+    await open(t);
+    expect(key('matter-preview'), findsNothing);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'Hydraulik');
+    expect(shown(find.text('jutro · 10:00')), findsOneWidget);
+    expect(shown(find.text('ul. Długa 5')), findsOneWidget);
+    expect(shown(find.text('zapłacić')), findsOneWidget);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'Malarz');
+    expect(shown(find.text('Bez opisu i kroków.')), findsOneWidget);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'notatka.md');
+    expect(shown(find.text('Wymiary')), findsOneWidget);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+    expect(shown(key('preview-system')), findsOneWidget);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+    // A preview is no opening of the file: only the note was read.
+    expect(files.calls.where((c) => c.startsWith('read')), [
+      'read matters/m1/notatka.md',
+    ]);
+  });
+
+  testWidgets('a click previews, a second one or Enter opens', (t) async {
+    await open(t);
+    await t.tap(key('matter-task-r2'));
+    await t.pumpAndSettle();
+    expect(title(t), 'Malarz');
+    expect(container.read(pageRequestProvider), isNull);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(
+      container.read(pageRequestProvider),
+      isA<RoutinePageRequest>().having((r) => r.routineId, 'id', 'r2'),
+    );
+    container.read(pageRequestProvider.notifier).state = null;
+    await t.tap(key('matter-task-r1'));
+    await t.pump();
+    expect(title(t), 'Hydraulik');
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    expect(container.read(pageRequestProvider), isA<RoutinePageRequest>());
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    expect(find.byType(FilePage), findsNothing);
+    await t.tap(key('matter-preview-open'));
+    await t.pumpAndSettle();
+    expect(find.byType(FilePage), findsOneWidget);
+  });
+
+  testWidgets('✕ closes it, and a click on the same row brings it back; a '
+      'task gone from the agenda takes its preview along', (t) async {
+    await open(t, taskId: 'r1');
+    expect(title(t), 'Hydraulik');
+    await t.tap(key('matter-preview-close'));
+    await t.pumpAndSettle();
+    expect(key('matter-preview'), findsNothing);
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    expect(title(t), 'Hydraulik');
+    repo.tasks['m1'] = [_task('r2', 'Malarz')];
+    container.invalidate(matterTasksProvider('m1'));
+    await t.pumpAndSettle();
+    expect(key('matter-preview'), findsNothing);
+  });
+
+  testWidgets('what is typed in Historia stays as the preview comes and goes', (
+    t,
+  ) async {
+    await open(t);
+    final field = find.descendant(
+      of: find.byType(ProgressField),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(field, 'zadzwoniłem');
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    expect(find.text('zadzwoniłem'), findsOneWidget);
+    await t.tap(key('matter-preview-close'));
+    await t.pumpAndSettle();
+    expect(find.text('zadzwoniłem'), findsOneWidget);
+  });
+
+  testWidgets('a note changed elsewhere is read again', (t) async {
+    await open(t);
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    files.put('matters/m1/notatka.md', '# Nowe'.codeUnits);
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    expect(shown(find.text('Nowe')), findsOneWidget);
+  });
+
+  testWidgets('scrolled down in Historia, the preview comes into sight', (
+    t,
+  ) async {
+    await open(t);
+    repo.details['m1'] = MatterDetail(
+      matter: repo.details['m1']!.matter,
+      timeline: [
+        for (var i = 0; i < 60; i++)
+          MatterEntry(
+            id: 'e$i',
+            kind: MatterEntryKind.note,
+            text: 'wpis $i',
+            createdAt: DateTime(2026, 12, 1).add(Duration(hours: i)),
+          ),
+      ],
+    );
+    container.invalidate(matterDetailProvider('m1'));
+    await t.pumpAndSettle();
+    await t.drag(find.text('Historia'), const Offset(0, -1500));
+    await t.pumpAndSettle();
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    final box = t.getRect(key('matter-preview'));
+    expect(box.top, greaterThanOrEqualTo(0));
+    expect(box.height, greaterThanOrEqualTo(MatterPreview.height));
+    expect(box.bottom, lessThanOrEqualTo(1000));
+  });
+
+  testWidgets('a click takes the keys from a focused button, and ↓ goes on '
+      'from the place of a clicked row that has gone', (t) async {
+    await open(t);
+    Focus.of(t.element(find.text('Dodaj zadanie'))).requestFocus();
+    await t.pump();
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.enter);
+    expect(container.read(pageRequestProvider), isA<RoutinePageRequest>());
+    repo.tasks['m1'] = [_task('r2', 'Malarz')];
+    container.invalidate(matterTasksProvider('m1'));
+    await t.pumpAndSettle();
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    await files.delete(
+      'matters/m1/notatka.md',
+      etag: files.etagOf('matters/m1/notatka.md')!,
+    );
+    await press(t, LogicalKeyboardKey.keyR, meta: true);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+  });
+
+  testWidgets('a click into the preview leaves the arrows to the list; a long '
+      'note shows its start', (t) async {
+    await open(t);
+    files.put('matters/m1/notatka.md', ('wiersz\n\n' * 3000).codeUnits);
+    await t.tap(key('files-row-notatka.md'));
+    await t.pumpAndSettle();
+    expect(key('preview-cut'), findsOneWidget);
+    await t.tap(shown(find.text('wiersz')).first);
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(title(t), 'plan.pdf');
+  });
+
+  testWidgets('a low window: ↓ still reaches the files, and Historia keeps '
+      'its text out of sight', (t) async {
+    await open(t);
+    t.view.physicalSize = const Size(1400, 420);
+    await t.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(ProgressField),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(field, 'zadzwoniłem');
+    await t.pump();
+    await t.tapAt(const Offset(300, 200));
+    WindowKeys.take(t.element(find.byType(MatterPage)));
+    await t.pump();
+    for (var i = 0; i < 3; i++) {
+      await press(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(title(t), 'notatka.md');
+    await t.tap(key('matter-preview-close'));
+    await t.pumpAndSettle();
+    expect(find.text('zadzwoniłem', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('one column: no preview, a click opens', (t) async {
+    await open(t, width: 800);
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    expect(key('matter-preview'), findsNothing);
+    expect(container.read(pageRequestProvider), isA<RoutinePageRequest>());
+  });
+
+  testWidgets('no mini matters: no block, the progress in the state card, '
+      '⌘⇧N makes the first one', (t) async {
+    await open(
+      t,
+      more: {
+        'children': <String>[],
+        'progress': {'done': 1, 'open': 2, 'overdue': 0, 'held': 0},
+      },
+    );
+    expect(key('matter-mini-block'), findsNothing);
+    expect(find.text('1 z 3 zrobione'), findsOneWidget);
+    await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
+    expect(find.text('Nowa mini sprawa w: Remont'), findsOneWidget);
+  });
+}
