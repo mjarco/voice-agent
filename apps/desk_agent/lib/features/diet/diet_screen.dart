@@ -210,6 +210,14 @@ Future<void> _logOther(BuildContext context, WidgetRef ref) async {
   await _logged(context, ref, () async => meal);
 }
 
+/// The correction of [meal], by Enter or E on its row.
+Future<void> _correctMeal(BuildContext context, DietMeal meal) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  if (await showMealCorrection(context, meal)) {
+    dietChangedBy(container.invalidate);
+  }
+}
+
 /// ⌘⌫ on an eaten meal: removed, with Cofnij that logs it again with the
 /// same name, estimate and time (a new meal: PA has no "un-remove"; a meal
 /// eaten from a plan comes back as a meal of its own, and the plan stays
@@ -349,13 +357,8 @@ class _DietBody extends ConsumerWidget {
                 KeyRow(
                   index: i,
                   id: 'meal-${m.id}',
-                  onOpen: () async {
-                    final container =
-                        ProviderScope.containerOf(context, listen: false);
-                    if (await showMealCorrection(context, m)) {
-                      dietChangedBy(container.invalidate);
-                    }
-                  },
+                  onOpen: () => _correctMeal(context, m),
+                  onEdit: () => _correctMeal(context, m),
                   onDelete: () => _removeMealByKey(context, ref, m),
                   child: _MealRow(meal: m),
                 ),

@@ -171,10 +171,30 @@ class _MattersBody extends ConsumerWidget {
             index: proposed.length + i,
             id: node.matter.id,
             onOpen: () => openMatter(context, ref, node.matter.id),
+            onEdit: () => _edit(context, node.matter),
             child: _MatterCard(matter: node.matter, children: node.children),
           ),
       ],
     );
+  }
+
+  Future<void> _edit(BuildContext context, MatterSummary m) async {
+    // Taken now: the list may be read again, and gone, under the window.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final saved = await editMatterFields(
+      context,
+      m,
+      (e) => container
+          .read(mattersRepositoryProvider)
+          .editMatter(
+            m.id,
+            title: e.title,
+            nextStep: e.nextStep,
+            waitingFor: e.waitingFor,
+            keywords: e.keywords,
+          ),
+    );
+    if (saved) container.invalidate(mattersProvider);
   }
 
   Future<void> _write(

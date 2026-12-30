@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/pins/pin_text.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
@@ -46,7 +47,11 @@ class _Loaded extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    return Column(
+    void edit() =>
+        ref.read(pinPaneProvider.notifier).state = PinPaneForm(pin);
+    return ShortcutScope(
+      onEdit: edit,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -88,8 +93,7 @@ class _Loaded extends ConsumerWidget {
                 key: const Key('pin-edit'),
                 tooltip: 'Edytuj',
                 icon: const Icon(Icons.edit_outlined),
-                onPressed: () =>
-                    ref.read(pinPaneProvider.notifier).state = PinPaneForm(pin),
+                onPressed: edit,
               ),
               IconButton(
                 key: const Key('pin-unpin'),
@@ -108,6 +112,7 @@ class _Loaded extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

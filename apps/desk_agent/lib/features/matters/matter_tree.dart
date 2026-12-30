@@ -363,11 +363,15 @@ class MiniMatterRows extends StatelessWidget {
     super.key,
     required this.nodes,
     required this.onOpen,
+    this.onEdit,
     this.firstKeyIndex,
   });
 
   final List<MatterTreeNode> nodes;
   final void Function(String id) onOpen;
+
+  /// E on a row of the key list (Z7 D1).
+  final void Function(MatterSummary matter)? onEdit;
 
   /// When set, each row is a row of its page's key list (A24's keys) from
   /// this index on: ↑ ↓ reach it and Enter opens it.
@@ -387,6 +391,7 @@ class MiniMatterRows extends StatelessWidget {
               index: first + i,
               id: 'mini-${n.id}',
               onOpen: () => onOpen(n.id),
+              onEdit: onEdit == null ? null : () => onEdit!(n.matter),
               child: MiniMatterRow(node: n, onOpen: onOpen),
             ),
       ],

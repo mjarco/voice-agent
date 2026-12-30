@@ -255,6 +255,8 @@ class _AgendaBody extends ConsumerWidget {
                   index: i,
                   id: '${r.routineId}@${r.scheduledFor}',
                   onOpen: () => _openRoutine(context, ref, r.routineId),
+                  onEdit: () =>
+                      _openRoutine(context, ref, r.routineId, edit: true),
                   onDone: _canTick(r, isToday)
                       ? () => _doneByKey(context, ref, r)
                       : null,
@@ -316,12 +318,13 @@ bool _meetingsKnown(DateTime day, DateTime today) =>
 bool _canTick(AgendaRoutineItem item, bool isToday) => isToday || item.isOneOff;
 
 Future<void> _openRoutine(
-    BuildContext context, WidgetRef ref, String routineId) async {
+    BuildContext context, WidgetRef ref, String routineId,
+    {bool edit = false}) async {
   final container = ProviderScope.containerOf(context, listen: false);
   await pushDeskPage<void>(
     context,
-    RoutinePageRequest(routineId),
-    (_) => RoutineDetailScreen(routineId: routineId),
+    RoutinePageRequest(routineId, edit: edit),
+    (_) => RoutineDetailScreen(routineId: routineId, edit: edit),
   );
   rereadAgenda(container.invalidate);
 }
@@ -505,6 +508,8 @@ class _WeekBody extends ConsumerWidget {
                   index: index++,
                   id: '${res.date}-${r.routineId}@${r.scheduledFor}',
                   onOpen: () => _openRoutine(context, ref, r.routineId),
+                  onEdit: () =>
+                      _openRoutine(context, ref, r.routineId, edit: true),
                   onDone: _canTick(r, isToday)
                       ? () => _doneByKey(context, ref, r)
                       : null,

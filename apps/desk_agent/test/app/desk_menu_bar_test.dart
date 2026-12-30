@@ -42,6 +42,11 @@ void main() {
     );
     final items = leaves(menus);
     for (final s in deskShortcuts) {
+      // A menu would take a plain letter from a text field (Z7 D1).
+      if (s.intent.byLetter || s.intent.command == DeskCommand.edit) {
+        expect(items.where((e) => e.$2.shortcut == s.activator), isEmpty);
+        continue;
+      }
       final found = items.where((e) => e.$2.shortcut == s.activator).toList();
       expect(found, hasLength(1), reason: s.keys);
       // ⌘Z is Edycja's Cofnij, which does the desk's undo outside a text

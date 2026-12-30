@@ -19,6 +19,7 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onNew,
     this.onNewOther,
     this.newOtherLabel,
+    this.onEdit,
     this.onFocusField,
     this.onRefresh,
     this.onStep,
@@ -58,6 +59,9 @@ class ShortcutScope extends ConsumerStatefulWidget {
   /// ⌘⇧N: the second kind of new thing here, and its name for ⌘/ and ⌘K.
   final VoidCallback? onNewOther;
   final String? newOtherLabel;
+
+  /// E with no row under the cursor (Z7 D1): edit what the page shows.
+  final VoidCallback? onEdit;
 
   /// ⌘L: the cursor to the conversation field or the add field.
   final VoidCallback? onFocusField;
@@ -293,7 +297,7 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
 
 /// One row of a section's list, for the keys (A24): ↑ ↓ put the cursor on
 /// it (a ring around it, and it scrolls into view), Enter calls [onOpen],
-/// Space [onDone], ⌘⌫ [onDelete]. A null action leaves that key to the rest
+/// Space [onDone], ⌘⌫ [onDelete], E [onEdit]. A null action leaves that key to the rest
 /// of the window. [onDone] and [onDelete] finish when their write does, so
 /// the list takes no second one meanwhile (D6).
 ///
@@ -309,6 +313,7 @@ class KeyRow extends StatefulWidget {
     this.onOpen,
     this.onDone,
     this.onDelete,
+    this.onEdit,
     this.copyText,
     this.frame = true,
     required this.child,
@@ -337,6 +342,9 @@ class KeyRow extends StatefulWidget {
   final VoidCallback? onOpen;
   final Future<void> Function()? onDone;
   final Future<void> Function()? onDelete;
+
+  /// E (Z7 D1): opens the row's thing for editing.
+  final VoidCallback? onEdit;
   final Widget child;
 
   @override

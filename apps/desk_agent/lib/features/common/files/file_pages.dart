@@ -164,6 +164,10 @@ class FileEntryRow extends ConsumerWidget {
       index: index,
       id: path,
       onOpen: open,
+      // A note opens in its editor.
+      onEdit: writable && e.isMarkdown
+          ? () => openFile(context, ref, path, edit: true)
+          : null,
       onDelete: writable ? () => deleteEntry(context, ref, folder, e) : null,
       child: ListTile(
         key: Key('files-row-${e.name}'),
@@ -639,6 +643,7 @@ class _FilePageState extends ConsumerState<FilePage> {
   @override
   Widget build(BuildContext context) {
     final c = _content;
+    final canEdit = c != null && _markdown && _writable && !_editing;
     return OpeningWatch(
       kind: OpenedKind.file,
       id: _path,
@@ -652,6 +657,7 @@ class _FilePageState extends ConsumerState<FilePage> {
         }
       },
       child: ShortcutScope(
+        onEdit: canEdit ? () => setState(() => _editing = true) : null,
         onFavourite: () => ref
             .read(fileFavouritesProvider.notifier)
             .toggle(_path, isDir: false),
@@ -669,7 +675,7 @@ class _FilePageState extends ConsumerState<FilePage> {
                 key: const Key('file-title'),
               ),
               actions: [
-                if (c != null && _markdown && _writable && !_editing)
+                if (canEdit)
                   TextButton.icon(
                     key: const Key('file-edit'),
                     onPressed: () => setState(() => _editing = true),

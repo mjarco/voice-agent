@@ -57,8 +57,12 @@ Widget buildDeskPage(PageRequest request) => switch (request) {
   ConversationByIdPageRequest(:final conversationId) => _ConversationById(
     conversationId,
   ),
-  RoutinePageRequest(:final routineId, :final fromMatterId) =>
-    RoutineDetailScreen(routineId: routineId, fromMatterId: fromMatterId),
+  RoutinePageRequest(:final routineId, :final fromMatterId, :final edit) =>
+    RoutineDetailScreen(
+      routineId: routineId,
+      fromMatterId: fromMatterId,
+      edit: edit,
+    ),
   RoutinesPageRequest() => const RoutinesScreen(),
   MenuPageRequest() => const MenuScreen(),
   RecipesPageRequest() => const RecipesScreen(),

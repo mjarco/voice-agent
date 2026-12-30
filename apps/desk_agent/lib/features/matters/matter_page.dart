@@ -168,6 +168,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       newLabel: 'Dodaj zadanie',
       onNewOther: canNewMini ? () => _newMini(d.matter.title) : null,
       newOtherLabel: 'Nowa mini sprawa',
+      onEdit: d != null && !proposed ? () => _edit(d.matter) : null,
       // Tab goes to the chat box first (A28 D7), not to the first row; ↓
       // reaches the rows (A29).
       tabEntersList: false,
@@ -333,9 +334,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       if (!proposed) ...[
         _miniMatters(d),
         _agenda(d),
-        _joined(d),
+        _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.
         OwnerFilesCard(owner: MatterFilesOwner(_id)),
+        _offAgenda(d),
       ],
     ];
     final chat = _chat(d);
@@ -506,6 +508,24 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     await _run('zmienić tytułu', (r) => r.editMatter(_id, title: text));
   }
 
+  /// The matter's fields in one window (E, Z7 D1): this one's, or a mini
+  /// matter's under the cursor.
+  Future<void> _edit(MatterSummary m) async {
+    final repo = ref.read(mattersRepositoryProvider);
+    final saved = await editMatterFields(
+      context,
+      m,
+      (e) => repo.editMatter(
+        m.id,
+        title: e.title,
+        nextStep: e.nextStep,
+        waitingFor: e.waitingFor,
+        keywords: e.keywords,
+      ),
+    );
+    if (saved && mounted) _reload();
+  }
+
   // ── The mini matters (A27) ───────────────────────────────────────────────
 
   /// Opens another matter of the tree (a mini matter, or one above) over this
@@ -562,6 +582,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             child: MiniMatterRows(
               nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
               onOpen: _openMatter,
+              onEdit: _edit,
               firstKeyIndex: 0,
             ),
           ),
@@ -669,6 +690,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     index: _miniKeyRows(d) + i,
                     id: 'task-${t.id}',
                     onOpen: () => _openTask(t),
+                    onEdit: () => _openTask(t, edit: true),
                     onDone: t.canTick ? () => _done(t) : null,
                     child: _taskRow(
                       t,
@@ -683,11 +705,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// The task's own page beside the rail, by Enter or a click (A34 D3);
   /// back here, the task stays chosen.
-  void _openTask(MatterTask t) => requestPage(
+  void _openTask(MatterTask t, {bool edit = false}) => requestPage(
     ref,
     RoutinePageRequest(
       t.routine.id,
       fromMatterId: _id,
+      edit: edit,
       onClosed: () {
         if (!mounted) return;
         _reload();
@@ -838,22 +861,42 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   // ── What is joined ──────────────────────────────────────────────────────
 
-  /// Pins, and the routines that are not on the agenda (done, paused, ended
-  /// or archived: a link carries no status, so one label says it), each with
-  /// Odłącz.
-  Widget _joined(MatterDetail d) {
-    final open = ref.watch(matterTasksProvider(_id)).value ?? const [];
-    final onAgenda = {for (final t in open) t.id};
-    final rows = [
+  Widget _pins(MatterDetail d) => _joined('Przypięte', [
+    for (final l in d.links)
+      if (l.kind == MatterLinkKind.pin) l,
+  ]);
+
+  /// The tasks and routines of the matter that are not on its agenda (done,
+  /// paused, ended or archived: a link carries no status, so one label says
+  /// it), last in the column (Z7 D4; the owner's "trzeba zmienić nazwę i
+  /// przenieść tą sekcję na dół tej kolumny").
+  Widget _offAgenda(MatterDetail d) {
+    final tasks = ref.watch(matterTasksProvider(_id));
+    // While the tasks are being read the block keeps what it had: a task just
+    // added has its link already and must not flash here as put away.
+    if (tasks.hasValue && !tasks.isLoading) {
+      final onAgenda = {for (final t in tasks.requireValue) t.id};
+      _putAway = {
+        for (final l in d.links)
+          if (l.kind == MatterLinkKind.routine &&
+              !onAgenda.contains(l.targetId))
+            l.id,
+      };
+    }
+    return _joined('Zakończone i odłożone', [
       for (final l in d.links)
-        if (l.kind == MatterLinkKind.pin ||
-            (l.kind == MatterLinkKind.routine &&
-                !onAgenda.contains(l.targetId)))
-          l,
-    ];
+        if (_putAway.contains(l.id)) l,
+    ]);
+  }
+
+  /// The links of [_offAgenda] when the tasks were last known.
+  Set<String> _putAway = const {};
+
+  /// A block of links, each with Odłącz; none, no block.
+  Widget _joined(String title, List<MatterLink> rows) {
     if (rows.isEmpty) return const SizedBox.shrink();
     return _Block(
-      title: 'Dołączone',
+      title: title,
       children: [
         for (final l in rows)
           ListTile(

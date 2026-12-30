@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/desk_messenger.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
@@ -96,6 +97,7 @@ class DeskCommands {
       DeskCommand.newItem => _targets.resolve((s) => s.scope.onNew) != null,
       DeskCommand.newOther =>
         _targets.resolve((s) => s.scope.onNewOther) != null,
+      DeskCommand.edit => _edit != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
             _pageFields.isNotEmpty,
@@ -157,6 +159,13 @@ class DeskCommands {
         scope.list.current == null;
   }
 
+  /// What E edits (Z7 D1): the row under the cursor, when there is one, and
+  /// nothing when that row has nothing to edit; else what the page shows.
+  VoidCallback? get _edit {
+    final row = _targets.list?.current?.row;
+    return row != null ? row.onEdit : _targets.resolve((s) => s.scope.onEdit);
+  }
+
   /// The text fields of the page shown, in reading order (A29).
   List<FocusNode> get _pageFields =>
       textFieldsOf(topRoute(currentSectionNavigator(_ref)));
@@ -176,7 +185,7 @@ class DeskCommands {
       // A message already closing (its Cofnij clicked) is not undone again.
       if (w is SnackBarAction &&
           _undone[w] != true &&
-          e.findAncestorWidgetOfExactType<SnackBar>()?.animation?.status !=
+          e.findAncestorWidgetOfExactType<DeskSnackBar>()?.animation?.status !=
               AnimationStatus.reverse) {
         found = w;
       }
@@ -286,6 +295,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onNew)?.call();
       case DeskCommand.newOther:
         _targets.resolve((s) => s.scope.onNewOther)?.call();
+      case DeskCommand.edit:
+        _edit?.call();
       case DeskCommand.focusField:
         _focusField();
       case DeskCommand.submit:
@@ -435,7 +446,12 @@ class DeskCommands {
             .read(sectionHistoryProvider)
             .canGoBack(_ref.read(selectedSectionProvider));
     return [
-      if (newLabel != null) (keys(DeskCommand.newItem), newLabel),
+      if (newLabel != null) ('${keys(DeskCommand.newItem)} C', newLabel),
+      if (_edit != null)
+        (
+          keys(DeskCommand.edit),
+          _targets.list?.current != null ? 'Edytuj wiersz' : 'Edytuj',
+        ),
       if (_targets.resolve(
             (s) => s.scope.onNewOther == null
                 ? null
@@ -735,7 +751,7 @@ class _ShortcutListState extends State<ShortcutList> {
       padding: const EdgeInsets.only(top: 12),
       child: Text(
         'W polu tekstowym jego własne klawisze mają pierwszeństwo: '
-        'strzałki, Enter, Spacja, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
+        'strzałki, Enter, Spacja, litery, ⌘⌫ i ⌘Z działają w polu. Ctrl + '
         'litera sekcji przełącza sekcję także w polu. Esc wychodzi '
         'z pola. W oknie: ⌘L przechodzi po polach, ⌘↩ zapisuje, '
         'Esc zamyka. ⇧⌘] i ⇧⌘[ to ⌘} i ⌘{. Kliknięcie z ⌘ albo ⌘↩ '

@@ -23,6 +23,7 @@ import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/desk_messenger.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/notifications/notification_providers.dart';
 import 'package:desk_agent/core/openings/openings_providers.dart';
@@ -100,7 +101,6 @@ class DeskAgentApp extends ConsumerWidget {
     return MaterialApp(
       title: 'desk-agent',
       navigatorKey: ref.watch(rootNavigatorKeyProvider),
-      scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       debugShowCheckedModeBanner: false,
       // The desk speaks Polish: the date and time pickers, Cancel / OK and
       // the tooltips too (A10 D3).
@@ -111,7 +111,6 @@ class DeskAgentApp extends ConsumerWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B5BDB)),
         useMaterial3: true,
         pageTransitionsTheme: deskPageTransitionsTheme,
-        snackBarTheme: deskSnackBarTheme,
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -120,7 +119,6 @@ class DeskAgentApp extends ConsumerWidget {
         ),
         useMaterial3: true,
         pageTransitionsTheme: deskPageTransitionsTheme,
-        snackBarTheme: deskSnackBarTheme,
       ),
       // ⌘+ ⌘− ⌘0: the text's size over the system's (A28 D2).
       builder: (context, child) {
@@ -136,7 +134,13 @@ class DeskAgentApp extends ConsumerWidget {
           // the menu bar, the popover and the dialogs act on it (Z2 D3).
           child: ActiveTabScope(
             child: DialogKeys(
-              child: FocusRing(child: child ?? const SizedBox.shrink()),
+              child: FocusRing(
+                // Every message of the window, one line bottom right (Z7 D3).
+                child: DeskMessenger(
+                  key: ref.watch(scaffoldMessengerKeyProvider),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             ),
           ),
         );

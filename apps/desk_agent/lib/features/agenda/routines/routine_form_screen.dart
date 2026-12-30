@@ -72,7 +72,12 @@ class _StepField {
     recipeName = null;
   }
 
-  void dispose() => text.dispose();
+  final focus = FocusNode();
+
+  void dispose() {
+    text.dispose();
+    focus.dispose();
+  }
 }
 
 /// The form of a routine or task (A10): every field of the phone's and the
@@ -339,6 +344,25 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       ),
       null,
     );
+  }
+
+  /// One more step, with the cursor in it.
+  void _addStep() {
+    final step = _StepField();
+    setState(() => _steps.add(step));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _steps.contains(step)) step.focus.requestFocus();
+    });
+  }
+
+  /// Enter in the step [i] (Z7 D2): on to the next one; in the last one a
+  /// new one, unless it is still empty.
+  void _nextStep(int i) {
+    if (i + 1 < _steps.length) {
+      _steps[i + 1].focus.requestFocus();
+    } else if (_steps[i].text.text.trim().isNotEmpty) {
+      _addStep();
+    }
   }
 
   Future<void> _pickRecipe(_StepField step) async {
@@ -633,6 +657,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             const SizedBox(height: 8),
             for (var i = 0; i < _steps.length; i++)
               Padding(
+                // The field stays with its step when one above it goes.
+                key: ObjectKey(_steps[i]),
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
@@ -640,6 +666,10 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                       child: TextField(
                         key: Key('routine-step-$i'),
                         controller: _steps[i].text,
+                        focusNode: _steps[i].focus,
+                        // Enter keeps the cursor for [_nextStep].
+                        onEditingComplete: () {},
+                        onSubmitted: (_) => _nextStep(i),
                         decoration: InputDecoration(
                           isDense: true,
                           border: const OutlineInputBorder(),
@@ -681,8 +711,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 key: const Key('routine-add-step'),
-                onPressed: () =>
-                    setState(() => _steps.add(_StepField())),
+                onPressed: _addStep,
                 icon: const Icon(Icons.add),
                 label: const Text('Dodaj krok'),
               ),

@@ -12,6 +12,7 @@ import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:desk_agent/core/chat_panel.dart';
+import 'package:desk_agent/core/desk_messenger.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -450,7 +451,8 @@ class _ConversationDetailScreenState
             ),
           ),
         ),
-        _Composer(
+        AboveMessages(
+          child: _Composer(
           controller: _input,
           focus: _focus,
           sending: sending,
@@ -458,6 +460,7 @@ class _ConversationDetailScreenState
           onStop: _stop,
           autofocus: !widget.embedded,
           onUpWhenEmpty: widget.embedded ? null : _intoHistory,
+        ),
         ),
       ],
     );

@@ -312,12 +312,59 @@ void main() {
     expect(find.byType(ShortcutList), findsNothing);
   });
 
+  testWidgets('C makes a new thing and E edits: the row under the cursor, '
+      'else the page; in a text field both are letters (Z7 D1)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final did = <String>[];
+    Navigator.of(tester.element(find.byType(TodayScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShortcutScope(
+          onNew: () => did.add('new'),
+          onEdit: () => did.add('page'),
+          child: Scaffold(
+            body: Column(
+              children: [
+                KeyRow(
+                  index: 0,
+                  id: 'a',
+                  onEdit: () => did.add('row a'),
+                  child: const Text('a'),
+                ),
+                const KeyRow(index: 1, id: 'b', child: Text('b')),
+                const TextField(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.keyC);
+    await press(tester, LogicalKeyboardKey.keyE);
+    expect(did, ['new', 'page']);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.keyE);
+    expect(did.last, 'row a');
+    // A row with nothing to edit: E does not fall to the page behind it.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.keyE);
+    expect(did, ['new', 'page', 'row a']);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.keyC);
+    await press(tester, LogicalKeyboardKey.keyE);
+    expect(did, ['new', 'page', 'row a']);
+  });
+
   test('the table: each key once, only the list keys yield to text', () {
     final keys = deskShortcuts.map((s) => s.keys).toList();
     expect(keys.toSet().length, keys.length);
     // The sections' digits and letters, then the rest (⌘⇧N among them); the
-    // tabs' five (Z2 D7), ⌘] (D8), and ← → of Agenda (Z4).
-    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2);
+    // tabs' five (Z2 D7), ⌘] (D8), ← → of Agenda (Z4), and C and E (Z7).
+    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2 + 2);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
@@ -332,7 +379,8 @@ void main() {
         DeskCommand.newTab,
         DeskCommand.closeTab,
         DeskCommand.reopenTab,
-      }.contains(s.intent.command);
+        DeskCommand.edit,
+      }.contains(s.intent.command) || s.intent.byLetter;
       expect(s.activator.includeRepeats, !once, reason: s.keys);
     }
     expect(debugDefaultTargetPlatformOverride, isNull);

@@ -842,7 +842,10 @@ void main() {
       expect(find.text('Zamówić płytki'), findsOneWidget);
       expect(find.byKey(const Key('matter-task-r1')), findsOneWidget);
       expect(find.text('dziś'), findsOneWidget);
-      // The joined routine is on the agenda, so only the pin is "Dołączone".
+      // The joined routine is on the agenda, so only the pin is joined
+      // apart, under its own name (Z7 D4).
+      expect(find.text('Przypięte'), findsOneWidget);
+      expect(find.text('Zakończone i odłożone'), findsNothing);
       expect(find.byKey(const Key('matter-joined-l-pin')), findsOneWidget);
       expect(find.byKey(const Key('matter-joined-l-r1')), findsNothing);
       expect(find.text('Byłem w sklepie'), findsOneWidget);
@@ -998,6 +1001,30 @@ void main() {
       expect(find.byKey(const Key('matter-joined-l-pin2')), findsOneWidget);
     });
 
+    testWidgets('E edits the matter in one window and saves only what '
+        'changed (Z7 D1)', (t) async {
+      final repo = await open(t);
+      final scope = t.widget<ShortcutScope>(find.byType(ShortcutScope).first);
+      scope.onEdit!();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('matter-edit-dialog')), findsOneWidget);
+      await t.enterText(
+        find.byKey(const Key('matter-edit-form-waiting-for')),
+        'wycena',
+      );
+      await t.tap(find.byKey(const Key('matter-edit-form-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, hasLength(1));
+      expect(repo.calls.single, contains('wycena'));
+      expect(repo.calls.single, isNot(contains('Remont')));
+
+      scope.onEdit!();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('matter-edit-form-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, hasLength(1));
+    });
+
     testWidgets('a joined routine off the agenda stays, to be unlinked', (
       t,
     ) async {
@@ -1093,5 +1120,37 @@ void main() {
       expect(repo.calls, ['accept p1 active']);
       expect(find.byKey(const Key('matter-add-task')), findsOneWidget);
     });
+  });
+
+  testWidgets('E on a row of Sprawy: a refused save keeps the window and the '
+      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (t) async {
+    final repo = _repo();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    final row = t
+        .widgetList<KeyRow>(find.byType(KeyRow))
+        .firstWhere((r) => r.id == 'm1');
+    row.onEdit!();
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('matter-edit-form-next-step')),
+      'Wybrać płytki',
+    );
+    repo.error = MattersGeneralException('zajęte');
+    await t.tap(find.byKey(const Key('matter-edit-form-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('matter-edit-form-error')), findsOneWidget);
+    expect(find.text('Wybrać płytki'), findsOneWidget);
+
+    repo.fetchError = MattersGeneralException('nie ma sieci');
+    ProviderScope.containerOf(
+      t.element(find.byType(MattersScreen)),
+    ).invalidate(mattersProvider);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('matter-edit-form-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('matter-edit-dialog')), findsNothing);
+    expect(repo.calls, hasLength(2));
+    expect(repo.calls.last, contains('next=Wybrać płytki'));
   });
 }
