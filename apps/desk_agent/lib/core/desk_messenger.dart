@@ -19,7 +19,7 @@ class DeskMessengerState extends ScaffoldMessengerState {
     SnackBar snackBar, {
     AnimationStyle? snackBarAnimationStyle,
   }) => super.showSnackBar(
-    _discreet(snackBar, AboveMessages._lift(context)),
+    DeskSnackBar.of(snackBar),
     snackBarAnimationStyle: snackBarAnimationStyle,
   );
 }
@@ -27,70 +27,119 @@ class DeskMessengerState extends ScaffoldMessengerState {
 /// The gap between a message and the window's edges.
 const deskMessageGap = 5.0;
 
-SnackBar _discreet(SnackBar bar, double lift) {
-  // Not a GlobalKey: every tab has its own Scaffold, and the message is
-  // built in each of them, the hidden ones too.
-  final lines = <State>{};
-  return SnackBar(
-    key: bar.key,
-    behavior: SnackBarBehavior.floating,
-    margin: EdgeInsets.fromLTRB(
-      deskMessageGap,
-      0,
-      deskMessageGap,
-      deskMessageGap + lift,
-    ),
-    padding: EdgeInsets.zero,
-    elevation: 2,
-    // The bar spans the window; what shows, and what takes a click, is only
-    // the line at its right end.
-    shape: _LineShape(lines),
-    hitTestBehavior: HitTestBehavior.deferToChild,
+/// A message as the desk draws it: a line of its own instead of Material's
+/// bar, which spans the window and takes the clicks beside its text. The
+/// queue, the time and "Cofnij" are still the messenger's.
+class DeskSnackBar extends SnackBar {
+  const DeskSnackBar._({
+    super.key,
+    required super.content,
+    super.action,
+    required super.duration,
+    super.persist,
+    super.onVisible,
+    super.animation,
+  }) : super(behavior: SnackBarBehavior.floating);
+
+  factory DeskSnackBar.of(
+    SnackBar bar, {
+    Key? key,
+    Animation<double>? animation,
+  }) => DeskSnackBar._(
+    key: bar.key ?? key,
+    content: bar.content,
+    action: bar.action,
     duration: bar.duration,
     persist: bar.persist,
     onVisible: bar.onVisible,
-    dismissDirection: bar.dismissDirection,
-    // Its own, small ones are in the line.
-    showCloseIcon: false,
-    content: Align(
-      alignment: Alignment.centerRight,
-      heightFactor: 1,
-      child: _MessageLine(
-        lines: lines,
-        content: bar.content,
-        action: bar.action,
+    animation: animation ?? bar.animation,
+  );
+
+  @override
+  SnackBar withAnimation(Animation<double> newAnimation, {Key? fallbackKey}) =>
+      DeskSnackBar.of(this, key: fallbackKey, animation: newAnimation);
+
+  @override
+  State<SnackBar> createState() => _DeskSnackBarState();
+}
+
+class _DeskSnackBarState extends State<SnackBar> {
+  /// How much higher the line stands now, over a conversation's field.
+  var _lift = 0.0;
+  var _seen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation!.addStatusListener(_onStatus);
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(SnackBar old) {
+    super.didUpdateWidget(old);
+    if (old.animation == widget.animation) return;
+    old.animation!.removeStatusListener(_onStatus);
+    widget.animation!.addStatusListener(_onStatus);
+  }
+
+  @override
+  void dispose() {
+    widget.animation!.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _seen) return;
+    _seen = true;
+    widget.onVisible?.call();
+  }
+
+  /// After each frame while the message lives: another page, another tab or
+  /// a field grown by a line moves it. It asks for no frame by itself.
+  void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final lift = AboveMessages._lift(ScaffoldMessenger.of(context).context);
+    if (lift != _lift) setState(() => _lift = lift);
+    _follow();
+  });
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: widget.animation!,
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        deskMessageGap,
+        0,
+        deskMessageGap,
+        deskMessageGap + _lift,
+      ),
+      child: Align(
+        alignment: Alignment.centerRight,
+        heightFactor: 1,
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          onDismiss: () => ScaffoldMessenger.of(
+            context,
+          ).removeCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
+          child: Material(
+            color: Theme.of(context).colorScheme.inverseSurface,
+            elevation: 2,
+            borderRadius: BorderRadius.circular(6),
+            child: _MessageLine(content: widget.content, action: widget.action),
+          ),
+        ),
       ),
     ),
   );
 }
 
-class _MessageLine extends StatefulWidget {
-  const _MessageLine({required this.lines, required this.content, this.action});
+class _MessageLine extends StatelessWidget {
+  const _MessageLine({required this.content, this.action});
 
-  /// Where the line is built, for the bar's shape.
-  final Set<State> lines;
   final Widget content;
   final SnackBarAction? action;
-
-  @override
-  State<_MessageLine> createState() => _MessageLineState();
-}
-
-class _MessageLineState extends State<_MessageLine> {
-  Widget get content => widget.content;
-  SnackBarAction? get action => widget.action;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.lines.add(this);
-  }
-
-  @override
-  void dispose() {
-    widget.lines.remove(this);
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +164,13 @@ class _MessageLineState extends State<_MessageLine> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: text == null ? line : Tooltip(message: text, child: line),
+            child: text == null
+                ? line
+                : Tooltip(
+                    message: text,
+                    excludeFromSemantics: true,
+                    child: line,
+                  ),
           ),
           if (action case final a?)
             TextButtonTheme(
@@ -155,53 +210,9 @@ class _MessageLineState extends State<_MessageLine> {
   }
 }
 
-/// The right end of the bar, as wide as its line: Material paints and takes
-/// clicks only there. All of [lines] are the same message in windows of one
-/// size, so of one width.
-class _LineShape extends ShapeBorder {
-  const _LineShape(this.lines);
-
-  final Set<State> lines;
-
-  @override
-  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
-
-  @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
-    var width = 0.0;
-    for (final l in lines) {
-      final box = l.mounted ? l.context.findRenderObject() : null;
-      if (box is RenderBox && box.hasSize) {
-        width = math.max(width, box.size.width);
-      }
-    }
-    return Path()..addRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(
-          math.max(rect.left, rect.right - width),
-          rect.top,
-          rect.right,
-          rect.bottom,
-        ),
-        const Radius.circular(6),
-      ),
-    );
-  }
-
-  @override
-  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
-      getOuterPath(rect, textDirection: textDirection);
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
-
-  @override
-  ShapeBorder scale(double t) => this;
-}
-
 /// Something at the window's bottom a message must not cover: a
-/// conversation's field with its send button (Z7 D3). A message shown while
-/// it is there stands above it.
+/// conversation's field with its send button (Z7 D3). A message stands above
+/// it for as long as it is there.
 class AboveMessages extends StatefulWidget {
   const AboveMessages({super.key, required this.child});
 
@@ -209,7 +220,7 @@ class AboveMessages extends StatefulWidget {
 
   static final Set<_AboveMessagesState> _shown = {};
 
-  /// How much higher a message shown now has to stand.
+  /// How much higher a message has to stand now.
   static double _lift(BuildContext messenger) {
     final window = messenger.findRenderObject();
     if (window is! RenderBox || !window.hasSize) return 0;

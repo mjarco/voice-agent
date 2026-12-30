@@ -1,3 +1,4 @@
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -275,5 +276,31 @@ void main() {
       find.text('Wybierz pinezkę z listy albo dodaj nową.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('E on a row opens the form; a slow one does not replace what was '
+      'opened meanwhile (Z7 D6)', (t) async {
+    final repo = FakePinsRepository(samplePins());
+    await t.pumpWidget(await _host(apiBaseUrl: url, repo: repo));
+    await t.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(PinsScreen)),
+    );
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.keyE);
+    expect(container.read(pinPaneProvider), isA<PinPaneForm>());
+
+    final id = samplePins().last.recordId;
+    container.read(pinPaneProvider.notifier).state = PinPaneView(id);
+    await t.pumpAndSettle();
+    final row = t
+        .widgetList<KeyRow>(find.byType(KeyRow))
+        .firstWhere((r) => r.id == id);
+    container.invalidate(pinDetailProvider(id));
+    row.onEdit!();
+    final other = PinPaneView(samplePins().first.recordId);
+    container.read(pinPaneProvider.notifier).state = other;
+    await t.pumpAndSettle();
+    expect(container.read(pinPaneProvider), same(other));
   });
 }

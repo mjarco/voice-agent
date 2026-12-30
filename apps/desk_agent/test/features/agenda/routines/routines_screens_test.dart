@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +24,7 @@ Future<void> _pump(
   FakeRoutinesRepository repo,
   Widget home, {
   List<Override> overrides = const [],
+  bool settle = true,
 }) async {
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
@@ -38,7 +41,7 @@ Future<void> _pump(
       child: MaterialApp(home: home),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 void main() {
@@ -304,6 +307,68 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
         expect(step(2), findsNothing);
+      });
+
+      testWidgets('Enter goes on to the step below; a step deleted above '
+          'leaves the cursor where it was (Z7 D6)', (tester) async {
+        await _pump(
+          tester,
+          FakeRoutinesRepository(),
+          const RoutineFormScreen(),
+        );
+        Finder step(int i) => find.byKey(Key('routine-step-$i'));
+        bool focused(int i) =>
+            tester.widget<TextField>(step(i)).focusNode!.hasFocus;
+        await tester.scrollUntilVisible(
+          step(0),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        for (final (i, text) in ['Torba', 'Buty', 'Woda'].indexed) {
+          await tester.enterText(step(i), text);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        await tester.showKeyboard(step(0));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(focused(1), isTrue);
+        expect(step(4), findsNothing);
+
+        await tester.tap(find.byTooltip('Usuń krok').first);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(step(0)).controller!.text, 'Buty');
+        await tester.showKeyboard(step(0));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(focused(1), isTrue);
+      });
+
+      testWidgets('read slowly, the form does not open over another page, and '
+          'closed it does not come back (Z7 D6)', (tester) async {
+        final repo = FakeRoutinesRepository()
+          ..detail = sampleRoutine(id: 'r1', name: 'Posiłki')
+          ..detailGate = Completer<void>();
+        await _pump(
+          tester,
+          repo,
+          const RoutineDetailScreen(routineId: 'r1', edit: true),
+          settle: false,
+        );
+        final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+        nav.push(
+          MaterialPageRoute<void>(builder: (_) => const Text('ustawienia')),
+        );
+        // The page under it still shows its spinner.
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        repo.detailGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('ustawienia'), findsOneWidget);
+        expect(find.byType(RoutineFormScreen), findsNothing);
+        nav.pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(RoutineFormScreen), findsNothing);
       });
 
       testWidgets('opened for editing it shows the form at once (Z7 D1)', (

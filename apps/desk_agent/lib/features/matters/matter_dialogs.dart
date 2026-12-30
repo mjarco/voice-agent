@@ -319,13 +319,19 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
 }
 
 /// Asks for the fields of [m] in one window (E, Z7 D1): the title, the next
-/// step, what it waits for and the keywords. Null when cancelled or when
-/// nothing changed; else only the changed ones are not null.
-Future<MatterEdit?> askMatterEdit(BuildContext context, MatterSummary m) =>
-    showDialog<MatterEdit>(
+/// step, what it waits for and the keywords. [save] gets the changed ones;
+/// refused, the window stays with what was typed and says why. True when
+/// something was saved.
+Future<bool> editMatterFields(
+  BuildContext context,
+  MatterSummary m,
+  Future<void> Function(MatterEdit edit) save,
+) async =>
+    await showDialog<bool>(
       context: context,
-      builder: (_) => _MatterEditDialog(matter: m),
-    );
+      builder: (_) => _MatterEditDialog(matter: m, save: save),
+    ) ??
+    false;
 
 /// The changed fields of a matter; null for one left as it was.
 typedef MatterEdit = ({
@@ -336,9 +342,10 @@ typedef MatterEdit = ({
 });
 
 class _MatterEditDialog extends StatefulWidget {
-  const _MatterEditDialog({required this.matter});
+  const _MatterEditDialog({required this.matter, required this.save});
 
   final MatterSummary matter;
+  final Future<void> Function(MatterEdit edit) save;
 
   @override
   State<_MatterEditDialog> createState() => _MatterEditDialogState();
@@ -352,6 +359,8 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
   );
   late final _keywords = TextEditingController(text: widget.matter.keywords);
   bool _titleMissing = false;
+  bool _saving = false;
+  String? _refused;
 
   @override
   void dispose() {
@@ -362,7 +371,8 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
     if (_title.text.trim().isEmpty) {
       setState(() => _titleMissing = true);
       return;
@@ -385,7 +395,21 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
       waitingFor: null,
       keywords: null,
     );
-    Navigator.pop<MatterEdit>(context, same ? null : edit);
+    if (same) return Navigator.pop(context, false);
+    setState(() {
+      _saving = true;
+      _refused = null;
+    });
+    try {
+      await widget.save(edit);
+      if (mounted) Navigator.pop(context, true);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _refused = 'Nie udało się zapisać: ${matterErrorText(e)}';
+      });
+    }
   }
 
   Widget _field(
@@ -416,7 +440,10 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
   );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope(
+    // Until PA answers: a refusal has to find the window here.
+    canPop: !_saving,
+    child: AlertDialog(
     key: const Key('matter-edit-dialog'),
     title: const Text('Edytuj sprawę'),
     content: SizedBox(
@@ -439,21 +466,31 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
               'Słowa kluczowe',
               PaLimits.matterKeywords,
             ),
+            if (_refused case final why?)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  why,
+                  key: const Key('matter-edit-form-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
           ],
         ),
       ),
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _saving ? null : () => Navigator.pop(context),
         child: const Text('Anuluj'),
       ),
       FilledButton(
         key: const Key('matter-edit-form-save'),
-        onPressed: _save,
+        onPressed: _saving ? null : _save,
         child: const Text('Zapisz'),
       ),
     ],
+    ),
   );
 }
 

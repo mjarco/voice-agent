@@ -340,7 +340,13 @@ class RoutineDetailScreen extends ConsumerWidget {
             CommitmentProgress(routineId: routineId),
             if (r.steps.isNotEmpty) ...[
               const SizedBox(height: 24),
-              RoutineSteps(routine: r, live: live),
+              RoutineSteps(
+                routine: r,
+                live: live,
+                onEdit: live
+                    ? () => openRoutineForm(context, ref, editId: routineId)
+                    : null,
+              ),
             ],
             const SizedBox(height: 24),
             // Its folder in matters (F5), inside its matter's when it has
@@ -414,7 +420,10 @@ class _OnceReadyState extends State<_OnceReady> {
     if (widget.ready && !_ran) {
       _ran = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.run();
+        // Not over another page opened while this one was read.
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          widget.run();
+        }
       });
     }
     return widget.child;

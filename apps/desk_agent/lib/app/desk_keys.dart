@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/desk_messenger.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/app/desk_selection.dart';
 import 'package:desk_agent/app/focus_ring.dart';
@@ -184,7 +185,7 @@ class DeskCommands {
       // A message already closing (its Cofnij clicked) is not undone again.
       if (w is SnackBarAction &&
           _undone[w] != true &&
-          e.findAncestorWidgetOfExactType<SnackBar>()?.animation?.status !=
+          e.findAncestorWidgetOfExactType<DeskSnackBar>()?.animation?.status !=
               AnimationStatus.reverse) {
         found = w;
       }

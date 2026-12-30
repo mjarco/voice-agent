@@ -1121,4 +1121,36 @@ void main() {
       expect(find.byKey(const Key('matter-add-task')), findsOneWidget);
     });
   });
+
+  testWidgets('E on a row of Sprawy: a refused save keeps the window and the '
+      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (t) async {
+    final repo = _repo();
+    await t.pumpWidget(await _host(repo));
+    await t.pumpAndSettle();
+    final row = t
+        .widgetList<KeyRow>(find.byType(KeyRow))
+        .firstWhere((r) => r.id == 'm1');
+    row.onEdit!();
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('matter-edit-form-next-step')),
+      'Wybrać płytki',
+    );
+    repo.error = MattersGeneralException('zajęte');
+    await t.tap(find.byKey(const Key('matter-edit-form-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('matter-edit-form-error')), findsOneWidget);
+    expect(find.text('Wybrać płytki'), findsOneWidget);
+
+    repo.fetchError = MattersGeneralException('nie ma sieci');
+    ProviderScope.containerOf(
+      t.element(find.byType(MattersScreen)),
+    ).invalidate(mattersProvider);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('matter-edit-form-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('matter-edit-dialog')), findsNothing);
+    expect(repo.calls, hasLength(2));
+    expect(repo.calls.last, contains('next=Wybrać płytki'));
+  });
 }

@@ -495,6 +495,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                   index: i,
                   id: item.id,
                   onOpen: () => _openItem(item, state.catalogue),
+                  onEdit: () => _openItem(item, state.catalogue),
                   onDone: _busyIds.contains(item.id)
                       ? null
                       : () => _toggleByKey(item, toBuy: toBuy),

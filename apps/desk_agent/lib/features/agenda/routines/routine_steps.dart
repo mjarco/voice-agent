@@ -14,7 +14,15 @@ import 'package:desk_agent/features/common/section_view.dart';
 /// occurrence starts clean. Without ids (an older personal-agent) and on a
 /// commitment that is over or paused they are only shown.
 class RoutineSteps extends ConsumerWidget {
-  const RoutineSteps({super.key, required this.routine, required this.live});
+  const RoutineSteps({
+    super.key,
+    required this.routine,
+    required this.live,
+    this.onEdit,
+  });
+
+  /// E on a step (Z7 D1): the form, where the steps are edited.
+  final VoidCallback? onEdit;
 
   final Routine routine;
 
@@ -52,6 +60,7 @@ class RoutineSteps extends ConsumerWidget {
             onTick: canTick && s.id != null
                 ? () => _tick(context, ref, s, day)
                 : null,
+            onEdit: onEdit,
             onRecipe: s.recipe == null
                 ? null
                 : () => requestPage(
@@ -105,12 +114,14 @@ class _StepRow extends StatefulWidget {
     required this.step,
     this.onTick,
     this.onRecipe,
+    this.onEdit,
   });
 
   final int index;
   final RoutineStep step;
   final Future<void> Function()? onTick;
   final VoidCallback? onRecipe;
+  final VoidCallback? onEdit;
 
   @override
   State<_StepRow> createState() => _StepRowState();
@@ -138,6 +149,7 @@ class _StepRowState extends State<_StepRow> {
       index: widget.index,
       id: 'step-${s.id ?? widget.index}',
       onOpen: widget.onRecipe,
+      onEdit: widget.onEdit,
       onDone: tick,
       child: RowTap(
         onTap: tick,

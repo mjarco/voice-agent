@@ -657,6 +657,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             const SizedBox(height: 8),
             for (var i = 0; i < _steps.length; i++)
               Padding(
+                // The field stays with its step when one above it goes.
+                key: ObjectKey(_steps[i]),
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [

@@ -261,6 +261,7 @@ class _PlacesList extends StatelessWidget {
             index: i,
             id: p.id,
             onOpen: () => onOpen(p),
+            onEdit: () => onOpen(p),
             child: _PlaceCard(place: p, data: data, onOpen: () => onOpen(p)),
           ),
       ],

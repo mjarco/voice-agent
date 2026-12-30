@@ -157,11 +157,16 @@ class _PinsList extends ConsumerWidget {
 Future<void> _edit(BuildContext context, WidgetRef ref, String id) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final pane = container.read(pinPaneProvider.notifier);
+  // Shown while it is read. Anything else opened meanwhile stays.
+  final waiting = PinPaneView(id);
+  pane.state = waiting;
   try {
     final pin = await container.read(pinDetailProvider(id).future);
-    if (context.mounted) pane.state = PinPaneForm(pin);
+    if (context.mounted && identical(pane.state, waiting)) {
+      pane.state = PinPaneForm(pin);
+    }
   } on Object catch (_) {
-    if (context.mounted) pane.state = PinPaneView(id);
+    // The pane says why it could not be read.
   }
 }
 

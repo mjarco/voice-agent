@@ -511,11 +511,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// The matter's fields in one window (E, Z7 D1): this one's, or a mini
   /// matter's under the cursor.
   Future<void> _edit(MatterSummary m) async {
-    final e = await askMatterEdit(context, m);
-    if (e == null || !mounted) return;
-    await _run(
-      'zapisać',
-      (r) => r.editMatter(
+    final repo = ref.read(mattersRepositoryProvider);
+    final saved = await editMatterFields(
+      context,
+      m,
+      (e) => repo.editMatter(
         m.id,
         title: e.title,
         nextStep: e.nextStep,
@@ -523,6 +523,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         keywords: e.keywords,
       ),
     );
+    if (saved && mounted) _reload();
   }
 
   // ── The mini matters (A27) ───────────────────────────────────────────────
@@ -871,15 +872,25 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// przenieść tą sekcję na dół tej kolumny").
   Widget _offAgenda(MatterDetail d) {
     final tasks = ref.watch(matterTasksProvider(_id));
-    // Not known yet: an open task must not flash here as put away.
-    if (!tasks.hasValue) return const SizedBox.shrink();
-    final onAgenda = {for (final t in tasks.requireValue) t.id};
+    // While the tasks are being read the block keeps what it had: a task just
+    // added has its link already and must not flash here as put away.
+    if (tasks.hasValue && !tasks.isLoading) {
+      final onAgenda = {for (final t in tasks.requireValue) t.id};
+      _putAway = {
+        for (final l in d.links)
+          if (l.kind == MatterLinkKind.routine &&
+              !onAgenda.contains(l.targetId))
+            l.id,
+      };
+    }
     return _joined('Zakończone i odłożone', [
       for (final l in d.links)
-        if (l.kind == MatterLinkKind.routine && !onAgenda.contains(l.targetId))
-          l,
+        if (_putAway.contains(l.id)) l,
     ]);
   }
+
+  /// The links of [_offAgenda] when the tasks were last known.
+  Set<String> _putAway = const {};
 
   /// A block of links, each with Odłącz; none, no block.
   Widget _joined(String title, List<MatterLink> rows) {
