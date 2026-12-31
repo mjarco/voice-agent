@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
+import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -742,12 +743,16 @@ class _RoutineTile extends ConsumerWidget {
                 icon: const Icon(Icons.check),
                 onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
               ),
-              IconButton(
-                key: Key('agenda-skip-${item.routineId}'),
-                tooltip: 'Pomiń',
-                icon: const Icon(Icons.redo),
-                onPressed: () => _resolve(context, ref, OccurrenceStatus.skipped),
-              ),
+              // An open triage has its own answers under the row.
+              if (!item.isTriage)
+                NotDoneButton(
+                  key: Key('agenda-skip-${item.routineId}'),
+                  routineId: item.routineId,
+                  name: item.routineName,
+                  kind: item.kind,
+                  scheduledFor: item.scheduledFor,
+                  onStored: reread,
+                ),
             ],
             TalkAboutButton(
               key: Key('agenda-talk-${item.routineId}'),

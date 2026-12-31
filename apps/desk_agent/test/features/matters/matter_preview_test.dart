@@ -489,4 +489,18 @@ void main() {
     await press(t, LogicalKeyboardKey.keyN, meta: true, shift: true);
     expect(find.text('Nowa mini sprawa w: Remont'), findsOneWidget);
   });
+
+  testWidgets('a task not done today goes to another day from its row and '
+      'has the button in the preview', (t) async {
+    await open(t);
+    await t.tap(key('matter-task-skip-r1'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(key('not-done-in-7'));
+    await t.tap(key('not-done-in-7'));
+    await t.pumpAndSettle();
+    expect(routines.calls.where((c) => c.startsWith('postpone')), hasLength(1));
+
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(shown(key('routine-skip')), findsOneWidget);
+  });
 }

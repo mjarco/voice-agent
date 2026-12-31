@@ -11,6 +11,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
@@ -1014,6 +1015,18 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               tooltip: 'Zrobione',
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
+            ),
+          if (t.canTick)
+            NotDoneButton(
+              key: Key('matter-task-skip-${t.id}'),
+              routineId: t.id,
+              name: t.routine.name,
+              kind: t.routine.kind,
+              scheduledFor: t.scheduledFor ?? t.routine.dueOn,
+              before: () => _settledFor(t.id),
+              onStored: () {
+                if (mounted) _reload();
+              },
             ),
           // A27: a task becomes a mini matter in a talk of this matter.
           if (!t.routine.isRecurring)

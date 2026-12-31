@@ -4,10 +4,11 @@ import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/nature_port.dart';
-import 'package:pa_core/core/models/routine.dart' show stepsCount;
+import 'package:pa_core/core/models/routine.dart' show stepsCount, RoutineKind;
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
+import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -410,12 +411,15 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                         icon: const Icon(Icons.check),
                         onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
                       ),
-                    if (skip != null)
-                      IconButton(
+                    // An open triage has its own answers under the row.
+                    if (skip != null && widget.triage == null)
+                      NotDoneButton(
                         key: Key('today-skip-${item.key}'),
-                        tooltip: 'Pomiń',
-                        icon: const Icon(Icons.redo),
-                        onPressed: () => _run(skip, 'Pominięte', 'Nie pominięto'),
+                        routineId: item.routineId,
+                        name: item.title,
+                        kind: item.routineKind ?? RoutineKind.recurring,
+                        scheduledFor: item.scheduledFor,
+                        onStored: reread,
                       ),
                   ],
                   // A task only: a meeting is not a commitment to talk through.

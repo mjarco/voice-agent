@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/nature.dart';
 
@@ -375,6 +376,7 @@ class RoutineOccurrence {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.why = NotDoneWhy.none,
   });
 
   final String id;
@@ -384,6 +386,9 @@ class RoutineOccurrence {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Why it was skipped.
+  final NotDoneWhy why;
+
   factory RoutineOccurrence.fromMap(Map<String, dynamic> map) {
     return RoutineOccurrence(
       id: map['id'] as String,
@@ -392,6 +397,7 @@ class RoutineOccurrence {
       status: OccurrenceStatus.fromString(map['status']),
       createdAt: _instant(map['created_at']),
       updatedAt: _instant(map['updated_at']),
+      why: NotDoneWhy.fromMap(map),
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/nature.dart';
+import 'package:pa_core/core/models/routine.dart' show RoutineKind;
 
 /// The owner's day as personal-agent composes it (`GET /api/v1/today?v=1`,
 /// ADR-API-124 of personal-agent). The words come composed, in Polish; the
@@ -285,6 +286,8 @@ class TodayItem {
     this.time = '',
     this.key = '',
     this.routineId = '',
+    this.routineKind,
+    this.scheduledFor,
     this.overdue = false,
     this.note = '',
     this.done,
@@ -301,6 +304,12 @@ class TodayItem {
   final String time;
   final String key;
   final String routineId;
+
+  /// Recurring or a one-off; null from an older server.
+  final RoutineKind? routineKind;
+
+  /// The day it was due, `YYYY-MM-DD`.
+  final String? scheduledFor;
   final bool overdue;
   final String note;
   final TodayAction? done;
@@ -332,6 +341,12 @@ class TodayItem {
         time: m['time'] as String? ?? '',
         key: m['key'] as String? ?? '',
         routineId: m['routine_id'] as String? ?? '',
+        routineKind: switch (m['routine_kind']) {
+          'recurring' => RoutineKind.recurring,
+          'one_off' => RoutineKind.oneOff,
+          _ => null,
+        },
+        scheduledFor: m['scheduled_for'] as String?,
         overdue: m['overdue'] == true,
         note: m['note'] as String? ?? '',
         done: TodayAction.maybe(m['done']),

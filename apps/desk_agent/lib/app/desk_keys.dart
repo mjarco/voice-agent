@@ -98,6 +98,7 @@ class DeskCommands {
       DeskCommand.newOther =>
         _targets.resolve((s) => s.scope.onNewOther) != null,
       DeskCommand.edit => _edit != null,
+      DeskCommand.notDone => _notDone != null,
       DeskCommand.save => _targets.resolve((s) => s.scope.onSave) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
@@ -173,6 +174,14 @@ class DeskCommands {
   VoidCallback? get _edit {
     final row = _targets.list?.current?.row;
     return row != null ? row.onEdit : _targets.resolve((s) => s.scope.onEdit);
+  }
+
+  /// What P asks about (Z11): as E, the row under the cursor first.
+  VoidCallback? get _notDone {
+    final row = _targets.list?.current;
+    return row != null
+        ? row.askNotDone
+        : _targets.resolve((s) => s.askNotDone);
   }
 
   /// The text fields of the page shown, in reading order (A29).
@@ -355,6 +364,8 @@ class DeskCommands {
         _cycleReaction(-1);
       case DeskCommand.open:
         _targets.list?.current?.row.onOpen?.call();
+      case DeskCommand.notDone:
+        _notDone?.call();
       case DeskCommand.done:
         final list = _targets.list;
         list?.act(list.current?.row.onDone);

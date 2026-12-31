@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart' show SubmitScope;
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
@@ -508,7 +510,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
         message: '$e',
         onRetry: () => ref.invalidate(routineDetailProvider(routineId)),
       ),
-      data: (d) => _content(context, d.routine, d.ticks, whole),
+      data: (d) => _content(context, d.routine, d.ticks, d.moves, whole),
     );
   }
 
@@ -516,6 +518,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
     BuildContext context,
     Routine r,
     List<RoutineOccurrence> ticks,
+    List<Postponement> moves,
     bool whole,
   ) {
     final theme = Theme.of(context);
@@ -540,11 +543,15 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
                 icon: const Icon(Icons.check),
                 label: const Text('Zrobione'),
               ),
-              OutlinedButton.icon(
+              NotDoneButton(
                 key: const Key('routine-skip'),
-                onPressed: () => _resolve(r, OccurrenceStatus.skipped),
-                icon: const Icon(Icons.redo),
-                label: const Text('Pomiń'),
+                routineId: r.id,
+                name: r.name,
+                kind: r.kind,
+                scheduledFor: r.isRecurring ? r.nextDue : r.dueOn,
+                labelled: true,
+                before: settled,
+                onStored: widget.onStored,
               ),
             ],
             if (live && r.status == RoutineStatus.active)
@@ -691,10 +698,23 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
           const SizedBox(height: 8),
           Text('Historia', style: theme.textTheme.titleSmall),
           CommitmentProgressEntries(routineId: routineId),
-          if (ticks.isEmpty)
+          if (ticks.isEmpty && moves.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text('Jeszcze nic nie odhaczono.'),
+            ),
+          for (final p in moves.take(30))
+            ListTile(
+              key: Key('postponement-${p.id}'),
+              dense: true,
+              leading: const Icon(Icons.edit_calendar_outlined),
+              title: Text('${p.from} → ${p.to}'),
+              subtitle: Text(
+                [
+                  'przełożone',
+                  if (p.why.line.isNotEmpty) p.why.line,
+                ].join(' · '),
+              ),
             ),
           for (final t in ticks.take(30))
             ListTile(
@@ -706,7 +726,14 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
               ),
               title: Text(t.scheduledFor),
               subtitle: Text(
-                t.status == OccurrenceStatus.skipped ? 'pominięte' : 'zrobione',
+                [
+                  t.status == OccurrenceStatus.done
+                      ? 'zrobione'
+                      : r.isRecurring
+                      ? 'pominięte'
+                      : 'odpuszczone',
+                  if (t.why.line.isNotEmpty) t.why.line,
+                ].join(' · '),
               ),
               trailing: TextButton(
                 key: Key('tick-undo-${t.scheduledFor}'),

@@ -54,6 +54,10 @@ enum DeskCommand {
   /// Done for the row under the cursor, with undo.
   done,
 
+  /// P outside a text field: why the row under the cursor, or what the page
+  /// shows, is not done (Z11).
+  notDone,
+
   /// Delete or remove the row under the cursor, with undo.
   delete,
 
@@ -139,6 +143,7 @@ class DeskIntent extends Intent {
   bool get yieldsToText =>
       byLetter ||
       command == DeskCommand.edit ||
+      command == DeskCommand.notDone ||
       command == DeskCommand.up ||
       command == DeskCommand.down ||
       command == DeskCommand.earlier ||
@@ -333,6 +338,13 @@ final List<DeskShortcut> deskShortcuts = [
     SingleActivator(LogicalKeyboardKey.keyE, includeRepeats: false),
     DeskIntent(DeskCommand.edit),
     'Edytuj wiersz pod kursorem, a bez niego to, co otwarte',
+    DeskShortcutGroup.list,
+    inMenu: false,
+  ),
+  const DeskShortcut(
+    SingleActivator(LogicalKeyboardKey.keyP, includeRepeats: false),
+    DeskIntent(DeskCommand.notDone),
+    'Pomiń, nie dziś albo odpuszczam: z powodem lub bez',
     DeskShortcutGroup.list,
     inMenu: false,
   ),
