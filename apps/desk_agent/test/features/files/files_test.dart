@@ -164,6 +164,11 @@ void main() {
       opened: opened,
     );
     await tester.runAsync(() async {
+      // The first click shows it beside the list, the second opens it.
+      await tester.tap(find.byKey(const Key('files-row-f.pdf')));
+      await tester.pump();
+      expect(find.byKey(const Key('files-beside-name')), findsOneWidget);
+      expect(opened, isEmpty);
       await tester.tap(find.byKey(const Key('files-row-f.pdf')));
       for (var i = 0; i < 20 && opened.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -171,6 +176,37 @@ void main() {
       }
     });
     expect(opened.single, endsWith('desk-agent-files/matters/f.pdf'));
+  });
+
+  testWidgets('a note is shown beside the list, edited on its page; in a '
+      'narrow window a click opens it', (tester) async {
+    final repo = FakeFilesRepository(
+      files: {'matters/a.md': '# Pierwsza', 'matters/b.md': '# Druga'},
+    );
+    await _pump(
+      tester,
+      repo,
+      const Scaffold(body: FolderBrowser(path: 'matters')),
+    );
+    await tester.tap(find.byKey(const Key('files-row-a.md')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pierwsza'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('files-row-b.md')));
+    await tester.pumpAndSettle();
+    expect(find.text('Druga'), findsOneWidget);
+    expect(find.text('Pierwsza'), findsNothing);
+    await tester.tap(find.byKey(const Key('files-beside-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file-editor')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(600, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('files-beside')), findsNothing);
+    await tester.tap(find.byKey(const Key('files-row-a.md')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file-title')), findsOneWidget);
   });
 
   testWidgets('⌘S in the editor saves', (tester) async {

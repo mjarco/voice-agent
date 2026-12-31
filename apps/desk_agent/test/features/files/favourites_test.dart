@@ -109,7 +109,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(_panel(tester), ['matters/dieta']);
 
-      // ⌘D on a file.
+      // ⌘D on a file, opened by a second click.
+      await tester.tap(find.byKey(const Key('files-row-dania.md')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('files-row-dania.md')));
       await tester.pumpAndSettle();
       await press(tester, LogicalKeyboardKey.keyD, meta: true);

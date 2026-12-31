@@ -29,8 +29,7 @@ class FilesWithFavourites extends ConsumerWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(width: 240, child: FavouritesPanel()),
-        const VerticalDivider(width: 1),
+        const SizedBox(width: 232, child: FavouritesPanel()),
         Expanded(child: child),
       ],
     );
@@ -72,13 +71,14 @@ class FavouritesPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final list = ref.watch(fileFavouritesProvider);
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
+    return Card(
+      margin: const EdgeInsets.fromLTRB(24, 16, 0, 24),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
             child: Row(
               children: [
                 Icon(Icons.star, size: 18, color: Colors.amber.shade600),
@@ -127,7 +127,7 @@ class _FavouriteRow extends ConsumerWidget {
       key: Key('favourite-${favourite.path}'),
       dense: true,
       visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.only(left: 16, right: 4),
+      contentPadding: const EdgeInsets.only(left: 16),
       leading: Icon(
         favourite.isDir ? Icons.folder_outlined : Icons.description_outlined,
         size: 20,
