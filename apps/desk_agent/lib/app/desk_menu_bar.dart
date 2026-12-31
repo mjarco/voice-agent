@@ -158,6 +158,7 @@ List<PlatformMenuItem> deskMenus(Object? Function(DeskIntent intent) run) {
         item(of(DeskCommand.submit)),
         item(of(DeskCommand.refresh)),
         item(of(DeskCommand.favourite)),
+        item(of(DeskCommand.side)),
       ],
     ),
     PlatformMenu(

@@ -19,6 +19,7 @@ class FilePreview extends ConsumerWidget {
     required this.path,
     required this.entry,
     required this.imageHeight,
+    this.whole = false,
   });
 
   final String path;
@@ -27,11 +28,15 @@ class FilePreview extends ConsumerWidget {
   /// The room for an image, so all of it is seen at once.
   final double imageHeight;
 
+  /// The whole note, not its start: where it is read (beside the journal).
+  final bool whole;
+
   static const maxNoteBytes = 2 * 1024 * 1024;
 
   /// How much of a note is drawn: the whole text is laid out at once, and ↓
   /// walks through every note on its way.
   static const maxNoteChars = 12000;
+  static const maxWholeChars = 200000;
   static const maxImageBytes = 20 * 1024 * 1024;
 
   @override
@@ -76,7 +81,9 @@ class FilePreview extends ConsumerWidget {
         data: (f) {
           final text = utf8.decode(f.bytes, allowMalformed: true);
           if (text.trim().isEmpty) return const Text('Pusta notatka.');
-          final start = _startOf(text);
+          final start = whole && text.length <= maxWholeChars
+              ? text
+              : _startOf(text);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
