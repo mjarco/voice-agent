@@ -22,6 +22,9 @@ final todayRepositoryProvider = Provider<TodayRepository>((ref) {
   return ApiTodayRepository(ref.watch(apiClientProvider));
 });
 
+/// The hour of "teraz" on Dziś.
+final todayClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
+
 /// The owner's day, read from personal-agent. Refetched on refresh, whenever
 /// the client (address/token) changes, and after a diet change made outside
 /// Jedzenie (A13 D6: its day line counts the meals).

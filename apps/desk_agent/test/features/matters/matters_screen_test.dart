@@ -8,6 +8,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -132,6 +133,7 @@ Future<Widget> _host(
   );
   return ProviderScope(
     overrides: [
+      foldOpenProvider('matter-history').overrideWith((_) => true),
       deskConfigServiceProvider.overrideWithValue(service),
       mattersRepositoryProvider.overrideWithValue(repo),
       mattersClockProvider.overrideWithValue(() => _today),
@@ -595,13 +597,15 @@ void main() {
       expect(find.text('Nowa mini sprawa w: Prezenty'), findsOneWidget);
       await t.tap(find.text('Anuluj'));
       await t.pumpAndSettle();
-      // The mini matter is the first row of the list, the conversation the
-      // second: ↓↓ Enter opens the conversation, not the mini matter.
+      // The mini matter is the first row of the list, then the history's fold
+      // and its conversation: ↓↓↓ Enter opens the conversation.
+      await press(t, LogicalKeyboardKey.arrowDown);
       await press(t, LogicalKeyboardKey.arrowDown);
       await press(t, LogicalKeyboardKey.arrowDown);
       await press(t, LogicalKeyboardKey.enter);
       expect(find.byType(MatterPage), findsOneWidget);
       expect(find.byIcon(Icons.expand_less), findsOneWidget);
+      await press(t, LogicalKeyboardKey.arrowUp);
       await press(t, LogicalKeyboardKey.arrowUp);
       await press(t, LogicalKeyboardKey.enter);
       expect(find.byKey(const Key('matter-path-root')), findsOneWidget);

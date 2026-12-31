@@ -56,6 +56,7 @@ final _sampleView = TodayView.fromMap({
 Future<Widget> _host({
   required String? apiBaseUrl,
   required TodayRepository repo,
+  List<Override> more = const [],
 }) async {
   SharedPreferences.setMockInitialValues(
       apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
@@ -67,6 +68,7 @@ Future<Widget> _host({
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       todayRepositoryProvider.overrideWithValue(repo),
+      ...more,
     ],
     child: const MaterialApp(home: Scaffold(body: TodayScreen())),
   );
@@ -155,5 +157,76 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('Brak połączenia'), findsOneWidget);
     expect(find.text('Spróbuj ponownie'), findsOneWidget);
+  });
+
+  // Z13: the look with signals.
+  testWidgets('current rows by the hour with "teraz" between them, the late '
+      'ones under them; food first on the right', (t) async {
+    t.view.physicalSize = const Size(1300, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Map<String, dynamic> task(String key, String time, {bool late = false}) => {
+      'kind': 'task',
+      'key': key,
+      'title': key,
+      if (time.isNotEmpty) 'time': time,
+      if (late) 'overdue': true,
+      if (late) 'note': 'od 20.12',
+    };
+    final view = TodayView.fromMap({
+      'day': '2026-12-21',
+      'title': 'Poniedziałek, 21 grudnia',
+      'agenda': {
+        'items': [
+          {'kind': 'meeting', 'title': 'Spotkanie', 'time': '15:00'},
+          task('Spóźnione', '', late: true),
+          task('Kiedyś dziś', ''),
+          task('Rano', '09:00'),
+        ],
+      },
+      'matters': {
+        'items': [
+          {'id': '1', 'title': 'Remont', 'status': 'waiting', 'line': 'czeka na wycenę'},
+          {'id': '2', 'title': 'Auto', 'status': 'active', 'line': 'umówić'},
+        ],
+      },
+      'shopping': {'to_buy': 3, 'line': '3 rzeczy do kupienia'},
+      'food': {
+        'has_target': true,
+        'left_kcal': 640,
+        'kcal_max': 2000,
+        'line': 'Zostało 640 kcal',
+      },
+    });
+    final host = await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeTodayRepository(view: view),
+      more: [
+        todayClockProvider.overrideWithValue(
+          () => DateTime(2026, 12, 21, 10, 40),
+        ),
+      ],
+    );
+    await t.pumpWidget(host);
+    await t.pumpAndSettle();
+    double top(String text) => t.getTopLeft(find.text(text)).dy;
+    final order = [
+      'Rano', 'teraz 10:40', 'Spotkanie', 'Kiedyś dziś', 'Zaległe', 'Spóźnione',
+    ].map(top).toList();
+    expect(order, [...order]..sort());
+    expect(find.text('od 20.12'), findsOneWidget);
+    expect(find.textContaining('640', findRichText: true), findsOneWidget);
+    final right = t.getTopLeft(find.byKey(const Key('today-food')));
+    expect(right.dx, greaterThan(700));
+    final waiting = find.byKey(const Key('today-waiting'));
+    expect(right.dy, lessThan(t.getTopLeft(waiting).dy));
+    expect(
+      find.descendant(of: waiting, matching: find.text('Remont')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: waiting, matching: find.text('Auto')),
+      findsNothing,
+    );
   });
 }

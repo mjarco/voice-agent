@@ -137,6 +137,10 @@ class ChatPanelHost extends InheritedWidget {
           .dependOnInheritedWidgetOfExactType<ChatPanelHost>()
           ?.build(spec, key: key);
 
+  /// Whether [panel] gives a box here.
+  static bool given(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatPanelHost>() != null;
+
   @override
   bool updateShouldNotify(ChatPanelHost oldWidget) => false;
 }

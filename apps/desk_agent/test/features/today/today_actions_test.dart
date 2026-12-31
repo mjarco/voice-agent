@@ -195,8 +195,8 @@ void main() {
   testWidgets('a task with steps says how far it is (Z5)', (t) async {
     await t.pumpWidget(await _host(_Today(_view), _Story()));
     await t.pumpAndSettle();
-    expect(find.text('kroki 2 z 5'), findsOneWidget);
-    expect(find.textContaining('kroki'), findsOneWidget);
+    expect(find.text('2 z 5'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('kroki 2 z 5')), findsOneWidget);
   });
 
   testWidgets('done sends the call the day view carries; a task with an open '

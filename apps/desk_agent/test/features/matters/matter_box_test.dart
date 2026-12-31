@@ -7,6 +7,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -102,6 +103,7 @@ Future<(ProviderContainer, _Chat)> _app(
   });
   final container = ProviderContainer(
     overrides: [
+      foldOpenProvider('matter-history').overrideWith((_) => true),
       chatRepositoryProvider.overrideWithValue(chat),
       matterDetailProvider.overrideWith(
         (ref, id) async => MatterDetail(
@@ -207,7 +209,10 @@ void main() {
     expect(chat.sent, hasLength(1));
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pump();
-    // The right column, its box at the top and the long history under it.
+    // In a narrow window the box and the long history share one list.
+    t.view.physicalSize = const Size(900, 900);
+    await t.pumpAndSettle();
+    expect(chat.sent, hasLength(1));
     final column = t.state<ScrollableState>(
       find
           .ancestor(

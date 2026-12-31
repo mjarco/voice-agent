@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/conversation_summary.dart';
 import 'package:pa_core/core/models/matter.dart';
@@ -12,6 +13,8 @@ import 'package:pa_core/features/chat/domain/conversation_summaries.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/features/matters/matter_words.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
@@ -147,6 +150,7 @@ Future<Widget> _host(
   );
   return ProviderScope(
     overrides: [
+      foldOpenProvider('matter-history').overrideWith((_) => true),
       deskConfigServiceProvider.overrideWithValue(service),
       mattersRepositoryProvider.overrideWithValue(repo),
       mattersClockProvider.overrideWithValue(() => _today),
@@ -395,7 +399,8 @@ void main() {
     );
     await t.pumpWidget(await _host(repo));
     await t.pumpAndSettle();
-    // The first conversation is the mini matter's (newest), the second ours.
+    // The fold of the history, the mini matter's conversation (newest), ours.
+    await press(t, LogicalKeyboardKey.arrowDown);
     await press(t, LogicalKeyboardKey.arrowDown);
     await press(t, LogicalKeyboardKey.arrowDown);
     await press(t, LogicalKeyboardKey.enter);
@@ -522,5 +527,58 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('matter-link-remove-l9')), findsNothing);
+  });
+
+  // Z13: the look with signals.
+  testWidgets('over the columns four tiles; late tasks under the current; the '
+      'history folded until asked for', (t) async {
+    await _wide(t);
+    final m = MatterSummary.fromMap({
+      'id': 'm1',
+      'title': 'Prezenty',
+      'status': 'waiting',
+      'waiting_for': 'paczka',
+      'next_step': 'zadzwonić',
+      'progress': {'done': 2, 'open': 3, 'overdue': 1, 'tone': 'orange'},
+    });
+    final repo = _repo();
+    repo.details['m1'] = MatterDetail(
+      matter: m,
+      links: repo.details['m1']!.links,
+    );
+    MatterTask task(String id, {bool overdue = false}) => MatterTask(
+      routine: Routine.fromMap({
+        'id': id,
+        'name': id,
+        'kind': 'one_off',
+        'status': 'active',
+      }),
+      when: overdue ? 'od 20.12' : 'jutro',
+      overdue: overdue,
+      canTick: true,
+    );
+    await t.pumpWidget(
+      await _host(repo, null, [
+        foldOpenProvider('matter-history').overrideWith((_) => false),
+        matterTasksProvider.overrideWith(
+          (ref, id) async => [task('stare', overdue: true), task('nowe')],
+        ),
+      ]),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('paczka'), findsOneWidget);
+    expect(find.text('zadzwonić'), findsOneWidget);
+    expect(find.byKey(const Key('matter-tile-late')), findsOneWidget);
+    expect(find.text('nie w tym tygodniu'), findsOneWidget);
+    expect(find.text('2 z 5'), findsOneWidget);
+    double top(String text) => t.getTopLeft(find.text(text)).dy;
+    expect(top('nowe'), lessThan(top('stare')));
+
+    final talk = find.byKey(const Key('matter-story-conversation-l1'));
+    expect(talk, findsNothing);
+    expect(find.byKey(const Key('progress-text')), findsOneWidget);
+    await t.tap(find.byKey(const Key('fold-matter-history')));
+    await t.pumpAndSettle();
+    expect(talk, findsOneWidget);
   });
 }

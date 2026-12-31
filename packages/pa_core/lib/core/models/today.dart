@@ -420,6 +420,7 @@ class TodayMatter {
     required this.id,
     required this.title,
     required this.line,
+    this.waiting = false,
     this.moved,
     this.nature,
     this.lineAt,
@@ -428,6 +429,9 @@ class TodayMatter {
   final String id;
   final String title;
   final String line;
+
+  /// It waits for somebody or something ([line] says for what).
+  final bool waiting;
 
   /// When a pinned matter's line of state was written; null for a line taken
   /// from its history.
@@ -444,6 +448,7 @@ class TodayMatter {
         id: m['id'] as String? ?? '',
         title: m['title'] as String? ?? '',
         line: m['line'] as String? ?? '',
+        waiting: m['status'] == 'waiting',
         moved: Moved.tryFromMap(m['moved']),
         nature: Nature.tryFromMap(m['nature']),
         lineAt: DateTime.tryParse(m['line_at'] as String? ?? '')?.toLocal(),

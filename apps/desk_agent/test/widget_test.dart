@@ -8,6 +8,7 @@ import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
@@ -326,6 +327,7 @@ void main() {
     final matter = MatterSummary.fromMap(
         {'id': 'm1', 'title': 'Prezenty', 'status': 'active'});
     final container = ProviderContainer(overrides: [
+      foldOpenProvider('matter-history').overrideWith((_) => true),
       chatRepositoryProvider.overrideWithValue(_MatterThread()),
       matterDetailProvider.overrideWith((ref, id) async => MatterDetail(
             matter: matter,

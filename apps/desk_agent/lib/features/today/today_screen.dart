@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/day_story.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/network/nature_port.dart';
-import 'package:pa_core/core/models/routine.dart' show stepsCount, RoutineKind;
+import 'package:pa_core/core/models/routine.dart' show RoutineKind;
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
 
@@ -21,6 +23,7 @@ import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/today/opened_card.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
@@ -56,6 +59,7 @@ class TodayScreen extends ConsumerWidget {
         children: [
           SectionHeader(
             title: 'Dziś',
+            line: today.valueOrNull?.title ?? '',
             onRefresh: refresh,
             busy: today.isLoading,
           ),
@@ -78,6 +82,10 @@ class TodayScreen extends ConsumerWidget {
   }
 }
 
+/// Dziś in two columns (Z13): the day's rows on the left, the current ones
+/// over the late ones; food, what waits, what is under way, shopping and, folded,
+/// the way back to recent things on the right. In a narrow window one under
+/// the other.
 class _TodayBody extends ConsumerWidget {
   const _TodayBody({required this.view});
 
@@ -85,31 +93,33 @@ class _TodayBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final pending =
         ref.watch(eveningPendingProvider).valueOrNull ??
         const <PendingUtterance>[];
-    // One sequence for the list keys, in the order the blocks stand (A28
-    // D5): the pinned matters (ADR-CORE-158 of personal-agent), the agenda,
-    // the next step, the words for the evening, the food, the matters, what
-    // moved lately, what was opened, the shopping. A row's buttons are its
-    // reactions, reached by Tab on the row under the cursor (D4); an open
-    // triage's two buttons belong to its commitment's row.
     final pinned = view.matters.pinned;
-    final agenda = view.agenda.items;
-    final agendaStart = pinned.length;
+    final day = splitDay(view.agenda.items);
     final step = view.nextStep;
-    final stepIndex = agendaStart + agenda.length;
+    final waiting = [for (final m in view.matters.items) if (m.waiting) m];
+    final underWay = [for (final m in view.matters.items) if (!m.waiting) m];
+    final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
+    final opened = ref.watch(recentlyOpenedProvider).valueOrNull?.length ?? 0;
+    final recentOpen = ref.watch(foldOpenProvider(_recentFold));
+    // One sequence for the list keys, in the order the blocks stand (A28
+    // D5): the left column whole, then the right one. A row's buttons are
+    // its reactions, reached by Tab on the row under the cursor (D4); an open
+    // triage's two buttons belong to its commitment's row.
+    final agendaStart = pinned.length;
+    final stepIndex = agendaStart + view.agenda.items.length;
     final pendingStart = stepIndex + (step == null ? 0 : 1);
     final foodIndex = pendingStart + pending.length;
-    final mattersStart = foodIndex + 1;
-    final movedStart = mattersStart + view.matters.items.length;
-    final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
-    // After every row the cards of what moved and what was opened can have.
+    final waitingStart = foodIndex + 1;
+    final underWayStart = waitingStart + waiting.length;
+    final shoppingIndex = underWayStart + underWay.length;
+    final recentIndex = shoppingIndex + 1;
+    final movedStart = recentIndex + 1;
+    // After every row the card of what moved can have.
     final openedStart = movedStart + moved + 1;
-    final opened = ref.watch(recentlyOpenedProvider).valueOrNull?.length ?? 0;
-    final shoppingIndex = openedStart + opened + 1;
     void openMatter(String id) {
       final container = ProviderScope.containerOf(context, listen: false);
       requestPage(
@@ -121,135 +131,425 @@ class _TodayBody extends ConsumerWidget {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [
-        if (view.title.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(view.title, style: theme.textTheme.titleLarge),
-          ),
-        // First on the page, whatever their activity, each with its line of
-        // state; Enter opens the matter (its history and its chat).
-        if (pinned.isNotEmpty)
-          SectionCard(
-            icon: Icons.push_pin_outlined,
-            title: 'Przypięte',
-            children: [
-              for (final (i, m) in pinned.indexed)
-                KeyRow(
-                  index: i,
-                  id: 'pinned-${m.id}',
-                  onOpen: () => openMatter(m.id),
-                  child: ListTile(
-                    dense: true,
-                    title: Text(m.title),
-                    subtitle: m.line.isEmpty ? null : Text(m.line),
-                    // A click opens it too: the pin is there to get in
-                    // quickly (owner's check on the Mac, 2026-12-26).
-                    onTap: () => openMatter(m.id),
-                  ),
-                ),
-            ],
-          ),
+    final left = <Widget>[
+      // First on the page, whatever their activity, each with its line of
+      // state; Enter opens the matter (its history and its chat).
+      if (pinned.isNotEmpty)
         SectionCard(
-          icon: Icons.event_note_outlined,
-          title: 'Agenda',
-          line: view.agenda.line,
+          icon: Icons.push_pin_outlined,
+          title: 'Przypięte',
           children: [
-            for (final (i, item) in agenda.indexed)
-              _AgendaTile(
-                index: agendaStart + i,
-                item: item,
-                triage: triages[item.routineId],
-              ),
-          ],
-        ),
-        if (step != null) _NextStepCard(index: stepIndex, step: step),
-        if (pending.isNotEmpty)
-          SectionCard(
-            icon: Icons.nightlight_outlined,
-            title: 'Na wieczór',
-            line: 'Agent nie wiedział, co z tym zrobić. Wybierz albo „Nic”.',
-            children: [
-              for (final (i, p) in pending.indexed)
-                _PendingTile(index: pendingStart + i, item: p),
-            ],
-          ),
-        // The day's food and shopping open their sections, by a click and by
-        // Enter (Z3 D2; the owner's "z dziś dobrze było by przejść także do
-        // jedzenia"); ⌘[ comes back.
-        KeyRow(
-          index: foodIndex,
-          id: 'food',
-          onOpen: () => selectSection(ref, DeskSection.jedzenie),
-          child: SectionCard(
-            key: const Key('today-food'),
-            icon: Icons.restaurant_outlined,
-            title: 'Jedzenie',
-            line: view.food.line,
-            onOpen: () => selectSection(ref, DeskSection.jedzenie),
-          ),
-        ),
-        SectionCard(
-          icon: Icons.topic_outlined,
-          title: 'Sprawy',
-          children: [
-            // Enter or a click on a matter opens its page (A24 D4; the
-            // click on the owner's word, 2026-12-26).
-            for (final (i, m) in view.matters.items.indexed)
+            for (final (i, m) in pinned.indexed)
               KeyRow(
-                index: mattersStart + i,
-                id: 'matter-${m.id}',
+                index: i,
+                id: 'pinned-${m.id}',
                 onOpen: () => openMatter(m.id),
                 child: ListTile(
                   dense: true,
-                  onTap: () => openMatter(m.id),
                   title: Text(m.title),
-                  subtitle: m.line.isEmpty && m.moved == null && m.nature == null
-                      ? null
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (m.line.isNotEmpty) Text(m.line),
-                            if (m.nature != null)
-                              NatureMark(
-                                subject: NatureSubject.matter,
-                                id: m.id,
-                                nature: m.nature,
-                              ),
-                            if (m.moved case final moved?) MovedLine(moved),
-                          ],
-                        ),
+                  subtitle: m.line.isEmpty ? null : Text(m.line),
+                  // A click opens it too: the pin is there to get in
+                  // quickly (owner's check on the Mac, 2026-12-26).
+                  onTap: () => openMatter(m.id),
                 ),
               ),
           ],
         ),
-        _MovedCard(
-          firstIndex: movedStart,
-          onOpen: (row) => _openAgain(context, ref, switch (row.subject) {
-            MovedSubject.matter => OpenedKind.matter,
-            MovedSubject.commitment => OpenedKind.commitment,
-            MovedSubject.conversation => OpenedKind.conversation,
-          }, row.id),
+      _AgendaCard(
+        day: day,
+        line: view.agenda.line,
+        firstIndex: agendaStart,
+        triages: triages,
+      ),
+      if (step != null) _NextStepCard(index: stepIndex, step: step),
+      if (pending.isNotEmpty)
+        SectionCard(
+          icon: Icons.nightlight_outlined,
+          title: 'Na wieczór',
+          line: 'Agent nie wiedział, co z tym zrobić. Wybierz albo „Nic”.',
+          children: [
+            for (final (i, p) in pending.indexed)
+              _PendingTile(index: pendingStart + i, item: p),
+          ],
         ),
-        OpenedCard(
-          firstIndex: openedStart,
-          onOpen: (row) => _openAgain(context, ref, row.kind, row.id),
+    ];
+    final wait = toneColors(context, SignalTone.waiting)!;
+    final right = <Widget>[
+      // The day's food and shopping open their sections, by a click and by
+      // Enter (Z3 D2; the owner's "z dziś dobrze było by przejść także do
+      // jedzenia"); ⌘[ comes back.
+      KeyRow(
+        index: foodIndex,
+        id: 'food',
+        onOpen: () => selectSection(ref, DeskSection.jedzenie),
+        child: _FoodCard(
+          food: view.food,
+          onOpen: () => selectSection(ref, DeskSection.jedzenie),
         ),
-        KeyRow(
-          index: shoppingIndex,
-          id: 'shopping',
+      ),
+      if (waiting.isNotEmpty)
+        SectionCard(
+          key: const Key('today-waiting'),
+          icon: Icons.hourglass_empty,
+          title: 'Czeka na kogoś',
+          ink: wait.ink,
+          fill: wait.fill,
+          children: [
+            for (final (i, m) in waiting.indexed)
+              _MatterRow(
+                index: waitingStart + i,
+                matter: m,
+                onOpen: () => openMatter(m.id),
+              ),
+          ],
+        ),
+      if (underWay.isNotEmpty)
+        SectionCard(
+          icon: Icons.topic_outlined,
+          title: 'Sprawy w toku',
+          children: [
+            for (final (i, m) in underWay.indexed)
+              _MatterRow(
+                index: underWayStart + i,
+                matter: m,
+                onOpen: () => openMatter(m.id),
+              ),
+          ],
+        ),
+      KeyRow(
+        index: shoppingIndex,
+        id: 'shopping',
+        onOpen: () => selectSection(ref, DeskSection.zakupy),
+        child: SectionCard(
+          key: const Key('today-shopping'),
+          icon: Icons.shopping_cart_outlined,
+          title: 'Zakupy',
+          line: view.shopping.line,
           onOpen: () => selectSection(ref, DeskSection.zakupy),
-          child: SectionCard(
-            key: const Key('today-shopping'),
-            icon: Icons.shopping_cart_outlined,
-            title: 'Zakupy',
-            line: view.shopping.line,
-            onOpen: () => selectSection(ref, DeskSection.zakupy),
+        ),
+      ),
+      if (moved + opened > 0) ...[
+        Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: FoldRow(
+            fold: _recentFold,
+            index: recentIndex,
+            icon: Icons.history,
+            title: 'Ostatnio ruszone i otwierane',
           ),
         ),
+        if (recentOpen) ...[
+          _MovedCard(
+            firstIndex: movedStart,
+            onOpen: (row) => _openAgain(context, ref, switch (row.subject) {
+              MovedSubject.matter => OpenedKind.matter,
+              MovedSubject.commitment => OpenedKind.commitment,
+              MovedSubject.conversation => OpenedKind.conversation,
+            }, row.id),
+          ),
+          OpenedCard(
+            firstIndex: openedStart,
+            onOpen: (row) => _openAgain(context, ref, row.kind, row.id),
+          ),
+        ],
       ],
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: box.maxWidth < 900
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [...left, ...right],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 17,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: left,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    flex: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: right,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  static const _recentFold = 'today-recent';
+}
+
+/// The minutes of "15:00"; null for no hour ("cały dzień").
+int? _minutes(String time) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(time);
+  return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+}
+
+/// The day's rows as they stand (Z13): the current ones, whole-day meetings
+/// first, then by the hour, then those of no hour; and the late ones.
+({List<TodayItem> current, List<TodayItem> late}) splitDay(
+  List<TodayItem> items,
+) {
+  int place(TodayItem i) =>
+      _minutes(i.time) ?? (i.isTask ? 24 * 60 : -1);
+  final current = [for (final i in items) if (!i.late.isLate) i].indexed
+      .toList()
+    // In PA's order where the hour does not decide.
+    ..sort((a, b) {
+      final by = place(a.$2).compareTo(place(b.$2));
+      return by != 0 ? by : a.$1.compareTo(b.$1);
+    });
+  return (
+    current: [for (final (_, i) in current) i],
+    late: [for (final i in items) if (i.late.isLate) i],
+  );
+}
+
+/// "Na dziś", with the hour it is now between the rows, and "Zaległe" under
+/// them.
+class _AgendaCard extends ConsumerStatefulWidget {
+  const _AgendaCard({
+    required this.day,
+    required this.line,
+    required this.firstIndex,
+    required this.triages,
+  });
+
+  final ({List<TodayItem> current, List<TodayItem> late}) day;
+  final String line;
+
+  /// The first row's place for the list keys.
+  final int firstIndex;
+  final Map<String, Triage> triages;
+
+  @override
+  ConsumerState<_AgendaCard> createState() => _AgendaCardState();
+}
+
+class _AgendaCardState extends ConsumerState<_AgendaCard> {
+  /// Moves the line of the present hour.
+  late final Timer _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _minute;
+  }
+
+  @override
+  void dispose() {
+    _minute.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (:current, :late) = widget.day;
+    final now = ref.watch(todayClockProvider)();
+    final minute = now.hour * 60 + now.minute;
+    // Before the first row still to come; after the last hour when all of
+    // them passed. A day of no hours has no line.
+    final hours = [for (final i in current) _minutes(i.time)];
+    var nowAt = hours.indexWhere((h) => h != null && h >= minute);
+    if (nowAt < 0) nowAt = hours.lastIndexWhere((h) => h != null) + 1;
+    final timed = hours.any((h) => h != null);
+    Widget tile(int i, TodayItem item) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: _AgendaTile(
+        index: widget.firstIndex + i,
+        item: item,
+        triage: widget.triages[item.routineId],
+      ),
+    );
+    return SectionCard(
+      icon: Icons.event_note_outlined,
+      title: 'Na dziś',
+      // PA's "Na dziś nic." belongs over the late rows too.
+      line: current.isEmpty && widget.line.isEmpty
+          ? 'Na dziś nic nowego.'
+          : widget.line,
+      children: [
+        const SizedBox(height: 8),
+        for (final (i, item) in current.indexed) ...[
+          if (timed && i == nowAt) _NowLine(now),
+          tile(i, item),
+        ],
+        if (timed && nowAt == current.length) _NowLine(now),
+        if (late.isNotEmpty) ...[
+          LateHeading(late.length, late: gravest(late.map((i) => i.late))),
+          for (final (i, item) in late.indexed) tile(current.length + i, item),
+        ],
+      ],
+    );
+  }
+}
+
+/// The present hour across the day's rows.
+class _NowLine extends StatelessWidget {
+  const _NowLine(this.now);
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Container(
+      key: const Key('today-now'),
+      margin: const EdgeInsets.only(top: 2, bottom: 8),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.primary, width: 2)),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        decoration: BoxDecoration(
+          color: scheme.primary,
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
+        ),
+        child: Text(
+          'teraz ${two(now.hour)}:${two(now.minute)}',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: scheme.onPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What is left to eat today: the number, a bar and the next meal; PA's
+/// sentence when there is no target.
+class _FoodCard extends StatelessWidget {
+  const _FoodCard({required this.food, required this.onOpen});
+
+  final TodayFood food;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final left = food.leftKcal;
+    final max = food.kcalMax ?? 0;
+    final next = food.nextMeal;
+    final number = food.hasTarget && left != null;
+    final ink = toneColors(context, switch (food.warning) {
+      FoodWarning.none => SignalTone.moved,
+      FoodWarning.low => SignalTone.late,
+      FoodWarning.over => SignalTone.overdue,
+    })!.ink;
+    return SectionCard(
+      key: const Key('today-food'),
+      icon: Icons.restaurant_outlined,
+      title: 'Jedzenie',
+      line: number ? '' : food.line,
+      onOpen: onOpen,
+      children: [
+        if (number) ...[
+          const SizedBox(height: 4),
+          Semantics(
+            label: food.line,
+            excludeSemantics: true,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${left.abs()}',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  TextSpan(
+                    text: left < 0
+                        ? ' kcal ponad cel'
+                        : food.warning == FoodWarning.low
+                        ? ' kcal zostało, mniej niż zapas'
+                        : ' kcal zostało',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (max > 0)
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: LinearProgressIndicator(
+                  // How much of the day's target is eaten.
+                  value: ((max - left) / max).clamp(0, 1).toDouble(),
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(4),
+                  color: ink,
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                ),
+              ),
+            ),
+        ],
+        if (next != null)
+          Text(
+            'Następny posiłek: ${next.name}',
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+          ),
+      ],
+    );
+  }
+}
+
+/// A matter on the right of Dziś. Enter or a click opens its page (A24 D4;
+/// the click on the owner's word, 2026-12-26).
+class _MatterRow extends StatelessWidget {
+  const _MatterRow({
+    required this.index,
+    required this.matter,
+    required this.onOpen,
+  });
+
+  final int index;
+  final TodayMatter matter;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = matter;
+    return KeyRow(
+      index: index,
+      id: 'matter-${m.id}',
+      onOpen: onOpen,
+      child: ListTile(
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        onTap: onOpen,
+        title: Text(m.title),
+        subtitle: m.line.isEmpty && m.moved == null && m.nature == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (m.line.isNotEmpty) Text(m.line),
+                  if (m.nature != null)
+                    NatureMark(
+                      subject: NatureSubject.matter,
+                      id: m.id,
+                      nature: m.nature,
+                    ),
+                  if (m.moved case final moved?) MovedLine(moved),
+                ],
+              ),
+      ),
     );
   }
 }
@@ -357,83 +657,66 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RowTap(
+          SignalRow(
+            title: item.title,
+            kind: item.nature?.kind ?? '',
+            icon: item.isTask ? null : Icons.schedule,
             onTap: open,
-            child: ListTile(
-              dense: true,
-              leading: Icon(
-                item.isTask ? Icons.check_circle_outline : Icons.schedule,
-                color: lateColor(context, item.late),
-              ),
-              title: Text(item.title),
-              subtitle: CommitmentSubtitle.maybe(
-                note: item.note,
-                steps: item.steps == null
-                    ? null
-                    : stepsCount(item.steps!.done, item.steps!.total),
-                noteColor: lateColor(context, item.late),
-                mark: item.nature == null || item.routineId.isEmpty
-                    ? null
-                    : NatureMark(
-                        subject: NatureSubject.commitment,
-                        id: item.routineId,
-                        nature: item.nature,
-                      ),
-                moved: item.moved,
-                matter: matterId == null
-                    ? null
-                    : CommitmentMatterLink(
-                        key: Key('today-matter-${item.key}'),
-                        matterId: matterId,
-                        matterTitle: matter?.matterTitle ?? '',
-                        onClosed: reread,
-                        taskId: item.routineId,
-                      ),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (item.time.isNotEmpty) Text(item.time),
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  else ...[
-                    if (done != null)
-                      IconButton(
-                        key: Key('today-done-${item.key}'),
-                        tooltip: 'Zrobione',
-                        icon: const Icon(Icons.check),
-                        onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
-                      ),
-                    // An open triage has its own answers under the row.
-                    if (skip != null && widget.triage == null && !item.isTriage)
-                      NotDoneButton(
-                        key: Key('today-skip-${item.key}'),
-                        routineId: item.routineId,
-                        name: item.title,
-                        kind: item.routineKind ?? RoutineKind.recurring,
-                        scheduledFor: item.scheduledFor,
-                        onStored: reread,
-                      ),
-                  ],
-                  // A task only: a meeting is not a commitment to talk through.
-                  if (item.isTask)
-                    TalkAboutButton(
-                      key: Key('today-talk-${item.key}'),
-                      name: item.title,
-                      matterId: matterId,
-                      matterTitle: matter?.matterTitle,
-                      onClosed: reread,
+            // A late row's note says since when; the hour it had is gone.
+            when: item.late.isLate && item.note.isNotEmpty
+                ? item.note
+                : item.time,
+            late: item.late,
+            steps: item.steps,
+            busy: _busy,
+            subtitle: CommitmentSubtitle.maybe(
+              note: item.late.isLate ? '' : item.note,
+              mark: item.nature == null || item.routineId.isEmpty
+                  ? null
+                  : NatureMark(
+                      subject: NatureSubject.commitment,
+                      id: item.routineId,
+                      nature: item.nature,
                     ),
-                ],
-              ),
+              moved: item.moved,
+              matter: matterId == null
+                  ? null
+                  : CommitmentMatterLink(
+                      key: Key('today-matter-${item.key}'),
+                      matterId: matterId,
+                      matterTitle: matter?.matterTitle ?? '',
+                      onClosed: reread,
+                      taskId: item.routineId,
+                    ),
             ),
+            actions: [
+              if (done != null)
+                IconButton(
+                  key: Key('today-done-${item.key}'),
+                  tooltip: 'Zrobione',
+                  icon: const Icon(Icons.check),
+                  onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
+                ),
+              // An open triage has its own answers under the row.
+              if (skip != null && widget.triage == null && !item.isTriage)
+                NotDoneButton(
+                  key: Key('today-skip-${item.key}'),
+                  routineId: item.routineId,
+                  name: item.title,
+                  kind: item.routineKind ?? RoutineKind.recurring,
+                  scheduledFor: item.scheduledFor,
+                  onStored: reread,
+                ),
+              // A task only: a meeting is not a commitment to talk through.
+              if (item.isTask)
+                TalkAboutButton(
+                  key: Key('today-talk-${item.key}'),
+                  name: item.title,
+                  matterId: matterId,
+                  matterTitle: matter?.matterTitle,
+                  onClosed: reread,
+                ),
+            ],
           ),
           if (widget.triage case final t?)
             TriageButtons(

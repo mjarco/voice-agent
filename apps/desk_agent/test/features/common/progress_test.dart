@@ -16,6 +16,7 @@ import 'package:pa_core/testing/fake_progress.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
@@ -114,6 +115,7 @@ Future<ProviderContainer> _pump(
   addTearDown(t.view.reset);
   final c = ProviderContainer(
     overrides: [
+      foldOpenProvider('today-recent').overrideWith((_) => true),
       deskConfigServiceProvider.overrideWithValue(
         DeskConfigService(
           prefs: await SharedPreferences.getInstance(),
@@ -182,8 +184,9 @@ void main() {
       expect(find.byKey(const Key('moved-x2')), findsOneWidget);
       expect(find.byKey(const Key('moved-x3')), findsNothing);
 
-      // The task, the food card (Z3 D2), the matter, then the card's rows.
-      for (var i = 0; i < 4; i++) {
+      // The task, the food (Z3 D2), the matter, the shopping and the fold,
+      // then the card's rows.
+      for (var i = 0; i < 6; i++) {
         await press(t, LogicalKeyboardKey.arrowDown);
       }
       await press(t, LogicalKeyboardKey.enter);
@@ -321,7 +324,7 @@ void main() {
 
     testWidgets('the sentence is its note, with Cofnij', (t) async {
       final progress = await open(t, 'active');
-      expect(find.text('ruszone dziś: kupiłem farbę'), findsOneWidget);
+      expect(find.text('dziś: kupiłem farbę'), findsOneWidget);
       await press(t, LogicalKeyboardKey.keyL, meta: true);
       t.testTextInput.enterText('umówiłem malarza');
       await t.testTextInput.receiveAction(TextInputAction.done);
