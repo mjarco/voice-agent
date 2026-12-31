@@ -578,7 +578,14 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
             'chat',
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: SizedBox(height: 420, child: chat),
+              // Its field is in sight in a window of the default size.
+              child: SizedBox(
+                height: MediaQuery.textScalerOf(context)
+                    .scale(330)
+                    .clamp(330, 420)
+                    .toDouble(),
+                child: chat,
+              ),
             ),
           ),
         kept('history', _history(d)),
