@@ -155,21 +155,26 @@ class _SignalRowState extends State<SignalRow> {
                           fontSize: 15,
                         ),
                       ),
-                      if (widget.subtitle case final line?)
+                      if (widget.subtitle != null || steps != null)
                         DefaultTextStyle.merge(
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontSize: 13,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          child: line,
+                          // The steps here leave the name its width.
+                          child: Row(
+                            children: [
+                              if (widget.subtitle case final line?)
+                                Flexible(child: line),
+                              if (widget.subtitle != null && steps != null)
+                                const SizedBox(width: 12),
+                              if (steps != null) StepsMark(steps, color: color),
+                            ],
+                          ),
                         ),
                     ],
                   ),
                 ),
-                if (steps != null) ...[
-                  const SizedBox(width: 8),
-                  StepsMark(steps, color: color),
-                ],
                 if (widget.busy)
                   const Padding(
                     padding: EdgeInsets.all(12),

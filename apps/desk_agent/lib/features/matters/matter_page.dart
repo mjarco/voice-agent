@@ -420,6 +420,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         policy: OrderedTraversalPolicy(),
         child: Scaffold(
           appBar: AppBar(
+            // The tiles stand under it; no tint when a column scrolls.
+            scrolledUnderElevation: 0,
             title: Row(
               children: [
                 Flexible(
@@ -692,7 +694,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         key: const Key('matter-tile-late'),
         icon: Icons.warning_amber,
         label: 'Zaległe',
-        value: p.overdue == 0 ? 'nic' : '${p.overdue}',
+        value: p.overdue == 0 ? 'nic' : _tasks(p.overdue),
         tone: p.overdue == 0 ? SignalTone.none : lateTone(p.late),
       ),
       SignalTile(
@@ -728,6 +730,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               ],
             ),
     );
+  }
+
+  static String _tasks(int n) {
+    if (n == 1) return '1 zadanie';
+    final few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+    return '$n ${few ? 'zadania' : 'zadań'}';
   }
 
   /// PA's "ruszone wczoraj: …" under the tile's own "Ruszone".
