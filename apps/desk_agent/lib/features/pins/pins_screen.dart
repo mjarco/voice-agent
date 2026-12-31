@@ -5,6 +5,7 @@ import 'package:pa_core/core/models/pin.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/pins/pin_form.dart';
 import 'package:desk_agent/features/pins/pin_view.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
@@ -40,47 +41,52 @@ class PinsScreen extends ConsumerWidget {
           ref.read(pinPaneProvider.notifier).state = const PinPaneForm(),
       onRefresh: refresh,
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          title: 'Pinezki',
-          onRefresh: refresh,
-          busy: pins.isLoading,
-          actions: [
-            FilledButton.tonalIcon(
-              key: const Key('pins-new'),
-              onPressed: () => ref.read(pinPaneProvider.notifier).state =
-                  const PinPaneForm(),
-              icon: const Icon(Icons.add),
-              label: const Text('Nowa'),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: pins.when(
-            // Keeps what it shows while it reads again (a change notice, ⌘R).
-            skipLoadingOnReload: true,
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => SectionError(
-              message: '$e',
-              onRetry: () => ref.invalidate(pinsProvider),
-            ),
-            data: (items) => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 320,
-                  child: _PinsList(items: items, pane: pane),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Pinezki',
+            onRefresh: refresh,
+            busy: pins.isLoading,
+            actions: [
+              FilledButton.tonalIcon(
+                key: const Key('pins-new'),
+                onPressed: () => ref.read(pinPaneProvider.notifier).state =
+                    const PinPaneForm(),
+                icon: const Icon(Icons.add),
+                label: const Text('Nowa'),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: pins.when(
+              // Keeps what it shows while it reads again (a change notice, ⌘R).
+              skipLoadingOnReload: true,
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => SectionError(
+                message: '$e',
+                onRetry: () => ref.invalidate(pinsProvider),
+              ),
+              data: (items) => LayoutBuilder(
+                builder: (context, box) => Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: box.maxWidth < 900 ? 280 : 380,
+                        child: _PinsList(items: items, pane: pane),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(child: _Pane(pane: pane)),
+                    ],
+                  ),
                 ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _Pane(pane: pane)),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
@@ -117,7 +123,6 @@ class _PinsList extends ConsumerWidget {
       _ => null,
     };
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         // The list keys (A24 D4): Enter shows the pin, ⌘⌫ unpins it (after
         // asking: no re-pin, so no Cofnij).
@@ -129,23 +134,24 @@ class _PinsList extends ConsumerWidget {
                 PinPaneView(p.recordId),
             onEdit: () => _edit(context, ref, p.recordId),
             onDelete: () => unpinPin(context, ref, p.recordId, p.pinName),
-            child: ListTile(
-            key: Key('pin-row-${p.recordId}'),
-            selected: p.recordId == picked,
-            leading: const Icon(Icons.push_pin_outlined),
-            title: Text(
-              p.pinName,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            child: Semantics(
+              selected: p.recordId == picked,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: SignalRow(
+                  key: Key('pin-row-${p.recordId}'),
+                  // The open one in colour, the rest quiet.
+                  color: p.recordId == picked
+                      ? kindColor(context, 'errand')
+                      : null,
+                  icon: Icons.push_pin_outlined,
+                  title: p.pinName,
+                  subtitle: Text(pinDate(p.createdAt)),
+                  onTap: () => ref.read(pinPaneProvider.notifier).state =
+                      PinPaneView(p.recordId),
+                ),
+              ),
             ),
-            subtitle: Text(
-              pinDate(p.createdAt),
-              style: TextStyle(color: theme.colorScheme.outline),
-            ),
-            onTap: () => ref.read(pinPaneProvider.notifier).state = PinPaneView(
-              p.recordId,
-            ),
-          ),
           ),
       ],
     );
@@ -190,17 +196,13 @@ class _Pane extends StatelessWidget {
         key: ValueKey(id),
         recordId: id,
       ),
-      PinPaneForm(pin: final pin) => PinForm(
+      PinPaneForm(pin: final pin) => SignalCard(
         key: ValueKey('form-${pin?.recordId ?? ''}'),
-        pin: pin,
+        color: Theme.of(context).colorScheme.primary,
+        margin: EdgeInsets.zero,
+        padding: EdgeInsets.zero,
+        child: PinForm(pin: pin),
       ),
     };
   }
-}
-
-/// A pin's day, as the list shows it.
-String pinDate(DateTime t) {
-  final l = t.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${l.year}-${two(l.month)}-${two(l.day)}';
 }
