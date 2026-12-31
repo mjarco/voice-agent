@@ -53,6 +53,17 @@ final dietTargetsProvider =
   return ref.watch(dietRepositoryProvider).targets();
 });
 
+/// The target in force on [day] ("2026-12-31"): the newest that began by
+/// then; null without one.
+DietTarget? targetOn(List<DietTarget> targets, String day) {
+  DietTarget? best;
+  for (final t in targets) {
+    if (t.from.compareTo(day) > 0) continue;
+    if (best == null || t.from.compareTo(best.from) > 0) best = t;
+  }
+  return best;
+}
+
 /// After any diet write: the day, the menu, the recipes, the targets and Dziś
 /// (whose day line counts the meals) are read again. [invalidate] is a
 /// `WidgetRef`'s or, for a message that outlives its page, the container's.

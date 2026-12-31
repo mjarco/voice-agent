@@ -20,6 +20,9 @@ class FakeDietRepository implements DietRepository {
   final List<DietMenuEntry> menuEntries;
   final List<DietTarget> targetList;
   final calls = <String>[];
+
+  /// The reads of the menu, apart from the writes.
+  final menuReads = <String>[];
   final editArgs = <Map<String, Object?>>[];
   final drafts = <DietOwnMealDraft>[];
 
@@ -100,7 +103,7 @@ class FakeDietRepository implements DietRepository {
 
   @override
   Future<List<DietMenuEntry>> menu(String from, String to) async {
-    calls.add('menu $from $to');
+    menuReads.add('$from $to');
     return [...menuEntries];
   }
 
