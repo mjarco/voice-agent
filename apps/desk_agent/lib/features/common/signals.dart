@@ -752,7 +752,7 @@ class SignalTiles extends StatelessWidget {
 
 /// A page's two columns that scroll as one; in a narrow window one under the
 /// other.
-class SignalColumns extends StatelessWidget {
+class SignalColumns extends StatefulWidget {
   const SignalColumns({
     super.key,
     required this.left,
@@ -775,27 +775,42 @@ class SignalColumns extends StatelessWidget {
   static const double twoFrom = 900;
 
   @override
+  State<SignalColumns> createState() => _SignalColumnsState();
+}
+
+class _SignalColumnsState extends State<SignalColumns> {
+  /// Each column moves whole between the two layouts, with what is typed or
+  /// open in it.
+  final _left = GlobalKey();
+  final _right = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    Widget column(List<Widget> children) => Column(
+    Widget column(List<Widget> children, [Key? key]) => Column(
+      key: key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
+    final left = column(widget.left, _left);
+    final right = column(widget.right, _right);
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
-        padding: padding,
-        child: box.maxWidth < twoFrom
-            ? column([...top, ...left, ...right])
-            : column([
-                ...top,
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: leftFlex, child: column(left)),
-                    const SizedBox(width: 16),
-                    Expanded(flex: rightFlex, child: column(right)),
-                  ],
-                ),
-              ]),
+        padding: widget.padding,
+        child: column([
+          ...widget.top,
+          if (box.maxWidth < SignalColumns.twoFrom) ...[
+            left,
+            right,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: widget.leftFlex, child: left),
+                const SizedBox(width: 16),
+                Expanded(flex: widget.rightFlex, child: right),
+              ],
+            ),
+        ]),
       ),
     );
   }
