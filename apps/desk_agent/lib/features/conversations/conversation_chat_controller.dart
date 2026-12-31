@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show TextEditingController;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -235,11 +236,23 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   }
 }
 
+/// What is typed for the conversation [String] and not sent yet: one text
+/// for the thread beside the list and for its own page, kept while the owner
+/// goes to another talk or narrows the window (Z13).
+final talkTextProvider = Provider.family<TextEditingController, String>((
+  ref,
+  id,
+) {
+  final text = TextEditingController();
+  ref.onDispose(text.dispose);
+  return text;
+});
+
 /// One send-controller per thread, keyed by the conversation's id, or by
 /// `new:<session id>` for a conversation not yet started (A15 D1).
 final conversationChatControllerProvider = StateNotifierProvider.autoDispose
     .family<ConversationChatController, ChatSendState, String>((ref, key) {
-  return ConversationChatController(
+  final controller = ConversationChatController(
     ref.watch(chatRepositoryProvider),
     onAnswered: (id) {
       final conversation = id ?? key;
@@ -255,4 +268,22 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
       }
     },
   );
+  if (!key.startsWith('new:')) {
+    // An answer goes on when the owner chooses another talk of the list
+    // (Z13); one that fails meanwhile gives its words back to the field.
+    KeepAliveLink? kept;
+    controller.addListener((state) {
+      if (state is ChatSending) {
+        kept ??= ref.keepAlive();
+        return;
+      }
+      if (state is ChatSendError) {
+        final text = ref.read(talkTextProvider(key));
+        if (text.text.isEmpty) text.text = state.pending;
+      }
+      kept?.close();
+      kept = null;
+    }, fireImmediately: false);
+  }
+  return controller;
 });

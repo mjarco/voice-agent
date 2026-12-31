@@ -22,6 +22,7 @@ import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
@@ -40,6 +41,19 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required Conversation this.conversation,
   }) : draft = null,
+       panel = null,
+       onOpen = null,
+       onOpenMatter = null;
+
+  /// The thread beside Rozmowy's list (Z13): a card with the talk's name,
+  /// [onOpen] for its own page and, in a matter, [onOpenMatter]. The field
+  /// waits for a click or ⌘L, so the arrows stay the list's.
+  const ConversationDetailScreen.beside({
+    super.key,
+    required Conversation this.conversation,
+    required VoidCallback this.onOpen,
+    this.onOpenMatter,
+  }) : draft = null,
        panel = null;
 
   /// A new conversation on [draft]'s subject, started by its first message.
@@ -47,7 +61,9 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required ConversationDraft this.draft,
   }) : conversation = null,
-       panel = null;
+       panel = null,
+       onOpen = null,
+       onOpenMatter = null;
 
   /// The thread as a box inside a page (A28 D7): a new conversation on
   /// [panel]'s subject, or the conversation it names to go on with (A34
@@ -60,13 +76,20 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
           : ConversationDraft(
               subject: panel.subject,
               matterTitle: panel.matterTitle,
-            );
+            ),
+      onOpen = null,
+      onOpenMatter = null;
 
   final Conversation? conversation;
   final ConversationDraft? draft;
   final ChatPanelSpec? panel;
 
-  bool get embedded => panel != null;
+  /// Set when the thread stands beside the list.
+  final VoidCallback? onOpen;
+  final VoidCallback? onOpenMatter;
+
+  bool get beside => onOpen != null;
+  bool get embedded => panel != null || beside;
 
   @override
   ConsumerState<ConversationDetailScreen> createState() =>
@@ -75,7 +98,13 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
 
 class _ConversationDetailScreenState
     extends ConsumerState<ConversationDetailScreen> {
-  final _input = TextEditingController();
+  /// A talk PA holds keeps its unsent text over this widget's life; a box
+  /// of a page and a draft have their own.
+  late final bool _ownText =
+      widget.conversation == null || widget.panel != null;
+  late final TextEditingController _input = _ownText
+      ? TextEditingController()
+      : ref.read(talkTextProvider(widget.conversation!.conversationId));
   final _scroll = ScrollController();
 
   /// The field keeps the cursor after a send or a stop, so the owner types on
@@ -143,6 +172,7 @@ class _ConversationDetailScreenState
   @override
   void initState() {
     super.initState();
+    _input; // read while the ref is alive, for dispose
     _focus.addListener(_onFieldFocus);
     // A draft may come with its first line written (A23): the cursor after
     // it, so the owner types on.
@@ -168,7 +198,7 @@ class _ConversationDetailScreenState
 
   @override
   void dispose() {
-    _input.dispose();
+    if (_ownText) _input.dispose();
     _scroll.dispose();
     _focus.dispose();
     super.dispose();
@@ -331,8 +361,8 @@ class _ConversationDetailScreenState
   Widget build(BuildContext context) => OpeningWatch(
     kind: OpenedKind.conversation,
     // As a box in a page it is the page that is open; a new one counts once
-    // PA has it.
-    id: widget.embedded ? null : _id,
+    // PA has it. Beside the list a talk read for a moment is opened too.
+    id: widget.panel != null ? null : _id,
     child: _thread(context),
   );
 
@@ -477,6 +507,77 @@ class _ConversationDetailScreenState
         }
       }
       return null;
+    }
+
+    if (widget.beside) {
+      final c = widget.conversation!;
+      return ShortcutScope(
+        stopAnswer: () {
+          if (!sending) return false;
+          _stop();
+          return true;
+        },
+        onFocusField: _focus.requestFocus,
+        lastAnswer: lastAnswer,
+        child: Card(
+          key: const Key('talk-beside'),
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      talkIcon(c),
+                      size: 20,
+                      color: kindColor(context, talkKind(c)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            talkName(c),
+                            key: const Key('talk-beside-name'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            talkLine(c),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.onOpenMatter case final open?)
+                      TextButton.icon(
+                        key: const Key('talk-open-matter'),
+                        onPressed: open,
+                        icon: const Icon(Icons.topic_outlined, size: 18),
+                        label: const Text('Otwórz sprawę'),
+                      ),
+                    IconButton(
+                      key: const Key('talk-open'),
+                      tooltip: 'Na całą stronę (Enter)',
+                      onPressed: widget.onOpen,
+                      icon: const Icon(Icons.open_in_full, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
     }
 
     final panel = widget.panel;

@@ -7,7 +7,10 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/conversation_request.dart';
+import 'package:desk_agent/core/day_words.dart';
+import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
@@ -59,13 +62,20 @@ class ConversationsScreen extends ConsumerWidget {
         );
         container.invalidate(conversationsProvider);
       },
-      onRefresh: () => ref.invalidate(conversationsProvider),
+      onRefresh: () {
+        ref.invalidate(conversationsProvider);
+        // The thread beside the list too.
+        ref.invalidate(conversationEventsProvider);
+      },
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Rozmowy',
-          onRefresh: () => ref.invalidate(conversationsProvider),
+          onRefresh: () {
+            ref.invalidate(conversationsProvider);
+            ref.invalidate(conversationEventsProvider);
+          },
           busy: conversations.isLoading,
           actions: const [_NewConversationButton()],
         ),
@@ -153,15 +163,25 @@ class _NewConversationButton extends ConsumerWidget {
           ),
         ),
       ],
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add, size: 18),
-            SizedBox(width: 6),
-            Text('Nowa'),
-          ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primary,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: IconTheme.merge(
+          data: IconThemeData(color: Theme.of(context).colorScheme.onPrimary),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add, size: 18),
+                SizedBox(width: 6),
+                Text('Nowa'),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -258,13 +278,78 @@ class _MatterPickerState extends ConsumerState<_MatterPicker> {
   }
 }
 
-class _ConversationsBody extends StatelessWidget {
+/// Which talks the list shows (Z13).
+enum _Shown {
+  all('Wszystkie'),
+  matters('Sprawy'),
+  diet('Jedzenie'),
+  general('Ogólne');
+
+  const _Shown(this.label);
+
+  final String label;
+
+  bool has(Conversation c) => switch (this) {
+    all => true,
+    matters => c.subject == 'matter',
+    diet => c.subject == 'diet',
+    general => c.subject != 'matter' && c.subject != 'diet',
+  };
+}
+
+/// The talks by day, and beside them the chosen one (Z13): a click or the
+/// arrows choose, Enter, a second click and ⌘-click open its own page. In a
+/// narrow window the list alone, and a click opens.
+class _ConversationsBody extends ConsumerStatefulWidget {
   const _ConversationsBody({required this.items});
 
   final List<Conversation> items;
 
   @override
+  ConsumerState<_ConversationsBody> createState() => _ConversationsBodyState();
+}
+
+class _ConversationsBodyState extends ConsumerState<_ConversationsBody> {
+  var _shown = _Shown.all;
+
+  /// The talk beside the list; null until one is chosen.
+  Conversation? _chosen;
+  bool _wide = false;
+  KeyListController? _list;
+  final _clicks = RowClicks();
+
+  void _cursorMoved() {
+    final id = _list?.cursorId;
+    if (!mounted || id == null || id == _chosen?.conversationId) return;
+    final c = widget.items.where((c) => c.conversationId == id).firstOrNull;
+    if (c != null) setState(() => _chosen = c);
+  }
+
+  /// The list keys' cursor of the section, given by a part under its scope.
+  void _follow(KeyListController? list) {
+    if (identical(list, _list)) return;
+    _list?.removeListener(_cursorMoved);
+    _list = list?..addListener(_cursorMoved);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow(KeyListScope.maybeOf(context));
+  }
+
+  void _tap(Conversation c) {
+    if (!_wide || _clicks.opens(c.conversationId)) {
+      openConversationPage(context, c);
+      return;
+    }
+    WindowKeys.take(context);
+    _list?.select(c.conversationId);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final items = widget.items;
     if (items.isEmpty) {
       final theme = Theme.of(context);
       return Center(
@@ -279,96 +364,163 @@ class _ConversationsBody extends StatelessWidget {
         ),
       );
     }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      // The list keys (A24 D4): Enter opens the thread. No ⌘⌫: PA keeps
-      // every conversation.
+    return LayoutBuilder(
+      builder: (context, box) {
+        _wide = box.maxWidth >= SignalColumns.twoFrom;
+        if (!_wide) return _talks(context);
+        final id = _chosen?.conversationId;
+        // As the list has it now; one that left it stays as it was.
+        final c =
+            items.where((c) => c.conversationId == id).firstOrNull ?? _chosen;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 5, child: _talks(context)),
+            Expanded(
+              flex: 7,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 24, 24),
+                child: c == null
+                    ? const Card(
+                        margin: EdgeInsets.zero,
+                        child: Center(child: Text('Wybierz rozmowę z listy.')),
+                      )
+                    : ConversationDetailScreen.beside(
+                        key: ValueKey(c.conversationId),
+                        conversation: c,
+                        onOpen: () => openConversationPage(context, c),
+                        onOpenMatter: c.onMatter
+                            ? () => requestPage(
+                                ref,
+                                MatterPageRequest(c.matterId!),
+                              )
+                            : null,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _talks(BuildContext context) {
+    final shown = [
+      for (final c in widget.items)
+        if (_shown.has(c)) c,
+    ];
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    String day(Conversation c) {
+      final l = _at(c);
+      final d = DateTime(l.year, l.month, l.day);
+      if (!d.isBefore(today)) return 'Dziś';
+      return d == dayAfter(today, -1) ? 'Wczoraj' : 'Wcześniej';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, c) in items.indexed)
-          KeyRow(
-            index: i,
-            id: c.conversationId,
-            onOpen: () => openConversationPage(context, c),
-            child: _ConversationCard(conversation: c),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SegmentedButton<_Shown>(
+                key: const Key('conversations-shown'),
+                showSelectedIcon: false,
+                segments: [
+                  for (final s in _Shown.values)
+                    ButtonSegment(value: s, label: Text(s.label)),
+                ],
+                selected: {_shown},
+                onSelectionChanged: (s) => setState(() => _shown = s.first),
+              ),
+            ),
           ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 16, 24),
+            // The list keys (A24 D4): Enter opens the thread. No ⌘⌫: PA keeps
+            // every conversation.
+            children: [
+              if (shown.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 16),
+                  child: Text('Brak takich rozmów.'),
+                ),
+              for (final (i, c) in shown.indexed) ...[
+                if (i == 0 || day(shown[i - 1]) != day(c)) GroupHeading(day(c)),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: KeyRow(
+                    index: i,
+                    id: c.conversationId,
+                    onOpen: () => openConversationPage(context, c),
+                    child: _TalkRow(
+                      conversation: c,
+                      today: today,
+                      onTap: () => _tap(c),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
 }
 
-class _ConversationCard extends StatelessWidget {
-  const _ConversationCard({required this.conversation});
+DateTime _at(Conversation c) => (c.lastEventAt ?? c.createdAt).toLocal();
+
+class _TalkRow extends StatelessWidget {
+  const _TalkRow({
+    required this.conversation,
+    required this.today,
+    required this.onTap,
+  });
 
   final Conversation conversation;
+  final DateTime today;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = conversation;
-    final title = conversationTitle(c);
-    final voice = c.channel == 'voice';
-    final muted = c.status == ConversationStatus.closed;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => openConversationPage(context, c),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(voice ? Icons.mic_none : Icons.keyboard_outlined,
-                size: 20, color: theme.colorScheme.outline),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: muted ? theme.colorScheme.outline : null,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _meta(c),
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.outline),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          ),
-        ),
+    final line = talkLine(c);
+    return SignalRow(
+      title: talkName(c),
+      kind: talkKind(c),
+      icon: talkIcon(c),
+      subtitle: line.isEmpty
+          ? null
+          : Text(line, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Text(
+        [
+          '${c.eventCount} ${c.eventCount == 1 ? 'wiadomość' : 'wiadomości'}',
+          if (c.status == ConversationStatus.closed) 'zamknięta',
+        ].join(' · '),
+        textAlign: TextAlign.end,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
+      when: _when(_at(c)),
+      onTap: onTap,
     );
   }
 
-  String _meta(Conversation c) {
-    final parts = <String>[
-      _when(c.lastEventAt ?? c.createdAt),
-      '${c.eventCount} ${c.eventCount == 1 ? 'wiadomość' : 'wiadomości'}',
-    ];
-    if (c.onMatter && (c.matterTitle?.isNotEmpty ?? false)) {
-      parts.add(c.matterTitle!);
-    }
-    if (c.status == ConversationStatus.closed) parts.add('zamknięta');
-    return parts.join(' · ');
-  }
-
-  /// `HH:MM` for today, else `YYYY-MM-DD`.
-  String _when(DateTime t) {
-    final l = t.toLocal();
-    final now = DateTime.now();
-    final sameDay = l.year == now.year && l.month == now.month && l.day == now.day;
+  /// The hour for today and yesterday, whose heading says the day; else the
+  /// day.
+  String _when(DateTime l) {
     String two(int n) => n.toString().padLeft(2, '0');
-    if (sameDay) return '${two(l.hour)}:${two(l.minute)}';
-    return '${l.year}-${two(l.month)}-${two(l.day)}';
+    if (!l.isBefore(dayAfter(today, -1))) {
+      return '${two(l.hour)}:${two(l.minute)}';
+    }
+    final day = '${two(l.day)}.${two(l.month)}';
+    return l.year == today.year ? day : '$day.${l.year}';
   }
 }
 
