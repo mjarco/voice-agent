@@ -175,29 +175,31 @@ class JournalSidePanel extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
             child: Row(
               children: [
-                Flexible(
-                  child: SegmentedButton<bool>(
-                    key: const Key('journal-side-kind'),
-                    showSelectedIcon: false,
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SegmentedButton<bool>(
+                      key: const Key('journal-side-kind'),
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Podgląd')),
+                        ButtonSegment(value: true, label: Text('Materiał')),
+                      ],
+                      selected: {side.onMaterial},
+                      onSelectionChanged: (s) {
+                        ref
+                            .read(journalSideProvider.notifier)
+                            .show(material: s.first);
+                        if (s.first && material == null) {
+                          unawaited(_pick(context, ref));
+                        }
+                      },
                     ),
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Podgląd')),
-                      ButtonSegment(value: true, label: Text('Materiał')),
-                    ],
-                    selected: {side.onMaterial},
-                    onSelectionChanged: (s) {
-                      ref
-                          .read(journalSideProvider.notifier)
-                          .show(material: s.first);
-                      if (s.first && material == null) {
-                        unawaited(_pick(context, ref));
-                      }
-                    },
                   ),
                 ),
-                const Spacer(),
                 IconButton(
                   key: const Key('journal-side-open'),
                   tooltip: 'Otwórz plik na jego stronie',
