@@ -210,6 +210,46 @@ void main() {
       expect(sent['clear'], contains('account_id'));
     });
 
+    testWidgets('away from an own transfer, money that came in is on its own '
+        'account again; the menus show what is saved', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      Future<void> kind(String label) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('movement-kind-22')),
+            matching: find.text(label),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      String shown(String key) => tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(Key(key)),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
+          .text;
+
+      expect(shown('movement-account-22'), 'Główne');
+      await kind('Przelew własny');
+      expect(shown('movement-account-22'), isEmpty);
+      expect(shown('movement-to-account-22'), 'Główne');
+      // A source picked, then the kind changed: the source does not stay.
+      await tester.tap(find.byKey(const Key('movement-account-22')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skarbonka · ING').hitTestable().first);
+      await tester.pumpAndSettle();
+      await kind('Wydatek');
+      expect(shown('movement-account-22'), 'Główne');
+      await tester.tap(find.byKey(const Key('movement-save-22')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['account_id'], 1);
+    });
+
     testWidgets('nothing open', (tester) async {
       final money = FakeMoney()..clarifyList = [];
       await pumpFinance(tester, view: FinanceView.clarify, money: money);

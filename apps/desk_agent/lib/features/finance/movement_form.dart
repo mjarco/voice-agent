@@ -110,17 +110,25 @@ class _MovementFormState extends State<MovementForm> {
       if (!a.archived || a.id == _account || a.id == _toAccount) a,
   ];
 
+  /// Counts the accounts' changes of side: a menu keeps the text it showed,
+  /// so each change gives new menus.
+  int _sides = 0;
+
   void _setKind(String kind) => setState(() {
+    final was = _kind;
     _kind = kind;
     _error = null;
-    // What came in, came into the transfer's other side.
-    if (_m?.kind == 'income') {
+    // What came in, came into the transfer's other side; back from a
+    // transfer it is on its own account again, whatever source was picked.
+    if (_m?.kind == 'income' && kind != was) {
       if (kind == 'transfer' && _toAccount == null) {
         _toAccount = _account;
         _account = null;
-      } else if (kind == 'income' && _account == null) {
+        _sides++;
+      } else if (was == 'transfer' && _toAccount != null) {
         _account = _toAccount;
         _toAccount = null;
+        _sides++;
       }
     }
     // A category of the other kind does not carry over.
@@ -249,28 +257,31 @@ class _MovementFormState extends State<MovementForm> {
       required String label,
       required int? value,
       required void Function(int?) onPick,
-    }) => DropdownMenu<int>(
-      key: Key('movement-$key-$id'),
-      width: 240,
-      label: Text(label),
-      requestFocusOnTap: true,
-      enableFilter: true,
-      initialSelection: value,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-      dropdownMenuEntries: [
-        for (final a in _accounts)
-          DropdownMenuEntry(
-            value: a.id,
-            label: a.name,
-            labelWidget: Text(
-              '${a.name} · ${bankLabel(a.bank)}',
-              overflow: TextOverflow.ellipsis,
+    }) => KeyedSubtree(
+      key: ValueKey('$key-$_sides'),
+      child: DropdownMenu<int>(
+        key: Key('movement-$key-$id'),
+        width: 240,
+        label: Text(label),
+        requestFocusOnTap: true,
+        enableFilter: true,
+        initialSelection: value,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+        dropdownMenuEntries: [
+          for (final a in _accounts)
+            DropdownMenuEntry(
+              value: a.id,
+              label: a.name,
+              labelWidget: Text(
+                '${a.name} · ${bankLabel(a.bank)}',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-      ],
-      onSelected: (v) => setState(() => onPick(v)),
+        ],
+        onSelected: (v) => setState(() => onPick(v)),
+      ),
     );
 
     final categories = _categories;

@@ -68,8 +68,8 @@ SignalTone lateTone(Lateness late) => switch (late) {
 
 /// A task's or a meeting's row: the colour of its kind on the edge, the icon,
 /// the name with a line under it, and its time at the end. The buttons show on
-/// the row under the pointer or the cursor and keep their place, so nothing
-/// moves; a click finds them all the same.
+/// the row under the pointer or the cursor, over the end of the words, so
+/// nothing moves.
 class SignalRow extends StatefulWidget {
   const SignalRow({
     super.key,
@@ -113,9 +113,7 @@ class _SignalRowState extends State<SignalRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final color = kindColor(context, widget.kind);
-    final steps = widget.steps;
     return Material(
       color: color.withValues(alpha: 0.08),
       borderRadius: const BorderRadius.horizontal(
@@ -136,79 +134,122 @@ class _SignalRowState extends State<SignalRow> {
               border: Border(left: BorderSide(color: color, width: 4)),
             ),
             padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-            child: Row(
-              children: [
-                Icon(
-                  widget.icon ?? kindIcon(widget.kind),
-                  size: 20,
-                  color: color,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                        ),
-                      ),
-                      if (widget.subtitle != null || steps != null)
-                        DefaultTextStyle.merge(
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 13,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          // The steps here leave the name its width.
-                          child: Row(
-                            children: [
-                              if (widget.subtitle case final line?)
-                                Flexible(child: line),
-                              if (widget.subtitle != null && steps != null)
-                                const SizedBox(width: 12),
-                              if (steps != null) StepsMark(steps, color: color),
-                            ],
-                          ),
-                        ),
-                    ],
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  Icon(
+                    widget.icon ?? kindIcon(widget.kind),
+                    size: 20,
+                    color: color,
                   ),
-                ),
-                if (widget.busy)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                else if (widget.actions.isNotEmpty)
-                  AnimatedOpacity(
-                    opacity: _over || KeyRow.isCurrent(context) ? 1 : 0,
-                    duration: const Duration(milliseconds: 100),
-                    alwaysIncludeSemantics: true,
-                    child: IconButtonTheme(
-                      data: IconButtonThemeData(
-                        style: IconButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 20,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    // The buttons lie over the end of the words, which keep
+                    // the row's width while nobody points at it.
+                    child: Stack(
+                      children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 40,
+                            minWidth: double.infinity,
+                          ),
+                          child: _words(context, color),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: widget.actions,
-                      ),
+                        if (widget.busy || widget.actions.isNotEmpty)
+                          Positioned.fill(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _buttons(context, color),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                if (widget.when.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  WhenMark(widget.when, late: widget.late),
+                  if (widget.when.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.4),
+                      child: WhenMark(widget.when, late: widget.late),
+                    ),
+                  ],
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _words(BuildContext context, Color color) {
+    final theme = Theme.of(context);
+    final steps = widget.steps;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.title,
+          style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15),
+        ),
+        if (widget.subtitle != null || steps != null)
+          DefaultTextStyle.merge(
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 13,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            // The steps here leave the name its width.
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ?widget.subtitle,
+                if (steps != null) StepsMark(steps, color: color),
               ],
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buttons(BuildContext context, Color color) {
+    if (widget.busy) {
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedOpacity(
+      opacity: _over || KeyRow.isCurrent(context) ? 1 : 0,
+      duration: const Duration(milliseconds: 100),
+      alwaysIncludeSemantics: true,
+      child: DecoratedBox(
+        // Opaque: a long name ends under the buttons.
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            color.withValues(alpha: 0.12),
+            scheme.surfaceContainerLow,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+            ),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
         ),
       ),
     );
@@ -227,6 +268,9 @@ class WhenMark extends StatelessWidget {
     final tone = toneColors(context, lateTone(late));
     final label = Text(
       text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.end,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
         fontWeight: FontWeight.w600,
         color: tone?.ink,

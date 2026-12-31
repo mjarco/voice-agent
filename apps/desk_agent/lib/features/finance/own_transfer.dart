@@ -8,7 +8,7 @@ import 'package:desk_agent/features/finance/money_write.dart';
 
 /// "Money out at one bank, the same in at another": one click makes the two
 /// one own transfer, and Cofnij takes it back. Nothing is joined unasked.
-class OwnTransferOffer extends ConsumerWidget {
+class OwnTransferOffer extends ConsumerStatefulWidget {
   const OwnTransferOffer({
     super.key,
     required this.movement,
@@ -24,18 +24,26 @@ class OwnTransferOffer extends ConsumerWidget {
   final List<MoneyAccount> accounts;
   final VoidCallback? onDone;
 
+  @override
+  ConsumerState<OwnTransferOffer> createState() => _OwnTransferOfferState();
+}
+
+class _OwnTransferOfferState extends ConsumerState<OwnTransferOffer> {
+  /// A second click would meet a pair joined already.
+  bool _busy = false;
+
   String _name(int? id) {
-    for (final a in accounts) {
+    for (final a in widget.accounts) {
       if (a.id == id) return a.name;
     }
     return '?';
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final m = movement;
-    final o = other;
+    final m = widget.movement;
+    final o = widget.other;
     final (from, to) = m.kind == 'income' ? (o, m) : (m, o);
     final where = o == null
         ? 'Druga połowa jest na innym koncie.'
@@ -56,14 +64,16 @@ class OwnTransferOffer extends ConsumerWidget {
           const SizedBox(width: 8),
           FilledButton.tonal(
             key: Key('movement-join-${m.id}'),
-            onPressed: () async {
+            onPressed: _busy ? null : () async {
+              setState(() => _busy = true);
               final repo = ref.read(moneyRepositoryProvider);
               late MoneyMovement made;
               final ok = await runMoneyWrite(context, () async {
                 made = await repo.join(m.id, m.pair!);
                 return 'Przelew własny: ${movementAmount(made)}';
               }, undo: () => repo.split(made.id));
-              if (ok) onDone?.call();
+              if (mounted && !ok) setState(() => _busy = false);
+              if (ok) widget.onDone?.call();
             },
             child: const Text('Połącz'),
           ),

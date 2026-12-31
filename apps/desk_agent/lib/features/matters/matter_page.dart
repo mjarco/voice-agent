@@ -227,8 +227,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// Lower beside a preview, so both fit the window with the chat's field in
   /// sight (Z13).
-  double get _chatHeight => _previewShown ? 280 : 420;
+  double get _chatHeight => _previewShown && _twoColumns
+      ? MediaQuery.textScalerOf(context).scale(280).clamp(280, 420)
+      : 420;
   bool _previewShown = false;
+
+  /// What is typed in the history stays as the columns come and go.
+  final _historyKey = GlobalKey();
   static const double _gap = 16;
 
   /// Scrolls the right column when the preview is out of sight. Its place is
@@ -560,7 +565,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (panel == null) return null;
     return Padding(
       padding: const EdgeInsets.only(bottom: _gap),
-      child: SizedBox(height: _chatHeight, child: panel),
+      // Its height is read where the columns are known.
+      child: Builder(
+        builder: (context) => SizedBox(height: _chatHeight, child: panel),
+      ),
     );
   }
 
@@ -593,7 +601,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     ];
     // It keeps what is typed in it when it is scrolled away.
     final history = _KeptAlive(
-      key: const ValueKey('history'),
+      key: _historyKey,
       child: _history(d, talkHere: hasBox),
     );
     final preview = _preview();
@@ -610,18 +618,23 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       builder: (context, box) {
         _twoColumns = box.maxWidth >= 900;
         if (!_twoColumns) {
-          return ListView(
+          // Built whole: a lazy list would drop the chat below the fold,
+          // with what is typed in it, when the window narrows.
+          return SingleChildScrollView(
             key: const Key('matter-page-list'),
             padding: const EdgeInsets.all(24),
-            // A preview with unsaved text stays when the window narrows.
-            children: [
-              if (!proposed) _tiles(d, columns: 2),
-              if (_unsaved && preview != null)
-                _KeptAlive(key: const ValueKey('preview'), child: preview),
-              ...left,
-              ...right(previews: false),
-              history,
-            ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!proposed) _tiles(d, columns: 2),
+                // A preview with unsaved text stays when the window narrows.
+                if (_unsaved && preview != null)
+                  _KeptAlive(key: const ValueKey('preview'), child: preview),
+                ...left,
+                ...right(previews: false),
+                history,
+              ],
+            ),
           );
         }
         final columns = Row(
@@ -707,7 +720,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       ),
     ];
     Widget row(List<Widget> some) => SizedBox(
-      height: 64,
+      // Two lines of text and the edges.
+      height: 20 + MediaQuery.textScalerOf(context).scale(44),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

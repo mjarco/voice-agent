@@ -253,4 +253,22 @@ void main() {
     );
     expect(list?.cursorId, isNot(anyOf('e0', 'e1')));
   });
+
+  testWidgets('what is typed in the box stays as the window narrows and '
+      'widens again', (t) async {
+    final (container, _) = await _app(t, moreLinks: 40);
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
+        const MatterPageRequest('m1');
+    await t.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('chat-panel')),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(field, 'nie wysłane');
+    for (final width in [900.0, 1400.0]) {
+      t.view.physicalSize = Size(width, 500);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller!.text, 'nie wysłane');
+    }
+  });
 }

@@ -365,7 +365,17 @@ class _AgendaCardState extends ConsumerState<_AgendaCard> {
     var nowAt = hours.indexWhere((h) => h != null && h >= minute);
     if (nowAt < 0) nowAt = hours.lastIndexWhere((h) => h != null) + 1;
     final timed = hours.any((h) => h != null);
+    // Each row by what it is, not by its place: the line of the present hour
+    // passing it does not close what is open in it.
+    final seen = <String, int>{};
+    Key rowKey(TodayItem i) {
+      final name = '${i.key}|${i.scheduledFor}|${i.time}|${i.title}';
+      final n = seen[name] = (seen[name] ?? 0) + 1;
+      return ValueKey('$name|$n');
+    }
+
     Widget tile(int i, TodayItem item) => Padding(
+      key: rowKey(item),
       padding: const EdgeInsets.only(bottom: 6),
       child: _AgendaTile(
         index: widget.firstIndex + i,

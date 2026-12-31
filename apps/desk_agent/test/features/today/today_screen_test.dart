@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -228,5 +230,77 @@ void main() {
       find.descendant(of: waiting, matching: find.text('Auto')),
       findsNothing,
     );
+  });
+
+  testWidgets('the panel of "Nie dziś" stays open as the hour passes its row',
+      (t) async {
+    t.view.physicalSize = const Size(1300, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var now = DateTime(2026, 12, 21, 10, 29);
+    Map<String, dynamic> task(String id, String time) => {
+      'kind': 'task', 'key': id, 'title': id, 'time': time,
+      'routine_id': id, 'routine_kind': 'one_off',
+      'scheduled_for': '2026-12-21',
+      'actions': {
+        'skip': {'method': 'POST', 'path': '/routines/$id/resolve',
+          'body': {'status': 'skipped'}},
+      },
+    };
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeTodayRepository(view: TodayView.fromMap({
+        'day': '2026-12-21', 'title': 'x',
+        'agenda': {'items': [task('a', '10:30'), task('b', '12:00')]},
+      })),
+      more: [todayClockProvider.overrideWithValue(() => now)],
+    ));
+    await t.pumpAndSettle();
+    final before = t.state(find.byType(SignalRow).first);
+    now = DateTime(2026, 12, 21, 10, 31);
+    await t.pump(const Duration(minutes: 1));
+    await t.pumpAndSettle();
+    expect(find.text('teraz 10:31'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('a')).dy,
+      lessThan(t.getTopLeft(find.text('teraz 10:31')).dy),
+    );
+    expect(t.state(find.byType(SignalRow).first), same(before));
+  });
+
+  testWidgets('a narrow row keeps its name; nothing overflows with large text',
+      (t) async {
+    Future<double> nameWidth(double width, double scale) async {
+      await t.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: SignalRow(
+                  title: 'Umówić przegląd pieca',
+                  when: 'cyklicznie · niedz 20.12',
+                  late: Lateness.orange,
+                  steps: (done: 1, total: 4),
+                  actions: [
+                    for (var i = 0; i < 5; i++)
+                      IconButton(onPressed: () {}, icon: const Icon(Icons.check)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      expect(t.takeException(), isNull);
+      return t.getSize(find.text('Umówić przegląd pieca')).width;
+    }
+
+    // A half of the default window, and of a window just wide enough.
+    expect(await nameWidth(480, 1), greaterThan(200));
+    expect(await nameWidth(400, 1), greaterThan(160));
+    expect(await nameWidth(400, 2), greaterThan(160));
   });
 }
