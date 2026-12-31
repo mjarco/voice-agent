@@ -44,6 +44,8 @@ class PlaceDraft {
     required this.radiusText,
     required this.tagsText,
     required this.storeTypes,
+    this.foundName = '',
+    this.foundTypes = const {},
     this.revision = 0,
   });
 
@@ -62,6 +64,8 @@ class PlaceDraft {
     radiusText: '${Place.defaultRadiusM}',
     tagsText: '',
     storeTypes: {...storeTypes},
+    foundName: name,
+    foundTypes: {...storeTypes},
   );
 
   factory PlaceDraft.of(Place place) => PlaceDraft(
@@ -84,6 +88,10 @@ class PlaceDraft {
   final String tagsText;
   final Set<String> storeTypes;
 
+  /// What the search gave a new place, not typed by the owner.
+  final String foundName;
+  final Set<String> foundTypes;
+
   /// Raised when the fields change from outside the form (a click on the map,
   /// a found address), so the form re-reads them.
   final int revision;
@@ -91,15 +99,15 @@ class PlaceDraft {
   bool get isNew => original == null;
 
   /// Something typed or picked would be lost: a saved place differs from
-  /// PA's, a new one has more than its point.
+  /// PA's, a new one from what it opened with (its point aside).
   bool get isDirty {
     final o = original;
     final was = o == null ? null : PlaceDraft.of(o);
-    return name.trim() != (was?.name ?? '') ||
+    return name.trim() != (was?.name ?? foundName).trim() ||
         tagsText.trim() != (was?.tagsText ?? '') ||
         radiusText.trim() != (was?.radiusText ?? '${Place.defaultRadiusM}') ||
-        storeTypes.length != (was?.storeTypes.length ?? 0) ||
-        !storeTypes.containsAll(was?.storeTypes ?? const {}) ||
+        storeTypes.length != (was?.storeTypes ?? foundTypes).length ||
+        !storeTypes.containsAll(was?.storeTypes ?? foundTypes) ||
         (was != null && (latText != was.latText || lonText != was.lonText));
   }
 
@@ -149,6 +157,8 @@ class PlaceDraft {
     radiusText: radiusText ?? this.radiusText,
     tagsText: tagsText ?? this.tagsText,
     storeTypes: storeTypes ?? this.storeTypes,
+    foundName: foundName,
+    foundTypes: foundTypes,
     revision: revision ?? this.revision,
   );
 
@@ -260,7 +270,11 @@ class PlaceEditor extends StateNotifier<PlaceEditorState> {
     if (d == null || state.saving) return false;
     final problem = d.problem;
     if (problem != null) {
-      state = PlaceEditorState(draft: d, moveArmed: state.moveArmed, error: problem);
+      state = PlaceEditorState(
+        draft: d,
+        moveArmed: state.moveArmed,
+        error: problem,
+      );
       return false;
     }
     state = PlaceEditorState(draft: d, saving: true);

@@ -726,4 +726,22 @@ void main() {
     expect(find.byKey(const Key('shopping-recent')), findsNothing);
     expect(find.byKey(const Key('shopping-restore-9')), findsOneWidget);
   });
+
+  testWidgets('Kupione: many kinds of shop fit a narrow row with large text '
+      '(D11)', (t) async {
+    t.view.physicalSize = const Size(620, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final repo = FakeShoppingRepository(items: [
+      _item('9', 'Kawa ziarnista', 'bought', ['spozywczy', 'drogeria', 'other']),
+    ]);
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-view-bought')));
+    await t.pumpAndSettle();
+    expect(find.text('Kawa ziarnista'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

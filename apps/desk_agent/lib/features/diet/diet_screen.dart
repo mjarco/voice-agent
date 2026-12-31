@@ -566,16 +566,14 @@ class _TomorrowCard extends ConsumerWidget {
   }
 }
 
-class _MealRow extends ConsumerWidget {
+class _MealRow extends StatelessWidget {
   const _MealRow({required this.meal});
 
   final DietMeal meal;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> correct() async {
-      if (await showMealCorrection(context, meal)) dietChanged(ref);
-    }
+  Widget build(BuildContext context) {
+    void correct() => _correctMeal(context, meal);
 
     return SignalRow(
       key: Key('diet-meal-${meal.id}'),

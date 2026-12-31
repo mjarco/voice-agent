@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/places/place_search.dart';
 import 'package:desk_agent/features/places/places_providers.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
@@ -482,6 +484,65 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('place-row-p1')), findsNothing);
       expect(_field(t, 'place-name'), 'Dom letni');
+    });
+  });
+
+  group('what is typed is asked about before a new place takes the form (D11)',
+      () {
+    Future<void> search(WidgetTester t, String text) async {
+      await t.enterText(find.byKey(const Key('places-search')), text);
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+    }
+
+    final ways = <String, Future<void> Function(WidgetTester)>{
+      'Nowe': (t) => t.tap(find.byKey(const Key('places-new'))),
+      '⌘N': (t) async => t
+          .widgetList<ShortcutScope>(find.byType(ShortcutScope))
+          .firstWhere((s) => s.onNew != null)
+          .onNew!(),
+      'a found store': (t) async {
+        await search(t, 'rossmann');
+        await t.tap(find.byKey(const Key('places-result-0')));
+      },
+      'a link': (t) => search(t, '52.25, 21.1'),
+    };
+    for (final way in ways.entries) {
+      testWidgets(way.key, (t) async {
+        await _open(t);
+        await t.tap(find.byKey(const Key('place-row-p1')));
+        await t.pumpAndSettle();
+        await t.enterText(find.byKey(const Key('place-name')), 'Dom letni');
+        await t.pump();
+        await way.value(t);
+        await t.pumpAndSettle();
+        expect(find.text('Porzucić zmiany?'), findsOneWidget);
+        await t.tap(find.text('Wróć'));
+        await t.pumpAndSettle();
+        expect(_field(t, 'place-name'), 'Dom letni');
+        await way.value(t);
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('place-leave-confirm')));
+        await t.pumpAndSettle();
+        expect(find.text('Nowe miejsce'), findsOneWidget);
+        expect(_field(t, 'place-name'), isNot('Dom letni'));
+      });
+    }
+
+    testWidgets('the section and the tab know of it until it is gone; a found '
+        'name is not typed', (t) async {
+      await _open(t);
+      final c = ProviderScope.containerOf(t.element(find.byType(PlacesScreen)));
+      await search(t, 'rossmann');
+      await t.tap(find.byKey(const Key('places-result-0')));
+      await t.pumpAndSettle();
+      expect(c.read(unsavedEditProvider), isNull);
+      await t.enterText(find.byKey(const Key('place-name')), 'Rossmann duży');
+      await t.pump();
+      expect(c.read(unsavedEditProvider), 'Rossmann duży');
+      await t.tap(find.byKey(const Key('place-save')));
+      await t.pumpAndSettle();
+      expect(c.read(unsavedEditProvider), isNull);
     });
   });
 }

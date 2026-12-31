@@ -387,4 +387,61 @@ void main() {
     expect(find.text('Jadłospis'), findsWidgets);
     expect(find.byKey(const Key('menu-entry-e9')), findsOneWidget);
   });
+
+  group('a meal picked while the window crosses two columns is stored (D11)',
+      () {
+    for (final (from, to) in [(1300.0, 800.0), (800.0, 1300.0)]) {
+      testWidgets('$from to $to', (t) async {
+        t.view.physicalSize = Size(from, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final repo = FakeDietRepository(value: _day, own: [sampleOwnMeal()]);
+        await t.pumpWidget(
+            await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+        await t.pumpAndSettle();
+        Future<void> cross(double width) async {
+          t.view.physicalSize = Size(width, 900);
+          await t.pumpAndSettle();
+        }
+
+        await t.tap(find.byKey(const Key('diet-eat-own')));
+        await t.pumpAndSettle();
+        await cross(to);
+        await t.tap(find.byKey(const Key('own-meal-om1')));
+        await t.pumpAndSettle();
+        expect(repo.calls, ['eatOwnMeal om1']);
+        expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);
+
+        await cross(from);
+        await t.tap(find.byKey(const Key('diet-log-other')));
+        await t.pumpAndSettle();
+        await t.enterText(find.byKey(const Key('log-meal-name')), 'Pączek');
+        await t.enterText(find.byKey(const Key('log-meal-kcal')), '300');
+        await cross(to);
+        await t.tap(find.byKey(const Key('log-meal-save')));
+        await t.pumpAndSettle();
+        expect(repo.calls.last, 'logMeal Pączek 300 -');
+        expect(find.textContaining('Zapisane: Pączek'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a correction whose meal left the list meanwhile', (t) async {
+      final repo = FakeDietRepository(value: _day);
+      await t.pumpWidget(
+          await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('diet-meal-m1')));
+      await t.pumpAndSettle();
+      repo.value = DietDay.fromMap({'day': '2026-12-22'});
+      ProviderScope.containerOf(t.element(find.byType(DietScreen)))
+          .invalidate(dietDayProvider);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('diet-meal-m1')), findsNothing);
+      await t.enterText(find.byKey(const Key('correction-kcal')), '500');
+      await t.tap(find.byKey(const Key('correction-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['editMeal m1']);
+      expect(t.takeException(), isNull);
+    });
+  });
 }

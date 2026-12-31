@@ -143,4 +143,44 @@ void main() {
     expect(targetOn(all, '2027-01-01')!.kcalMax, 3);
     expect(targetOn(all, '2025-01-01'), isNull);
   });
+
+  testWidgets('an answer given after the window narrowed counts (D11)',
+      (t) async {
+    void width(double w) => t.view.physicalSize = Size(w, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    width(1200);
+    await t.pumpWidget(_host(repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menu-cell-2026-12-24-snack')));
+    await t.pumpAndSettle();
+    width(800);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('own-meal-om2')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['planOwnMeal 2026-12-24 snack om2']);
+
+    await t.tap(find.byKey(const Key('menu-entry-e1')));
+    await t.pumpAndSettle();
+    width(1200);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menu-remove-confirm')));
+    await t.pumpAndSettle();
+    expect(repo.calls.last, 'unplan e1');
+  });
+
+  testWidgets('wide: a short day over its cells, its plus in its own column '
+      '(D11)', (t) async {
+    t.view.physicalSize = const Size(1000, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_host(repo));
+    await t.pumpAndSettle();
+    final day = t.getRect(find.text('wt 22.12'));
+    final cell = t.getRect(find.byKey(const Key('menu-cell-2026-12-22-lunch')));
+    final plus = t.getRect(find.byKey(const Key('menu-add-2026-12-22')));
+    expect(day.left, cell.left);
+    expect(plus.left, day.right);
+    expect(plus.right, lessThanOrEqualTo(cell.right + 4));
+  });
 }

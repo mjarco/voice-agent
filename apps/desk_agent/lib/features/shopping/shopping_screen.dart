@@ -811,16 +811,18 @@ class _ItemRowState extends State<_ItemRow> {
                       ),
               ),
               if (bought) ...[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final label
-                        in item.storeTypes.isEmpty
-                            ? [widget.catalogue.label('other')]
-                            : others)
-                      SignalChip(label),
-                  ],
+                Flexible(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final label
+                          in item.storeTypes.isEmpty
+                              ? [widget.catalogue.label('other')]
+                              : others)
+                        SignalChip(label),
+                    ],
+                  ),
                 ),
                 if (boughtAt != null)
                   Padding(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -32,8 +33,32 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
   final _map = MapController();
   bool _mapReady = false;
 
+  late final StateController<Map<Object, String>> _unsaved;
+  String? _marked;
+
+  @override
+  void initState() {
+    super.initState();
+    _unsaved = ref.read(unsavedEditsProvider.notifier);
+    // Leaving the section or closing the tab stops at what is typed.
+    ref.listenManual(placeEditorProvider, (_, next) {
+      final d = next.draft;
+      final name = d == null || !d.isDirty
+          ? null
+          : d.name.trim().isEmpty
+          ? 'nowe miejsce'
+          : d.name.trim();
+      if (name == _marked) return;
+      _marked = name;
+      markUnsaved(_unsaved, this, name);
+    });
+  }
+
   @override
   void dispose() {
+    if (_marked != null) {
+      Future.microtask(() => markUnsaved(_unsaved, this, null));
+    }
     _map.dispose();
     super.dispose();
   }
@@ -67,7 +92,24 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
 
   void _newAtCentre() {
     final c = _mapReady ? _map.camera.center : placesMapHome;
-    ref.read(placeEditorProvider.notifier).startNew(c.latitude, c.longitude);
+    _startNew(c.latitude, c.longitude);
+  }
+
+  /// A new place in the form, once what is typed there may go; with [show]
+  /// the map goes there too.
+  Future<void> _startNew(
+    double latitude,
+    double longitude, {
+    String name = '',
+    List<String> storeTypes = const [],
+    bool show = false,
+  }) async {
+    if (ref.read(placeEditorProvider).saving) return;
+    if (!await _mayLeave() || !mounted) return;
+    if (show) _moveMap(latitude, longitude, 17);
+    ref
+        .read(placeEditorProvider.notifier)
+        .startNew(latitude, longitude, name: name, storeTypes: storeTypes);
   }
 
   /// Whether what is typed in the form may go; asked when something is. The
@@ -128,23 +170,17 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
       _moveMap(f.latitude, f.longitude, f.isArea ? 14 : 17);
       return;
     }
-    _moveMap(f.latitude, f.longitude, 17);
-    ref
-        .read(placeEditorProvider.notifier)
-        .startNew(
-          f.latitude,
-          f.longitude,
-          name: f.name,
-          storeTypes: osmStoreTypes(f, data.storeTypes),
-        );
+    _startNew(
+      f.latitude,
+      f.longitude,
+      name: f.name,
+      storeTypes: osmStoreTypes(f, data.storeTypes),
+      show: true,
+    );
   }
 
-  void _onLink(LinkedPoint p) {
-    _moveMap(p.latitude, p.longitude, 17);
-    ref
-        .read(placeEditorProvider.notifier)
-        .startNew(p.latitude, p.longitude, name: p.name);
-  }
+  void _onLink(LinkedPoint p) =>
+      _startNew(p.latitude, p.longitude, name: p.name, show: true);
 
   /// The list, and the form of the open place under it (Z13); in a low or a
   /// narrow window the form in the list's place.
@@ -167,7 +203,11 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
               MediaQuery.sizeOf(context).width >= 1000)
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: box.maxHeight * 0.34),
-              child: list(),
+              // The gap goes with the list: none above the form alone.
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: list(),
+              ),
             ),
           Expanded(
             // The same place in the tree with or without the list, so what
@@ -210,12 +250,13 @@ class _PlacesScreenState extends ConsumerState<PlacesScreen> {
             onRefresh: () => ref.invalidate(placesProvider),
             busy: places.isLoading,
             actions: [
-              TextButton.icon(
+              FilledButton.icon(
                 key: const Key('places-new'),
                 onPressed: places.hasValue ? _newAtCentre : null,
-                icon: const Icon(Icons.add_location_alt_outlined),
+                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
                 label: const Text('Nowe'),
               ),
+              const SizedBox(width: 8),
             ],
           ),
           const Divider(height: 1),

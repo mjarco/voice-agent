@@ -26,6 +26,11 @@ class MenuScreen extends ConsumerWidget {
   );
 
   Widget _page(BuildContext context, WidgetRef ref) {
+    // By the page's own context: the part that asked is gone when the window
+    // was narrowed under the question, and the answer still counts.
+    void add(DateTime day, DateTime today, {String slot = 'lunch'}) =>
+        _add(context, ref, day, today, slot: slot);
+    void remove(DietMenuEntry e) => _remove(context, ref, e);
     final menu = ref.watch(dietMenuProvider);
     final n = ref.watch(dietClockProvider)();
     final today = DateTime(n.year, n.month, n.day);
@@ -50,7 +55,7 @@ class MenuScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(dietMenuProvider),
         ),
         data: (entries) => LayoutBuilder(
-          builder: (context, box) => box.maxWidth < SignalColumns.twoFrom
+          builder: (_, box) => box.maxWidth < SignalColumns.twoFrom
               ? ListView(
                   key: const Key('menu-list'),
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -60,15 +65,24 @@ class MenuScreen extends ConsumerWidget {
                         day: DateTime(today.year, today.month, today.day + i),
                         today: today,
                         entries: entries,
+                        onAdd: add,
+                        onRemove: remove,
                       ),
                   ],
                 )
-              : _Table(today: today, entries: entries),
+              : _Table(
+                  today: today,
+                  entries: entries,
+                  onAdd: add,
+                  onRemove: remove,
+                ),
         ),
       ),
     );
   }
 }
+
+typedef _AddMeal = void Function(DateTime day, DateTime today, {String slot});
 
 /// Asks for an own meal and puts it on [day], at [slot] unless another
 /// mealtime is picked.
@@ -130,7 +144,15 @@ Future<void> _remove(
 
 /// The week as a table: the days across, the mealtimes down.
 class _Table extends ConsumerWidget {
-  const _Table({required this.today, required this.entries});
+  const _Table({
+    required this.today,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final _AddMeal onAdd;
+  final void Function(DietMenuEntry) onRemove;
 
   final DateTime today;
   final List<DietMenuEntry> entries;
@@ -196,9 +218,13 @@ class _Table extends ConsumerWidget {
               for (final d in days)
                 Row(
                   children: [
-                    Expanded(
+                    // As far in as the cells under it, the plus right after.
+                    const SizedBox(width: 4),
+                    Flexible(
                       child: Text(
-                        dayLabel(d, today: today),
+                        dayLabel(d),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: d == today ? scheme.primary : null,
                         ),
@@ -210,7 +236,7 @@ class _Table extends ConsumerWidget {
                       tooltip: 'Dodaj posiłek',
                       visualDensity: VisualDensity.compact,
                       iconSize: 18,
-                      onPressed: () => _add(context, ref, d, today),
+                      onPressed: () => onAdd(d, today),
                       icon: const Icon(Icons.add),
                     ),
                   ],
@@ -236,7 +262,8 @@ class _Table extends ConsumerWidget {
                         for (final e in entries)
                           if (e.day == keys[i] && e.slot == slot) e,
                       ],
-                      onAdd: () => _add(context, ref, d, today, slot: slot),
+                      onAdd: () => onAdd(d, today, slot: slot),
+                      onRemove: onRemove,
                     ),
                   ),
               ],
@@ -261,14 +288,21 @@ class _Table extends ConsumerWidget {
 }
 
 /// One mealtime of one day: its meals, or a plus.
-class _Cell extends ConsumerWidget {
-  const _Cell({super.key, required this.entries, required this.onAdd});
+class _Cell extends StatelessWidget {
+  const _Cell({
+    super.key,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final void Function(DietMenuEntry) onRemove;
 
   final List<DietMenuEntry> entries;
   final VoidCallback onAdd;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = kindColor(context, 'ongoing');
     const height = BoxConstraints(minHeight: 72);
@@ -312,7 +346,7 @@ class _Cell extends ConsumerWidget {
             for (final e in entries)
               InkWell(
                 key: Key('menu-entry-${e.id}'),
-                onTap: e.eaten ? null : () => _remove(context, ref, e),
+                onTap: e.eaten ? null : () => onRemove(e),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(8, 8, 6, 6),
                   child: Column(
@@ -338,15 +372,24 @@ class _Cell extends ConsumerWidget {
   }
 }
 
-class _Day extends ConsumerWidget {
-  const _Day({required this.day, required this.today, required this.entries});
+class _Day extends StatelessWidget {
+  const _Day({
+    required this.day,
+    required this.today,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final _AddMeal onAdd;
+  final void Function(DietMenuEntry) onRemove;
 
   final DateTime day;
   final DateTime today;
   final List<DietMenuEntry> entries;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final key = dayKey(day);
     final mine = [
@@ -370,7 +413,7 @@ class _Day extends ConsumerWidget {
                 ),
                 TextButton.icon(
                   key: Key('menu-add-$key'),
-                  onPressed: () => _add(context, ref, day, today),
+                  onPressed: () => onAdd(day, today),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Dodaj'),
                 ),
@@ -393,7 +436,7 @@ class _Day extends ConsumerWidget {
                 trailing: Text(
                   e.eaten ? '✓ zjedzone' : '${e.estimate.kcal} kcal',
                 ),
-                onTap: e.eaten ? null : () => _remove(context, ref, e),
+                onTap: e.eaten ? null : () => onRemove(e),
               ),
           ],
         ),

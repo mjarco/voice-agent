@@ -48,11 +48,11 @@ class PinsScreen extends ConsumerWidget {
             onRefresh: refresh,
             busy: pins.isLoading,
             actions: [
-              FilledButton.tonalIcon(
+              FilledButton.icon(
                 key: const Key('pins-new'),
                 onPressed: () => ref.read(pinPaneProvider.notifier).state =
                     const PinPaneForm(),
-                icon: const Icon(Icons.add),
+                icon: const Icon(Icons.add, size: 18),
                 label: const Text('Nowa'),
               ),
               const SizedBox(width: 8),
