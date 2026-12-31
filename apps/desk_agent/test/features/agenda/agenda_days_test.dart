@@ -221,7 +221,15 @@ void main() {
     expect(find.text('Trening'), findsNWidgets(7));
     expect(find.text('Dentysta'), findsNWidgets(7));
     expect(find.text('Leki'), findsNothing);
-    expect(find.text('Codziennie: Leki'), findsNWidgets(7));
+    expect(find.text('Codziennie: Leki'), findsOneWidget);
+    // The days stand beside each other, Monday first.
+    double left(int i) => t
+        .getTopLeft(
+          find.byKey(Key('agenda-day-${todayDate(dayAfter(monday, i))}')),
+        )
+        .dx;
+    expect(left(0), lessThan(left(1)));
+    expect(left(5), lessThan(left(6)));
 
     await press(t, LogicalKeyboardKey.arrowRight);
     final next = todayDate(dayAfter(monday, 7));

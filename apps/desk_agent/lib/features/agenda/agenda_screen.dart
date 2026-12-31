@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 
@@ -16,7 +19,9 @@ import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
 import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/common/triage_actions.dart';
 
 /// Agenda — the routines due today, the meetings, and what has been ticked off,
@@ -121,7 +126,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
           },
           busy: agenda.isLoading,
           actions: [
-            TextButton.icon(
+            FilledButton.icon(
               key: const Key('agenda-new-routine'),
               onPressed: () async {
                 if (await openRoutineForm(context, ref) != null) {
@@ -196,7 +201,9 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
   }
 }
 
-class _AgendaBody extends ConsumerWidget {
+/// A day in two columns (Z13): what is to be done on the left, the current
+/// over the late; meetings and what was ticked off on the right.
+class _AgendaBody extends ConsumerStatefulWidget {
   const _AgendaBody({required this.res, this.isToday = true});
 
   final AgendaResponse res;
@@ -206,7 +213,31 @@ class _AgendaBody extends ConsumerWidget {
   final bool isToday;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AgendaBody> createState() => _AgendaBodyState();
+}
+
+class _AgendaBodyState extends ConsumerState<_AgendaBody> {
+  /// Moves the line of the present hour.
+  late final Timer _minute;
+
+  @override
+  void initState() {
+    super.initState();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _minute.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final res = widget.res;
+    final isToday = widget.isToday;
     final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final empty = res.routineItems.isEmpty &&
         res.calendarItems.isEmpty &&
@@ -226,55 +257,99 @@ class _AgendaBody extends ConsumerWidget {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [
+    // By the hour, those of no hour after them, as on Dziś; the late ones
+    // under the current.
+    final current = byHour([
+      for (final r in res.routineItems)
+        if (!r.late.isLate) r,
+    ]);
+    final late = [
+      for (final r in res.routineItems)
+        if (r.late.isLate) r,
+    ];
+    final now = ref.watch(agendaClockProvider)();
+    final nowAt = isToday
+        ? nowPlace([for (final r in current) minutesOf(r.startTime ?? '')], now)
+        : null;
+    Widget tile(int i, AgendaRoutineItem r) {
+      void open() => _openRoutine(context, ref, r.routineId);
+      // The list keys (A24 D4): Enter opens the routine, Space marks it done
+      // with Cofnij; an open triage's buttons are the row's own reactions,
+      // reached by Tab on the row (A28 D4).
+      return Padding(
+        // By what it is: the line of the present hour passing it does not
+        // close what is open in it.
+        key: ValueKey('row-${r.routineId}@${r.scheduledFor}'),
+        padding: const EdgeInsets.only(bottom: 6),
+        child: KeyRow(
+          index: i,
+          id: '${r.routineId}@${r.scheduledFor}',
+          onOpen: open,
+          onEdit: () => _openRoutine(context, ref, r.routineId, edit: true),
+          onDone: _canTick(r, isToday)
+              ? () => _doneByKey(context, ref, r)
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _RoutineTile(
+                item: r,
+                canTick: _canTick(r, isToday),
+                onOpen: open,
+              ),
+              if (triages[r.routineId] case final t?)
+                TriageButtons(
+                  triage: t,
+                  onChanged: () => rereadAgenda(ref.invalidate),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SignalColumns(
+      left: [
+        SectionCard(
+          icon: Icons.checklist_outlined,
+          title: 'Do zrobienia',
+          count: current.isEmpty ? null : current.length,
+          line: current.isNotEmpty
+              ? ''
+              : late.isEmpty
+              ? 'Nic do zrobienia.'
+              : 'Nic nowego.',
+          children: [
+            const SizedBox(height: 8),
+            for (final (i, r) in current.indexed) ...[
+              if (i == nowAt) NowLine(now, key: const Key('agenda-now')),
+              tile(i, r),
+            ],
+            if (nowAt == current.length)
+              NowLine(now, key: const Key('agenda-now')),
+            if (late.isNotEmpty) ...[
+              LateHeading(late.length, late: gravest(late.map((r) => r.late))),
+              for (final (i, r) in late.indexed) tile(current.length + i, r),
+            ],
+          ],
+        ),
+      ],
+      right: [
         if (res.calendarItems.isNotEmpty)
           SectionCard(
             icon: Icons.event_outlined,
             title: 'Spotkania',
+            count: res.calendarItems.length,
             children: [
+              const SizedBox(height: 8),
               for (final m in res.calendarItems)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.schedule),
-                  title: Text(m.title),
-                  subtitle: Text('${m.when(res.date)} · ${m.calendar}'),
-                ),
-            ],
-          ),
-        if (res.routineItems.isNotEmpty)
-          SectionCard(
-            icon: Icons.checklist_outlined,
-            title: 'Do zrobienia',
-            children: [
-              for (final (i, r) in res.routineItems.indexed)
-                // The list keys (A24 D4): Enter opens the routine, Space
-                // marks it done with Cofnij; an open triage's buttons are the
-                // row's own reactions, reached by Tab on the row (A28 D4).
-                KeyRow(
-                  index: i,
-                  id: '${r.routineId}@${r.scheduledFor}',
-                  onOpen: () => _openRoutine(context, ref, r.routineId),
-                  onEdit: () =>
-                      _openRoutine(context, ref, r.routineId, edit: true),
-                  onDone: _canTick(r, isToday)
-                      ? () => _doneByKey(context, ref, r)
-                      : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _RoutineTile(
-                        item: r,
-                        canTick: _canTick(r, isToday),
-                        onOpen: () => _openRoutine(context, ref, r.routineId),
-                      ),
-                      if (triages[r.routineId] case final t?)
-                        TriageButtons(
-                          triage: t,
-                          onChanged: () => rereadAgenda(ref.invalidate),
-                        ),
-                    ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: SignalRow(
+                    icon: Icons.schedule,
+                    title: m.title,
+                    subtitle: Text(m.calendar),
+                    when: _meetingWhen(m, res.date),
                   ),
                 ),
             ],
@@ -283,6 +358,7 @@ class _AgendaBody extends ConsumerWidget {
           SectionCard(
             icon: Icons.done_all_outlined,
             title: 'Odhaczone',
+            count: res.tickedItems.length,
             children: [
               // Rows of the list too (A28 D4): ↑ ↓ reach them, Enter opens
               // the routine, and Cofnij is only Tab's on the row under the
@@ -304,6 +380,26 @@ class _AgendaBody extends ConsumerWidget {
     );
   }
 }
+
+/// [items] by their hour, those of no hour last, else in PA's order.
+List<AgendaRoutineItem> byHour(List<AgendaRoutineItem> items) {
+  int place(AgendaRoutineItem r) => minutesOf(r.startTime ?? '') ?? 24 * 60;
+  final sorted = items.indexed.toList()
+    ..sort((a, b) {
+      final by = place(a.$2).compareTo(place(b.$2));
+      return by != 0 ? by : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, r) in sorted) r];
+}
+
+/// "od 29.12" of a late one; its hour of another.
+String _when(AgendaRoutineItem r) {
+  final day = r.late.isLate ? DateTime.tryParse(r.scheduledFor) : null;
+  return day == null ? r.startTime ?? '' : 'od ${dayLabel(day)}';
+}
+
+String _meetingWhen(AgendaCalendarItem m, String day) =>
+    m.when(day).replaceFirst(RegExp(r'^all day$'), 'cały dzień');
 
 /// How far personal-agent's calendar mirror goes (its ADR-API-101 and
 /// ADR-API-162): a day beyond says so, not that it has no meetings.
@@ -416,9 +512,10 @@ class _DaysBar extends StatelessWidget {
   }
 }
 
-/// Seven days under each other, Monday first (Z4). A day's name opens the day,
-/// a commitment its page; the routines of every day are one line, so they do
-/// not bury the rest. Only what can be done now answers Space.
+/// Seven days beside each other, Monday first (Z4, Z13); in a narrow window
+/// under each other. A day's name opens the day, a commitment its page; the
+/// routines of every day are one line over the days, so they do not bury the
+/// rest. Only what can be done now answers Space.
 class _WeekBody extends ConsumerWidget {
   const _WeekBody({
     required this.days,
@@ -430,124 +527,245 @@ class _WeekBody extends ConsumerWidget {
   final DateTime today;
   final void Function(DateTime day) onOpenDay;
 
+  static const _short = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.outline;
-    var index = 0;
-    final cards = <Widget>[];
-    for (final res in days) {
-      final date = DateTime.parse(res.date);
-      final isToday = date == today;
-      final daily = [
-        for (final r in res.routineItems)
-          if (r.everyDay && !r.late.isLate) r.routineName,
-      ];
-      final own = [
-        for (final r in res.routineItems)
-          if (!r.everyDay || r.late.isLate) r,
-      ];
-      final ticked = res.tickedItems.length;
-      final empty = daily.isEmpty &&
-          own.isEmpty &&
-          ticked == 0 &&
-          res.calendarItems.isEmpty;
-      void openDay() => onOpenDay(date);
-      Widget line(String text, {Key? key}) => Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+    bool daily(AgendaRoutineItem r) => r.everyDay && !r.late.isLate;
+    final everyDay = {
+      for (final d in days)
+        for (final r in d.routineItems)
+          if (daily(r)) r.routineName,
+    };
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= SignalColumns.twoFrom;
+        var index = 0;
+        final cards = <Widget>[];
+        for (final res in days) {
+          final date = DateTime.parse(res.date);
+          final isToday = date == today;
+          final current = byHour([
+            for (final r in res.routineItems)
+              if (!daily(r) && !r.late.isLate) r,
+          ]);
+          final late = [
+            for (final r in res.routineItems)
+              if (r.late.isLate) r,
+          ];
+          final done = res.tickedItems
+              .where((t) => t.status != OccurrenceStatus.skipped)
+              .length;
+          final skipped = res.tickedItems.length - done;
+          void openDay() => onOpenDay(date);
+          Widget line(String text, {Color? color}) => Padding(
+            padding: const EdgeInsets.only(bottom: 4),
             child: Text(
               text,
-              key: key,
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              style: theme.textTheme.bodySmall?.copyWith(color: color ?? muted),
             ),
           );
-      cards.add(
-        Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              KeyRow(
-                index: index++,
-                id: 'day-${res.date}',
-                onOpen: openDay,
-                child: RowTap(
-                  key: Key('agenda-day-${res.date}'),
-                  onTap: openDay,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
+          Widget cell(AgendaRoutineItem r) => KeyRow(
+            index: index++,
+            id: '${res.date}-${r.routineId}@${r.scheduledFor}',
+            onOpen: () => _openRoutine(context, ref, r.routineId),
+            onEdit: () => _openRoutine(context, ref, r.routineId, edit: true),
+            onDone: _canTick(r, isToday)
+                ? () => _doneByKey(context, ref, r)
+                : null,
+            child: _WeekCell(
+              title: r.routineName,
+              color: kindColor(context, r.nature?.kind ?? ''),
+              when: _when(r),
+              late: r.late,
+              line: [
+                ?stepsLine(r.steps),
+                if ((r.matterTitle ?? '').isNotEmpty) r.matterTitle!,
+              ].join(' · '),
+              onTap: () => _openRoutine(context, ref, r.routineId),
+            ),
+          );
+          cards.add(
+            Card(
+              key: Key('agenda-week-${res.date}'),
+              margin: wide ? EdgeInsets.zero : const EdgeInsets.only(bottom: 12),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: isToday
+                    ? BorderSide(color: theme.colorScheme.primary, width: 2)
+                    : BorderSide.none,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    KeyRow(
+                      index: index++,
+                      id: 'day-${res.date}',
+                      onOpen: openDay,
+                      child: RowTap(
+                        key: Key('agenda-day-${res.date}'),
+                        onTap: openDay,
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
                           child: Text(
-                            capitalised(dayTitle(date, today)),
+                            wide
+                                ? '${_short[date.weekday - 1]} ${date.day}'
+                                : capitalised(dayTitle(date, today)),
                             style: theme.textTheme.titleMedium?.copyWith(
                               color: isToday
                                   ? theme.colorScheme.primary
                                   : date.isBefore(today)
-                                      ? muted
-                                      : null,
+                                  ? muted
+                                  : null,
                             ),
                           ),
                         ),
-                        Icon(Icons.chevron_right, size: 20, color: muted),
+                      ),
+                    ),
+                    if (done > 0)
+                      line('✓ $done zrobione', color: movedColor(context)),
+                    if (skipped > 0) line('$skipped pominięte'),
+                    if (late.isNotEmpty)
+                      line(
+                        '! ${late.length} zaległe',
+                        color: lateColor(
+                          context,
+                          gravest(late.map((r) => r.late)),
+                        ),
+                      ),
+                    for (final m in res.calendarItems)
+                      _WeekCell(
+                        title: m.title,
+                        color: theme.colorScheme.outline,
+                        when: _meetingWhen(m, res.date),
+                        line: m.calendar,
+                      ),
+                    for (final r in current) cell(r),
+                    for (final r in late) cell(r),
+                    if (res.routineItems.every(daily) &&
+                        res.calendarItems.isEmpty &&
+                        res.tickedItems.isEmpty)
+                      line('Nic.'),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        final head = everyDay.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Codziennie: ${everyDay.join(', ')}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              );
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              head,
+              if (wide)
+                ConstrainedBox(
+                  // The days reach the bottom of the window.
+                  constraints: BoxConstraints(
+                    minHeight: (box.maxHeight - (everyDay.isEmpty ? 40 : 72))
+                        .clamp(0, double.infinity),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, c) in cards.indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(child: c),
+                        ],
                       ],
                     ),
                   ),
-                ),
-              ),
-              for (final m in res.calendarItems)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.schedule),
-                  title: Text(m.title),
-                  subtitle: Text('${m.when(res.date)} · ${m.calendar}'),
-                ),
-              for (final r in own)
-                KeyRow(
-                  index: index++,
-                  id: '${res.date}-${r.routineId}@${r.scheduledFor}',
-                  onOpen: () => _openRoutine(context, ref, r.routineId),
-                  onEdit: () =>
-                      _openRoutine(context, ref, r.routineId, edit: true),
-                  onDone: _canTick(r, isToday)
-                      ? () => _doneByKey(context, ref, r)
-                      : null,
-                  child: RowTap(
-                    onTap: () => _openRoutine(context, ref, r.routineId),
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(
-                        Icons.radio_button_unchecked,
-                        color: lateColor(context, r.late),
-                      ),
-                      title: Text(r.routineName),
-                      subtitle: CommitmentSubtitle.maybe(
-                        note: r.late.isLate ? 'zaległe' : null,
-                        steps: stepsLine(r.steps),
-                        noteColor: lateColor(context, r.late),
-                        matter: (r.matterTitle ?? '').isEmpty
-                            ? null
-                            : Text(r.matterTitle!),
-                      ),
-                      trailing:
-                          r.startTime == null ? null : Text(r.startTime!),
-                    ),
-                  ),
-                ),
-              if (daily.isNotEmpty) line('Codziennie: ${daily.join(', ')}'),
-              if (ticked > 0) line('Odhaczone: $ticked'),
-              if (empty) line('Nic.'),
-              const SizedBox(height: 4),
+                )
+              else
+                ...cards,
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// A task or a meeting in a day of the week: small, its kind's colour on the
+/// edge.
+class _WeekCell extends StatelessWidget {
+  const _WeekCell({
+    required this.title,
+    required this.color,
+    this.when = '',
+    this.line = '',
+    this.late = Lateness.none,
+    this.onTap,
+  });
+
+  final String title;
+  final Color color;
+  final String when;
+  final String line;
+  final Lateness late;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: const BorderRadius.horizontal(
+          left: Radius.circular(4),
+          right: Radius.circular(8),
         ),
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: cards,
+        clipBehavior: Clip.antiAlias,
+        child: RowTap(
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: color, width: 4)),
+            ),
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (when.isNotEmpty)
+                  Text(
+                    when,
+                    style: small?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: lateColor(context, late),
+                    ),
+                  ),
+                Text(title, style: theme.textTheme.bodyMedium),
+                if (line.isNotEmpty)
+                  Text(
+                    line,
+                    style: small?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -701,69 +919,64 @@ class _RoutineTile extends ConsumerWidget {
     }
 
     final matterId = item.matterId;
-    return RowTap(
+    final done = item.steps.where((s) => s.done).length;
+    return SignalRow(
+      title: item.routineName,
+      kind: item.nature?.kind ?? '',
       onTap: onOpen,
-      child: ListTile(
-        dense: true,
-        leading: Icon(
-          Icons.radio_button_unchecked,
-          color: lateColor(context, item.late),
-        ),
-        title: Text(item.routineName),
-        subtitle: CommitmentSubtitle.maybe(
-          note: item.late.isLate ? 'zaległe' : null,
-          steps: stepsLine(item.steps),
-          noteColor: lateColor(context, item.late),
-          mark: item.nature == null
-              ? null
-              : NatureMark(
-                  subject: NatureSubject.commitment,
-                  id: item.routineId,
-                  nature: item.nature,
-                ),
-          moved: item.moved,
-          matter: matterId == null
-              ? null
-              : CommitmentMatterLink(
-                  key: Key('agenda-matter-${item.routineId}'),
-                  matterId: matterId,
-                  matterTitle: item.matterTitle ?? '',
-                  onClosed: reread,
-                  taskId: item.routineId,
-                ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (item.startTime?.isNotEmpty ?? false) Text(item.startTime!),
-            if (canTick) ...[
-              IconButton(
-                key: Key('agenda-done-${item.routineId}'),
-                tooltip: 'Zrobione',
-                icon: const Icon(Icons.check),
-                onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
+      when: _when(item),
+      late: item.late,
+      steps: stepsLine(item.steps) == null
+          ? null
+          : (done: done, total: item.steps.length),
+      subtitle: CommitmentSubtitle.maybe(
+        // Its hour gave way to the day it is late from.
+        note: item.late.isLate ? item.startTime : null,
+        mark: item.nature == null
+            ? null
+            : NatureMark(
+                subject: NatureSubject.commitment,
+                id: item.routineId,
+                nature: item.nature,
               ),
-              // An open triage has its own answers under the row.
-              if (!item.isTriage)
-                NotDoneButton(
-                  key: Key('agenda-skip-${item.routineId}'),
-                  routineId: item.routineId,
-                  name: item.routineName,
-                  kind: item.kind,
-                  scheduledFor: item.scheduledFor,
-                  onStored: reread,
-                ),
-            ],
-            TalkAboutButton(
-              key: Key('agenda-talk-${item.routineId}'),
-              name: item.routineName,
-              matterId: matterId,
-              matterTitle: item.matterTitle,
-              onClosed: reread,
-            ),
-          ],
-        ),
+        moved: item.moved,
+        matter: matterId == null
+            ? null
+            : CommitmentMatterLink(
+                key: Key('agenda-matter-${item.routineId}'),
+                matterId: matterId,
+                matterTitle: item.matterTitle ?? '',
+                onClosed: reread,
+                taskId: item.routineId,
+              ),
       ),
+      actions: [
+        if (canTick) ...[
+          IconButton(
+            key: Key('agenda-done-${item.routineId}'),
+            tooltip: 'Zrobione',
+            icon: const Icon(Icons.check),
+            onPressed: () => _resolve(context, ref, OccurrenceStatus.done),
+          ),
+          // An open triage has its own answers under the row.
+          if (!item.isTriage)
+            NotDoneButton(
+              key: Key('agenda-skip-${item.routineId}'),
+              routineId: item.routineId,
+              name: item.routineName,
+              kind: item.kind,
+              scheduledFor: item.scheduledFor,
+              onStored: reread,
+            ),
+        ],
+        TalkAboutButton(
+          key: Key('agenda-talk-${item.routineId}'),
+          name: item.routineName,
+          matterId: matterId,
+          matterTitle: item.matterTitle,
+          onClosed: reread,
+        ),
+      ],
     );
   }
 }
@@ -783,8 +996,11 @@ class _TickedTile extends ConsumerWidget {
       onTap: onOpen,
       child: ListTile(
         dense: true,
-        leading: Icon(skipped ? Icons.remove_circle_outline : Icons.check_circle,
-            color: muted),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        leading: Icon(
+          skipped ? Icons.remove_circle_outline : Icons.check,
+          color: skipped ? muted : movedColor(context),
+        ),
         title: Text(item.routineName, style: TextStyle(color: muted)),
         subtitle: skipped
             ? Text('pominięte', style: TextStyle(color: muted))

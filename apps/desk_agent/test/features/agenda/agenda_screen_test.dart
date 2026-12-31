@@ -145,12 +145,14 @@ void main() {
     ));
     await t.pumpAndSettle();
     expect(find.text('Dentysta'), findsOneWidget);
-    expect(find.text('09:30–10:00 · PRIV'), findsOneWidget);
+    expect(find.text('09:30–10:00'), findsOneWidget);
+    expect(find.text('PRIV'), findsOneWidget);
     expect(find.text('Poranne leki'), findsOneWidget);
     expect(find.text('Zapłacić rachunek'), findsOneWidget);
-    expect(find.text('zaległe'), findsOneWidget);
+    expect(find.text('Zaległe'), findsOneWidget);
+    expect(find.text('od 20.12'), findsOneWidget);
     expect(find.text('Śniadanie'), findsOneWidget);
-    expect(find.text('kroki 1 z 2'), findsOneWidget); // Z5
+    expect(find.text('1 z 2'), findsOneWidget); // Z5
   });
 
   testWidgets('opened again it reads the day again, also when the reminders '
