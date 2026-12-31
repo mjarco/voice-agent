@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
+
 /// The cards of Finanse and their grid, shared by its views.
 
 /// Children in rows of equal width, as many as fit at [minWidth] each.
@@ -55,20 +57,28 @@ class FinanceCard extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.icon,
+    this.count,
     this.about,
     this.trailing,
+    this.margin = const EdgeInsets.only(bottom: 12),
   });
 
   final Widget child;
   final String? title;
+  final IconData? icon;
+
+  /// Beside the title, quieter.
+  final int? count;
   final String? about;
+  final EdgeInsets margin;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      margin: EdgeInsets.zero,
+      margin: margin,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -78,8 +88,25 @@ class FinanceCard extends StatelessWidget {
             if (title != null)
               Row(
                 children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 20, color: theme.colorScheme.primary),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
-                    child: Text(title!, style: theme.textTheme.titleMedium),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title!,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        if (count != null) ...[
+                          const SizedBox(width: 8),
+                          Text('$count', style: theme.textTheme.bodySmall),
+                        ],
+                      ],
+                    ),
                   ),
                   ?trailing,
                 ],
@@ -93,3 +120,31 @@ class FinanceCard extends StatelessWidget {
     );
   }
 }
+
+/// The edge and the icon of a row by its direction: money in or a gain, money
+/// out or a loss, neither.
+Color directionColor(BuildContext context, double sign) => kindColor(
+  context,
+  sign > 0
+      ? 'ongoing'
+      : sign < 0
+      ? 'deadline'
+      : '',
+);
+
+/// The ink of an amount by its direction; null for neither.
+Color? directionInk(BuildContext context, double sign) => toneColors(
+  context,
+  sign > 0
+      ? SignalTone.moved
+      : sign < 0
+      ? SignalTone.overdue
+      : SignalTone.none,
+)?.ink;
+
+/// The tone of a tile that says a gain or a loss.
+SignalTone directionTone(double v) => switch ((v * 100).round()) {
+  > 0 => SignalTone.moved,
+  < 0 => SignalTone.overdue,
+  _ => SignalTone.none,
+};

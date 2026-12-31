@@ -15,7 +15,7 @@ void main() {
       tester,
     ) async {
       await pumpFinance(tester, view: FinanceView.clarify);
-      expect(find.text('Do doprecyzowania (2)'), findsOneWidget);
+      expect(find.text('Do doprecyzowania 2'), findsOneWidget);
       expect(find.text('Bank X: 123,45 PLN karta zbliżeniowa'), findsOneWidget);
       expect(find.text('−123,45\u00a0zł'), findsOneWidget);
       expect(
@@ -65,7 +65,7 @@ void main() {
       });
       // Settled: it leaves the list.
       expect(find.text('Bank X: 123,45 PLN karta zbliżeniowa'), findsNothing);
-      expect(find.text('Do doprecyzowania (1)'), findsOneWidget);
+      expect(find.text('Do doprecyzowania 1'), findsOneWidget);
     });
 
     testWidgets('a category picked from the list; income lists income', (
