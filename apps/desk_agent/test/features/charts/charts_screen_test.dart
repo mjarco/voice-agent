@@ -167,11 +167,21 @@ Future<FakeMetrics> _pump(WidgetTester tester, {FakeMetrics? fake}) async {
   return repo;
 }
 
+/// The rarer charts and the table stand under a fold.
+Future<void> _openRest(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('fold-charts-rest')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('headlines, charts and yesterday; a metric the app does not '
       'know is left out', (tester) async {
     final repo = await _pump(tester);
     expect(repo.ranges, [90]);
+    // The tile says how it stands against the usual range.
+    expect(find.text('3\u00a0745 · w normie'), findsOneWidget);
+    expect(find.byKey(const Key('chart-hours')), findsNothing);
+    await _openRest(tester);
     expect(find.text('3\u00a0745'), findsOneWidget);
     expect(find.textContaining('1\u00a0572 mniej niż zwykle'), findsOneWidget);
     expect(find.text('25 h'), findsOneWidget);
@@ -274,6 +284,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
+    await _openRest(tester);
     expect(find.text('Tydzień od'), findsNothing);
     await tester.tap(find.byKey(const Key('charts-table')));
     await tester.pumpAndSettle();

@@ -9,10 +9,12 @@ import 'package:desk_agent/features/charts/day_panel.dart';
 import 'package:desk_agent/features/charts/metric_charts.dart';
 import 'package:desk_agent/features/charts/metric_words.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 
 /// Wykresy: the owner's numbers against their own past, the same page as the
 /// web UI's Dashboards, from `GET /metrics`. What needs attention first, then
-/// the last 30 days, a chart per metric, one day, and all of it as a table.
+/// the last 30 days, a chart per main metric, one day, and folded the rarer
+/// charts and all of it as a table (Z13).
 class ChartsScreen extends ConsumerWidget {
   const ChartsScreen({super.key, this.onOpenSettings});
 
@@ -106,41 +108,120 @@ class _BodyState extends ConsumerState<_Body> {
     final day =
         ref.watch(chartsDayProvider) ??
         DateTime(asOf.year, asOf.month, asOf.day - 1);
+    final tiles = [
+      for (final key in _tileKeys) ...shown.where((m) => m.key == key),
+    ];
+    final main = [
+      for (final key in _mainKeys) ...shown.where((m) => m.key == key),
+    ];
+    // Nothing of the main ones: the rest is not hidden behind a fold.
+    final rest = main.isEmpty
+        ? const <Metric>[]
+        : [
+            for (final m in shown)
+              if (!main.contains(m)) m,
+          ];
+    final charts = main.isEmpty ? shown : main;
+    Widget cards(List<Metric> metrics) => _Grid(
+      minWidth: 440,
+      children: [
+        for (final m in metrics)
+          _ChartCard(metric: m, selected: day, onDay: _open),
+      ],
+    );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Attention(report: report),
           Text(
             'Ostatnie 30 pełnych dni na tle roku przed nimi.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
-          _Grid(
-            minWidth: 170,
-            children: [for (final m in shown) _Headline(metric: m)],
-          ),
-          const SizedBox(height: 12),
-          _Grid(
-            minWidth: 440,
-            children: [
-              for (final m in shown)
-                _ChartCard(
-                  metric: m,
-                  selected: day,
-                  onDay: _open,
-                ),
-            ],
-          ),
+          if (tiles.isNotEmpty)
+            SignalTiles(tiles: [for (final m in tiles) _tile(m)]),
+          _Attention(report: report),
+          cards(charts),
           const SizedBox(height: 12),
           DayPanel(key: _day, day: day, report: report),
           const SizedBox(height: 12),
-          _Tables(metrics: shown),
+          Card(
+            margin: EdgeInsets.zero,
+            child: FoldRow(
+              fold: 'charts-rest',
+              index: 0,
+              icon: Icons.insights_outlined,
+              title: rest.isEmpty
+                  ? 'Wszystkie liczby'
+                  : 'Pozostałe: ${[
+                      for (final m in rest) metricNames[m.key]!.$1.toLowerCase(),
+                    ].join(', ')}',
+              line: rest.isEmpty ? 'w tabeli' : 'i wszystkie liczby w tabeli',
+            ),
+          ),
+          if (ref.watch(foldOpenProvider('charts-rest'))) ...[
+            const SizedBox(height: 12),
+            if (rest.isNotEmpty) ...[
+              _Grid(
+                minWidth: 170,
+                children: [for (final m in rest) _Headline(metric: m)],
+              ),
+              const SizedBox(height: 12),
+              cards(rest),
+              const SizedBox(height: 12),
+            ],
+            _Tables(metrics: shown),
+          ],
         ],
       ),
     );
   }
+
+  Widget _tile(Metric m) {
+    final value = m.headline.value;
+    final word = _againstRange(m);
+    return SignalTile(
+      key: Key('tile-${m.key}'),
+      icon: switch (m.key) {
+        'sleep' => Icons.bedtime_outlined,
+        'body_battery' => Icons.battery_charging_full,
+        'steps' => Icons.directions_walk,
+        _ => Icons.local_fire_department_outlined,
+      },
+      label: m.key == 'body_battery' ? 'Body Battery' : metricNames[m.key]!.$1,
+      value: [
+        value == null ? '–' : metricUnits[m.unit]!.value(value),
+        if (word.isNotEmpty) word,
+      ].join(' · '),
+      tone: _tone(m),
+    );
+  }
+}
+
+/// The numbers of the tiles on top, and the charts not folded (Z13).
+const _tileKeys = ['sleep', 'body_battery', 'steps', 'active_kcal'];
+const _mainKeys = ['sleep', 'steps', 'body_battery', 'home_temperature'];
+
+/// The last 30 days against the owner's usual range; empty while it is not
+/// known.
+String _againstRange(Metric m) {
+  final value = m.headline.value, low = m.usualLow, high = m.usualHigh;
+  if (value == null || low == null || high == null) return '';
+  final unit = metricUnits[m.unit]!;
+  if (value < low) return unit.less;
+  return value > high ? unit.more : 'w normie';
+}
+
+/// Less sleep, steps or strength than usual asks for a look; as much or more
+/// is good. The other numbers are neither.
+SignalTone _tone(Metric m) {
+  const more = {'sleep', 'body_battery', 'steps'};
+  final word = _againstRange(m);
+  if (word.isEmpty || !more.contains(m.key)) return SignalTone.none;
+  return word == metricUnits[m.unit]!.less
+      ? SignalTone.waiting
+      : SignalTone.moved;
 }
 
 /// Children in rows of equal width, as many as fit at [minWidth] each.
@@ -188,23 +269,17 @@ class _Grid extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.child, this.border});
+  const _Card({required this.child, this.fill});
 
   final Widget child;
-  final Color? border;
+  final Color? fill;
 
   @override
-  Widget build(BuildContext context) {
-    final color = border;
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: color == null ? BorderSide.none : BorderSide(color: color),
-      ),
-      child: Padding(padding: const EdgeInsets.all(14), child: child),
-    );
-  }
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    color: fill,
+    child: Padding(padding: const EdgeInsets.all(14), child: child),
+  );
 }
 
 /// One metric's last 30 days as a number, and how it stands against usual.
@@ -262,21 +337,42 @@ class _ChartCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (name, question) = metricNames[metric.key]!;
+    final value = metric.headline.value;
+    final ink = toneColors(context, _tone(metric))?.ink;
+    final main = _mainKeys.contains(metric.key);
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(question, style: theme.textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(question, style: theme.textTheme.titleMedium),
+              ),
+              if (main && value != null)
+                Text(
+                  metricUnits[metric.unit]!.value(value),
+                  style: theme.textTheme.titleMedium?.copyWith(color: ink),
+                ),
+            ],
+          ),
           Text('$name. ${aboutMetric(metric)}',
               style: theme.textTheme.bodySmall),
+          // The folded ones say it over their charts.
+          if (main)
+            Text(
+              'Ostatnie 30 dni: ${againstUsual(metric)}.',
+              style: theme.textTheme.bodySmall?.copyWith(color: ink),
+            ),
           const SizedBox(height: 10),
           MetricChart(
             key: Key('chart-${metric.key}'),
             metric: metric,
             selected: selected,
             onDay: onDay,
+            tint: ink,
           ),
-          ChartLegend(bucket: metric.bucket),
+          ChartLegend(bucket: metric.bucket, tint: ink),
         ],
       ),
     );
@@ -321,6 +417,9 @@ class _AttentionState extends ConsumerState<_Attention> {
         if (attentionText(a) case final text?) (a, text),
     ];
     if (asks.isEmpty && muted.isEmpty) return const SizedBox.shrink();
+    final colors = asks.isEmpty
+        ? null
+        : toneColors(context, SignalTone.waiting);
     Widget row(Widget text, String button, String subject, bool mute) => Row(
       children: [
         Expanded(child: text),
@@ -332,9 +431,9 @@ class _AttentionState extends ConsumerState<_Attention> {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 12),
       child: _Card(
-        border: asks.isEmpty ? null : theme.colorScheme.tertiary,
+        fill: colors?.fill,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -342,9 +441,14 @@ class _AttentionState extends ConsumerState<_Attention> {
               Row(
                 children: [
                   Icon(Icons.warning_amber, size: 20,
-                      color: theme.colorScheme.tertiary),
+                      color: colors?.ink),
                   const SizedBox(width: 8),
-                  Text('Wymaga uwagi', style: theme.textTheme.titleMedium),
+                  Text(
+                    'Wymaga uwagi',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors?.ink,
+                    ),
+                  ),
                 ],
               ),
             for (final (a, text) in asks)

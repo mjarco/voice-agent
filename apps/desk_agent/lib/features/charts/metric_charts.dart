@@ -19,12 +19,13 @@ class ChartColors {
     required this.hover,
   });
 
-  factory ChartColors.of(BuildContext context) {
+  /// [tint] draws the days and their average in a signal's colour (Z13).
+  factory ChartColors.of(BuildContext context, {Color? tint}) {
     final s = Theme.of(context).colorScheme;
     final dark = s.brightness == Brightness.dark;
     final blue = Color(dark ? 0xFF338CED : 0xFF257DE0);
     return ChartColors(
-      series: blue,
+      series: tint ?? blue,
       parts: {
         'sleep': Color(dark ? 0xFFE24D8B : 0xFFEE7FAC),
         'home': blue,
@@ -32,7 +33,7 @@ class ChartColors {
         'elsewhere': Color(dark ? 0xFF00A888 : 0xFF00B894),
         'unknown': s.outlineVariant,
       },
-      line: s.onSurface,
+      line: tint ?? s.onSurface,
       band: s.onSurface.withValues(alpha: 0.08),
       grid: s.outlineVariant.withValues(alpha: 0.5),
       label: s.onSurfaceVariant,
@@ -93,9 +94,11 @@ class MetricChart extends StatefulWidget {
     required this.metric,
     this.selected,
     this.onDay,
+    this.tint,
   });
 
   final Metric metric;
+  final Color? tint;
 
   /// The day shown under the charts, marked here.
   final DateTime? selected;
@@ -155,7 +158,7 @@ class _MetricChartState extends State<MetricChart> {
     final ticks = _ticks();
     final style = theme.textTheme.labelSmall!;
     final scaler = MediaQuery.textScalerOf(context);
-    final colors = ChartColors.of(context);
+    final colors = ChartColors.of(context, tint: widget.tint);
     TextPainter text(String s) => TextPainter(
       text: TextSpan(
         text: s,
@@ -511,13 +514,14 @@ class _ChartPainter extends CustomPainter {
 
 /// What the marks of a chart mean, under it.
 class ChartLegend extends StatelessWidget {
-  const ChartLegend({super.key, required this.bucket});
+  const ChartLegend({super.key, required this.bucket, this.tint});
 
   final String bucket;
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
-    final colors = ChartColors.of(context);
+    final colors = ChartColors.of(context, tint: tint);
     final style = Theme.of(context).textTheme.bodySmall;
     Widget item(Widget mark, String name) => Row(
       mainAxisSize: MainAxisSize.min,
