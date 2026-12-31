@@ -75,9 +75,12 @@ class SignalRow extends StatefulWidget {
     super.key,
     required this.title,
     this.kind = '',
+    this.color,
     this.icon,
     this.subtitle,
+    this.trailing,
     this.when = '',
+    this.whenColor,
     this.late = Lateness.none,
     this.steps,
     this.busy = false,
@@ -90,12 +93,19 @@ class SignalRow extends StatefulWidget {
   /// PA's word for the kind (`deadline`, `errand`, `idea`, `ongoing`).
   final String kind;
 
+  /// In place of the kind's colour, for a row that is no task.
+  final Color? color;
+
   /// In place of the kind's icon.
   final IconData? icon;
   final Widget? subtitle;
 
-  /// The time or the day, at the end of the row.
+  /// Before the end of the row, always seen (a category, a small line).
+  final Widget? trailing;
+
+  /// The time, the day or the amount, at the end of the row.
   final String when;
+  final Color? whenColor;
   final Lateness late;
   final ({int done, int total})? steps;
 
@@ -113,7 +123,7 @@ class _SignalRowState extends State<SignalRow> {
 
   @override
   Widget build(BuildContext context) {
-    final color = kindColor(context, widget.kind);
+    final color = widget.color ?? kindColor(context, widget.kind);
     return Material(
       color: color.withValues(alpha: 0.08),
       borderRadius: const BorderRadius.horizontal(
@@ -168,11 +178,22 @@ class _SignalRowState extends State<SignalRow> {
                       ],
                     ),
                   ),
+                  if (widget.trailing case final trailing?) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.4),
+                      child: trailing,
+                    ),
+                  ],
                   if (widget.when.isNotEmpty) ...[
                     const SizedBox(width: 8),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: box.maxWidth * 0.4),
-                      child: WhenMark(widget.when, late: widget.late),
+                      child: WhenMark(
+                        widget.when,
+                        late: widget.late,
+                        color: widget.whenColor,
+                      ),
                     ),
                   ],
                 ],
@@ -258,10 +279,13 @@ class _SignalRowState extends State<SignalRow> {
 
 /// A time or a day; a passed one on its colour's ground.
 class WhenMark extends StatelessWidget {
-  const WhenMark(this.text, {super.key, this.late = Lateness.none});
+  const WhenMark(this.text, {super.key, this.late = Lateness.none, this.color});
 
   final String text;
   final Lateness late;
+
+  /// Of the text, while it is not late.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -273,7 +297,7 @@ class WhenMark extends StatelessWidget {
       textAlign: TextAlign.end,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
         fontWeight: FontWeight.w600,
-        color: tone?.ink,
+        color: tone?.ink ?? color,
       ),
     );
     if (tone == null) return label;
@@ -510,6 +534,262 @@ class FoldRow extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A word on its own ground: a status, a category, a count.
+class SignalChip extends StatelessWidget {
+  const SignalChip(
+    this.text, {
+    super.key,
+    this.icon,
+    this.tone = SignalTone.none,
+  });
+
+  final String text;
+  final IconData? icon;
+  final SignalTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = toneColors(context, tone);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors?.fill ?? theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: colors?.ink),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors?.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The present hour across a day's rows.
+class NowLine extends StatelessWidget {
+  const NowLine(this.now, {super.key});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Container(
+      margin: const EdgeInsets.only(top: 2, bottom: 8),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.primary, width: 2)),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        decoration: BoxDecoration(
+          color: scheme.primary,
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
+        ),
+        child: Text(
+          'teraz ${two(now.hour)}:${two(now.minute)}',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: scheme.onPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The minutes of "15:00"; null for no hour ("cały dzień").
+int? minutesOf(String time) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(time);
+  return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+}
+
+/// Where the line of [now] stands among rows of these [minutes]: before the
+/// first still to come, after the last hour when all passed; null for rows of
+/// no hours.
+int? nowPlace(List<int?> minutes, DateTime now) {
+  if (!minutes.any((h) => h != null)) return null;
+  final minute = now.hour * 60 + now.minute;
+  final at = minutes.indexWhere((h) => h != null && h >= minute);
+  return at >= 0 ? at : minutes.lastIndexWhere((h) => h != null) + 1;
+}
+
+/// A group's name over its rows, with a quiet word beside it (a count, a
+/// day's sum).
+class GroupHeading extends StatelessWidget {
+  const GroupHeading(this.title, {super.key, this.line = '', this.icon});
+
+  final String title;
+  final String line;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 20, color: quiet),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(color: quiet),
+            ),
+          ),
+          if (line.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Text(line, style: theme.textTheme.bodySmall),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A card with a coloured edge on top: the open thing beside its list.
+class SignalCard extends StatelessWidget {
+  const SignalCard({
+    super.key,
+    required this.color,
+    required this.child,
+    this.margin = const EdgeInsets.only(bottom: 12),
+    this.padding = const EdgeInsets.all(14),
+  });
+
+  final Color color;
+  final Widget child;
+  final EdgeInsets margin;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: margin,
+    clipBehavior: Clip.antiAlias,
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: color, width: 4)),
+      ),
+      child: Padding(
+        padding: padding.copyWith(top: padding.top + 4),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Tiles of one height, grown with the text: four in a row, two in a narrow
+/// page.
+class SignalTiles extends StatelessWidget {
+  const SignalTiles({super.key, required this.tiles, this.gap = 12});
+
+  final List<Widget> tiles;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = box.maxWidth < 760 ? 2 : tiles.length;
+      // Two lines of text and the edges.
+      final height = 20 + MediaQuery.textScalerOf(context).scale(44);
+      return Column(
+        children: [
+          for (var i = 0; i < tiles.length; i += columns)
+            Padding(
+              padding: EdgeInsets.only(bottom: gap),
+              child: SizedBox(
+                height: height,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var k = i; k < i + columns; k++) ...[
+                      if (k > i) SizedBox(width: gap),
+                      Expanded(
+                        child: k < tiles.length
+                            ? tiles[k]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// A page's two columns that scroll as one; in a narrow window one under the
+/// other.
+class SignalColumns extends StatelessWidget {
+  const SignalColumns({
+    super.key,
+    required this.left,
+    required this.right,
+    this.top = const [],
+    this.leftFlex = 17,
+    this.rightFlex = 10,
+    this.padding = const EdgeInsets.fromLTRB(24, 16, 24, 24),
+  });
+
+  /// Over both columns (tiles).
+  final List<Widget> top;
+  final List<Widget> left;
+  final List<Widget> right;
+  final int leftFlex;
+  final int rightFlex;
+  final EdgeInsets padding;
+
+  /// The narrowest page of two columns.
+  static const double twoFrom = 900;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget column(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: padding,
+        child: box.maxWidth < twoFrom
+            ? column([...top, ...left, ...right])
+            : column([
+                ...top,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: leftFlex, child: column(left)),
+                    const SizedBox(width: 16),
+                    Expanded(flex: rightFlex, child: column(right)),
+                  ],
+                ),
+              ]),
       ),
     );
   }
