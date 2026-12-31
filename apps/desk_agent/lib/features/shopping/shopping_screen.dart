@@ -338,6 +338,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
         if (mounted) _controller.load();
       },
       takesFocusKey: false,
+      text: ref.read(panelTextProvider('shopping')),
     ),
     key: _chatKey,
   );

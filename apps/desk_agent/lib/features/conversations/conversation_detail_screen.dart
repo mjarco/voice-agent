@@ -101,10 +101,13 @@ class _ConversationDetailScreenState
   /// A talk PA holds keeps its unsent text over this widget's life; a box
   /// of a page and a draft have their own.
   late final bool _ownText =
-      widget.conversation == null || widget.panel != null;
-  late final TextEditingController _input = _ownText
-      ? TextEditingController()
-      : ref.read(talkTextProvider(widget.conversation!.conversationId));
+      widget.panel?.text == null &&
+      (widget.conversation == null || widget.panel != null);
+  late final TextEditingController _input =
+      widget.panel?.text ??
+      (_ownText
+          ? TextEditingController()
+          : ref.read(talkTextProvider(widget.conversation!.conversationId)));
   final _scroll = ScrollController();
 
   /// The field keeps the cursor after a send or a stop, so the owner types on
@@ -246,6 +249,7 @@ class _ConversationDetailScreenState
     final kept = conversation == null
         ? null
         : ref.read(talkTextProvider(conversation));
+    final pageText = widget.panel?.text;
     // The page's lead-in goes before the first message only (A31).
     final leadIn = _first == null && widget.conversation == null
         ? widget.panel?.leadIn
@@ -260,7 +264,7 @@ class _ConversationDetailScreenState
           giveBack: (pending) {
             // The page's lead-in comes off, so a resend does not carry it
             // twice (A31).
-            final field = _ownText && mounted ? _input : kept;
+            final field = _ownText && mounted ? _input : pageText ?? kept;
             if (field == null) return;
             giveTextBack(
               field,

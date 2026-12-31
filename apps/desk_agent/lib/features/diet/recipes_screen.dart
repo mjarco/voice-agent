@@ -79,6 +79,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
             onAnswered: () {
               if (mounted) ref.invalidate(ownMealsProvider);
             },
+            text: ref.read(panelTextProvider('recipes')),
           ),
           key: _chatKey,
         ),
@@ -326,6 +327,7 @@ class RecipeScreen extends ConsumerWidget {
                 '„zamień kiełbasę na ciecierzycę i przelicz kcal”.',
             leadIn: 'Przepis „${meal.name}”:',
             onAnswered: () => ref.invalidate(ownMealsProvider),
+            text: ref.read(panelTextProvider('recipe:$id')),
           ),
           key: ValueKey('recipe-chat-$id'),
         ),

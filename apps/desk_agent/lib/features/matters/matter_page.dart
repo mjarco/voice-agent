@@ -559,6 +559,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         // Once sent, a box built again (a refresh) does not send it again.
         onFirstSent: () => _boxStart = null,
         onNewTalk: () => _showInBox(null),
+        text: ref.read(
+          panelTextProvider(
+            'matter:$_id:${_boxConversation?.conversationId ?? ''}',
+          ),
+        ),
       ),
       key: _chatKey,
     );
