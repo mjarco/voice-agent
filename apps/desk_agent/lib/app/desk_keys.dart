@@ -522,6 +522,10 @@ class DeskCommands {
   /// with text being typed (a thread's draft, Settings) is left only by a
   /// second Esc, so one press never throws the text away (A24 D9).
   void _escape() {
+    if (NotDoneHost.closePanel case final close?) {
+      close();
+      return;
+    }
     if (_targets.resolve(
           (s) => s.scope.stopAnswer?.call() == true ? true : null,
         ) ??

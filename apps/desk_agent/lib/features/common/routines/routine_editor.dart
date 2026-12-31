@@ -543,16 +543,18 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
                 icon: const Icon(Icons.check),
                 label: const Text('Zrobione'),
               ),
-              NotDoneButton(
-                key: const Key('routine-skip'),
-                routineId: r.id,
-                name: r.name,
-                kind: r.kind,
-                scheduledFor: r.isRecurring ? r.nextDue : r.dueOn,
-                labelled: true,
-                before: settled,
-                onStored: widget.onStored,
-              ),
+              // PA's own triage is put off as a triage, not as a task.
+              if (!r.isTriage)
+                NotDoneButton(
+                  key: const Key('routine-skip'),
+                  routineId: r.id,
+                  name: r.name,
+                  kind: r.kind,
+                  scheduledFor: r.isRecurring ? r.nextDue : r.dueOn,
+                  labelled: true,
+                  before: r.isRecurring ? null : settled,
+                  onStored: widget.onStored,
+                ),
             ],
             if (live && r.status == RoutineStatus.active)
               OutlinedButton.icon(

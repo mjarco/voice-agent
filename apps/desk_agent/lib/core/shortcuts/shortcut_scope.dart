@@ -318,6 +318,10 @@ class WindowKeys extends InheritedWidget {
 abstract interface class NotDoneHost {
   abstract VoidCallback? askNotDone;
 
+  /// Closes the panel open now, which Esc does before anything else; null
+  /// when none is.
+  static VoidCallback? closePanel;
+
   static NotDoneHost? of(BuildContext context) {
     NotDoneHost? host;
     context.visitAncestorElements((e) {

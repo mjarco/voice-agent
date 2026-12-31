@@ -287,6 +287,7 @@ class TodayItem {
     this.key = '',
     this.routineId = '',
     this.routineKind,
+    this.isTriage = false,
     this.scheduledFor,
     this.overdue = false,
     this.note = '',
@@ -307,6 +308,9 @@ class TodayItem {
 
   /// Recurring or a one-off; null from an older server.
   final RoutineKind? routineKind;
+
+  /// PA's own triage, put off as a triage (ADR-CORE-165).
+  final bool isTriage;
 
   /// The day it was due, `YYYY-MM-DD`.
   final String? scheduledFor;
@@ -341,6 +345,7 @@ class TodayItem {
         time: m['time'] as String? ?? '',
         key: m['key'] as String? ?? '',
         routineId: m['routine_id'] as String? ?? '',
+        isTriage: m['triage'] == true,
         routineKind: switch (m['routine_kind']) {
           'recurring' => RoutineKind.recurring,
           'one_off' => RoutineKind.oneOff,

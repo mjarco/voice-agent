@@ -412,7 +412,7 @@ class _AgendaTileState extends ConsumerState<_AgendaTile> {
                         onPressed: () => _run(done, 'Zrobione', 'Nie odhaczono'),
                       ),
                     // An open triage has its own answers under the row.
-                    if (skip != null && widget.triage == null)
+                    if (skip != null && widget.triage == null && !item.isTriage)
                       NotDoneButton(
                         key: Key('today-skip-${item.key}'),
                         routineId: item.routineId,

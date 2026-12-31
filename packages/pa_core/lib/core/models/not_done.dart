@@ -6,7 +6,7 @@ enum NotDoneReason {
   waitingForSomeone('waiting_for_someone', 'Czekam na kogoś'),
   tooBig('too_big', 'Za duże'),
   unwanted('unwanted', 'Nieistotne'),
-  forgot('forgot', 'Zapomniane'),
+  forgot('forgot', 'Zapomniałem'),
   other('other', 'Inny powód');
 
   const NotDoneReason(this.wire, this.label);

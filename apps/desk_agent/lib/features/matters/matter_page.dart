@@ -1016,7 +1016,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
             ),
-          if (t.canTick)
+          if (t.canTick && !t.routine.isTriage)
             NotDoneButton(
               key: Key('matter-task-skip-${t.id}'),
               routineId: t.id,

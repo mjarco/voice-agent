@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/not_done.dart';
@@ -13,6 +15,7 @@ import 'package:pa_core/testing/fake_routines_repository.dart';
 void main() {
   late FakeRoutinesRepository repo;
   late int stored;
+  late List<String> row;
 
   Finder key(String k) => find.byKey(Key(k));
   final panel = key('not-done-panel');
@@ -25,6 +28,7 @@ void main() {
   }) async {
     repo = FakeRoutinesRepository();
     stored = 0;
+    row = [];
     await t.pumpWidget(
       ProviderScope(
         overrides: [
@@ -42,6 +46,9 @@ void main() {
                     KeyRow(
                       index: 0,
                       id: 'r1',
+                      onDone: () async => row.add('done'),
+                      onOpen: () => row.add('open'),
+                      onDelete: () async => row.add('delete'),
                       child: Row(
                         children: [
                           const SizedBox(width: 300, child: Text('Zadanie')),
@@ -203,5 +210,74 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('Nie zapisano'), findsOneWidget);
     expect(stored, 1);
+  });
+
+  testWidgets('no key of the open panel reaches the row under the cursor', (
+    t,
+  ) async {
+    await open(t, RoutineKind.recurring);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.keyP);
+    await t.tap(key('not-done-reason-other'));
+    await t.pumpAndSettle();
+    await t.enterText(key('not-done-text'), 'pada');
+    // Enter goes on to the button, a second one presses it.
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await press(t, LogicalKeyboardKey.keyE);
+    expect(panel, findsOneWidget);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(repo.calls, ['resolve r1 2026-12-31 skipped (other pada)']);
+    expect(row, isEmpty);
+  });
+
+  testWidgets('opened by a click it has the keys: Space picks, Esc closes', (
+    t,
+  ) async {
+    await open(t, RoutineKind.oneOff);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await t.tap(key('b'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.space);
+    expect(row, isEmpty);
+    await press(t, LogicalKeyboardKey.escape);
+    expect(panel, findsNothing);
+  });
+
+  testWidgets('Esc closes one opened by the pointer, not the page', (t) async {
+    await open(t, RoutineKind.recurring);
+    await hover(t);
+    await press(t, LogicalKeyboardKey.escape);
+    expect(panel, findsNothing);
+    expect(key('b'), findsOneWidget);
+  });
+
+  testWidgets('another day from the calendar keeps the reason', (t) async {
+    await open(t, RoutineKind.oneOff);
+    await t.tap(key('b'));
+    await t.pumpAndSettle();
+    await t.tap(key('not-done-reason-no_time'));
+    await t.ensureVisible(key('not-done-pick'));
+    await t.tap(key('not-done-pick'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('15'));
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['postpone r1 2027-01-15 (no_time)']);
+  });
+
+  testWidgets('two clicks while the text is being saved send one', (t) async {
+    final saved = Completer<bool>();
+    await open(t, RoutineKind.recurring, before: () => saved.future);
+    await t.tap(key('b'));
+    await t.pump();
+    await t.tap(key('b'));
+    await t.pump();
+    saved.complete(true);
+    await t.pumpAndSettle();
+    expect(repo.calls, hasLength(1));
   });
 }

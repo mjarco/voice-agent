@@ -100,6 +100,7 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
   @override
   void dispose() {
     if (_host?.askNotDone == _askByKey) _host?.askNotDone = null;
+    if (NotDoneHost.closePanel == _close) NotDoneHost.closePanel = null;
     _timer?.cancel();
     _panelFocus.dispose();
     _text.dispose();
@@ -137,7 +138,11 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
     _timer?.cancel();
     if (!_enabled) return;
     setState(() => _held = _held || held);
-    if (!_portal.isShowing) _portal.show();
+    if (!_portal.isShowing) {
+      if (NotDoneHost.closePanel != _close) NotDoneHost.closePanel?.call();
+      _portal.show();
+      NotDoneHost.closePanel = _close;
+    }
     if (focus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_portal.isShowing) return;
@@ -149,6 +154,7 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
 
   void _close() {
     _timer?.cancel();
+    if (NotDoneHost.closePanel == _close) NotDoneHost.closePanel = null;
     if (!_portal.isShowing) return;
     // The window's keys work on once the panel's focus is gone with it.
     if (_panelFocus.hasFocus) WindowKeys.take(context);
@@ -176,7 +182,7 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
 
   void _pressed() {
     if (widget.kind == RoutineKind.oneOff) {
-      _open(held: true);
+      _open(held: true, focus: true);
     } else {
       _skip();
     }
@@ -204,8 +210,8 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
     );
   }
 
-  Future<void> _postpone(DateTime to) {
-    final why = _why;
+  Future<void> _postpone(DateTime to, [NotDoneWhy? given]) {
+    final why = given ?? _why;
     final day = formatRoutineDay(to);
     return _run(
       (repo) => repo.postpone(widget.routineId, day, why: why),
@@ -215,6 +221,8 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
   }
 
   Future<void> _pick() async {
+    // A tap in the calendar is outside the panel and closes it.
+    final why = _why;
     // After today, and after the day it is on.
     final due = DateTime.tryParse(widget.scheduledFor ?? '');
     final last = due != null && due.isAfter(_today) ? due : _today;
@@ -225,7 +233,7 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
       firstDate: from,
       lastDate: DateTime(from.year + 2, from.month, from.day),
     );
-    if (to != null && mounted) await _postpone(to);
+    if (to != null && mounted) await _postpone(to, why);
   }
 
   Future<void> _run(
@@ -247,10 +255,23 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
     }
 
     _close();
-    if (widget.before case final before?) {
-      if (!await before() || !mounted) return;
-    }
     setState(() => _busy = true);
+    if (widget.before case final before?) {
+      final day = widget.scheduledFor;
+      final go = await before();
+      if (!mounted) return;
+      if (!go || widget.scheduledFor != day) {
+        setState(() => _busy = false);
+        if (go) {
+          messenger?.showSnackBar(
+            const SnackBar(
+              content: Text('Termin się zmienił, wybierz jeszcze raz'),
+            ),
+          );
+        }
+        return;
+      }
+    }
     try {
       await call(repo);
       messenger
@@ -306,9 +327,24 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
         _panelFocus.nextFocus();
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowUp:
         _panelFocus.previousFocus();
-      default:
+      case LogicalKeyboardKey.tab:
         return KeyEventResult.ignored;
+      case LogicalKeyboardKey.enter ||
+              LogicalKeyboardKey.numpadEnter ||
+              LogicalKeyboardKey.space
+          when !_panelFocus.hasPrimaryFocus:
+        // The chip or the button it is on.
+        return KeyEventResult.ignored;
+      case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete:
+        break;
+      default:
+        // A shortcut of the window works on; a plain key is the list's.
+        final keys = HardwareKeyboard.instance;
+        if (keys.isMetaPressed || keys.isControlPressed) {
+          return KeyEventResult.ignored;
+        }
     }
+    // None reaches the row under the cursor.
     return KeyEventResult.handled;
   }
 
@@ -376,16 +412,21 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
       key: Key('not-done-reason-${r?.wire ?? 'none'}'),
       label: Text(label),
       selected: _reason == r,
-      onSelected: (_) => setState(() {
-        _reason = r;
-        _held = true;
-        if (r != NotDoneReason.other) _text.clear();
-      }),
+      onSelected: (_) {
+        setState(() {
+          _reason = r;
+          _held = true;
+          if (r != NotDoneReason.other) _text.clear();
+        });
+        if (!_panelFocus.hasFocus) _panelFocus.requestFocus();
+      },
     );
     final letGo = FilledButton.tonal(
       key: const Key('not-done-skip'),
       onPressed: _skip,
-      child: Text(widget.kind == RoutineKind.recurring ? 'Pomiń' : 'Odpuszczam'),
+      child: Text(
+        widget.kind == RoutineKind.recurring ? 'Pomiń' : 'Odpuszczam',
+      ),
     );
     return Material(
       key: const Key('not-done-panel'),
@@ -416,6 +457,8 @@ class _NotDoneButtonState extends ConsumerState<NotDoneButton> {
                   controller: _text,
                   autofocus: true,
                   maxLength: 500,
+                  // On to the buttons, not out of the panel.
+                  onEditingComplete: _panelFocus.nextFocus,
                   decoration: const InputDecoration(
                     isDense: true,
                     counterText: '',
