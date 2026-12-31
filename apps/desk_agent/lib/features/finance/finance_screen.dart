@@ -764,7 +764,7 @@ class _Positions extends StatelessWidget {
               icon: Icons.pie_chart_outline,
               subtitle: Text(
                 '${p.account} · ${units(p.qty)} j. · ${zl(p.valuePln)}\n'
-                'koszt ${zl(p.costPln)} · udział ${number(p.sharePct, 1)} %',
+                'koszt ${zl(p.costPln)} · udział ${number(p.sharePct, 1)}\u00a0%',
               ),
               trailing: _Sparkline([
                 for (final h in report.holdingsOf(p.code)) h.price * h.fx,

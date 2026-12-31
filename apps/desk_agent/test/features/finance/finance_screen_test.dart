@@ -182,7 +182,7 @@ void main() {
     expect(find.text('Pozycje od zakupu'), findsOneWidget);
     expect(find.text('${pct(23.2)}\n${signedZl(928)}'), findsOneWidget);
     expect(
-      find.textContaining('koszt ${zl(4000)} · udział 30,0 %'),
+      find.textContaining('koszt ${zl(4000)} · udział 30,0\u00a0%'),
       findsOneWidget,
     );
     expect(find.text('z 30 gru 2026'), findsOneWidget);

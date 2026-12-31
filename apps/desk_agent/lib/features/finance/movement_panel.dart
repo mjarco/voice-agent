@@ -179,7 +179,9 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   bool _settling = false;
   KeyListController? _list;
-  late final StateController<Map<Object, String>> _unsaved;
+
+  /// Where the page says it holds unsaved text.
+  late final StateController<Map<Object, String>> unsaved;
 
   /// The movements listed now.
   List<MoneyMovement> get listed;
@@ -190,7 +192,7 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   @override
   void initState() {
     super.initState();
-    _unsaved = ref.read(unsavedEditsProvider.notifier);
+    unsaved = ref.read(unsavedEditsProvider.notifier);
   }
 
   @override
@@ -208,7 +210,7 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   @override
   void dispose() {
     _list?.removeListener(_cursorMoved);
-    if (dirty) Future.microtask(() => markUnsaved(_unsaved, this, null));
+    if (dirty) Future.microtask(() => markUnsaved(unsaved, this, null));
     super.dispose();
   }
 
@@ -233,11 +235,23 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   void choose(MoneyMovement m) {
     // Enter and Space are the row's now, not those of a button left focused.
     WindowKeys.take(context);
-    _list?.select(rowId(m));
+    point(m);
+  }
+
+  /// The cursor on the row of [m], the focus where it was.
+  void point(MoneyMovement m) {
+    if (_list?.cursorId != rowId(m) || shown?.id != m.id) {
+      _list?.select(rowId(m));
+    }
   }
 
   /// To the first field of [m]'s form.
   void edit(MoneyMovement m) {
+    if (shown?.id == m.id) {
+      point(m);
+      form.currentState?.edit();
+      return;
+    }
     choose(m);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && shown?.id == m.id) form.currentState?.edit();
@@ -278,7 +292,7 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (!mounted || now == dirty) return;
     setState(() => dirty = now);
     final name = shown == null ? 'ruch' : 'ruch ${movementAmount(shown!)}';
-    Future.microtask(() => markUnsaved(_unsaved, this, now ? name : null));
+    Future.microtask(() => markUnsaved(unsaved, this, now ? name : null));
   }
 
   /// The part beside the list: ⌘S saves what is typed, and Tab goes through

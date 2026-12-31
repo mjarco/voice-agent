@@ -346,6 +346,27 @@ class MovementFormState extends State<MovementForm> {
     final id = _m?.id ?? 0;
     final transfer = _kind == 'transfer';
     final compact = widget.compact;
+    final amountAndDay = [
+      sized(
+        130,
+        TextField(
+          key: Key('movement-amount-$id'),
+          controller: _amount,
+          decoration: deco('Kwota (zł)'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onSubmitted: (_) => _save(),
+        ),
+      ),
+      sized(
+        140,
+        TextField(
+          key: Key('movement-day-$id'),
+          controller: _day,
+          decoration: deco('Dzień', hint: 'RRRR-MM-DD'),
+          onSubmitted: (_) => _save(),
+        ),
+      ),
+    ];
     return [
       _shrunk(
         SegmentedButton<String>(
@@ -363,27 +384,17 @@ class MovementFormState extends State<MovementForm> {
           },
         ),
       ),
-      if (widget.withAmount) ...[
-        sized(
-          130,
-          TextField(
-            key: Key('movement-amount-$id'),
-            controller: _amount,
-            decoration: deco('Kwota (zł)'),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onSubmitted: (_) => _save(),
-          ),
-        ),
-        sized(
-          140,
-          TextField(
-            key: Key('movement-day-$id'),
-            controller: _day,
-            decoration: deco('Dzień', hint: 'RRRR-MM-DD'),
-            onSubmitted: (_) => _save(),
-          ),
-        ),
-      ],
+      if (widget.withAmount)
+        if (compact)
+          Row(
+            children: [
+              Expanded(child: amountAndDay[0]),
+              const SizedBox(width: 10),
+              Expanded(child: amountAndDay[1]),
+            ],
+          )
+        else
+          ...amountAndDay,
       accountMenu(
         key: 'account',
         label: _kind == 'income' ? 'Na konto' : 'Z konta',

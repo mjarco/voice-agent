@@ -13,6 +13,12 @@ import 'package:desk_agent/features/finance/money_words.dart';
 
 import 'fake_money.dart';
 
+/// Chooses the movement [id] in the list of Do doprecyzowania.
+Future<void> choose(WidgetTester tester, int id) async {
+  await tester.tap(find.byKey(Key('clarify-row-$id')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Do doprecyzowania', () {
     testWidgets('a movement: what it said, what is open, the suggestion', (
@@ -26,13 +32,10 @@ void main() {
         find.textContaining('kategoria', findRichText: true),
         findsWidgets,
       );
-      expect(
-        find.textContaining(
-          'nieznane konto docelowe „Inne konto”',
-          findRichText: true,
-        ),
-        findsOneWidget,
-      );
+      // The first question, beside the list of both.
+      expect(find.text('1 z 2'), findsOneWidget);
+      expect(find.text('Jaka to kategoria?'), findsNWidgets(2));
+      expect(find.text('Na które konto?'), findsOneWidget);
       // The place's category is picked already.
       final menu = tester.widget<DropdownMenu<int>>(
         find.byKey(const Key('movement-category-21-expense')),
@@ -40,6 +43,15 @@ void main() {
       expect(menu.initialSelection, 11);
       expect(
         find.textContaining('Telefon był w: Stacja Y · podpowiedź: Paliwo'),
+        findsOneWidget,
+      );
+      await choose(tester, 22);
+      expect(find.text('2 z 2'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'nieznane konto docelowe „Inne konto”',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
     });
@@ -67,8 +79,9 @@ void main() {
         'note': '',
         'remember': true,
       });
-      // Settled: it leaves the list.
+      // Settled: it leaves the list, and the next one comes.
       expect(find.text('Bank X: 123,45 PLN karta zbliżeniowa'), findsNothing);
+      expect(find.byKey(const Key('movement-save-22')), findsOneWidget);
       expect(find.text('Do doprecyzowania 1'), findsOneWidget);
     });
 
@@ -77,6 +90,7 @@ void main() {
     ) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       await tester.tap(find.byKey(const Key('movement-category-22-income')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pensja').hitTestable().first);
@@ -160,7 +174,11 @@ void main() {
       );
       final money = FakeMoney()..clarifyList = [came, out];
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      // Each row says the pair; the question shows its two halves.
       expect(find.textContaining('Główne → Skarbonka'), findsNWidgets(2));
+      expect(find.text('Czy to przelew własny?'), findsOneWidget);
+      expect(find.text('−250,00\u00a0zł'), findsOneWidget);
+      await choose(tester, 31);
       await tester.tap(find.byKey(const Key('movement-join-31')));
       await tester.pumpAndSettle();
       expect(money.joined, ['31+32']);
@@ -200,6 +218,7 @@ void main() {
         'side', (tester) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('movement-kind-22')),
@@ -218,6 +237,7 @@ void main() {
         'account again; the menus show what is saved', (tester) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       Future<void> kind(String label) async {
         await tester.tap(
           find.descendant(
@@ -252,6 +272,59 @@ void main() {
       await tester.tap(find.byKey(const Key('movement-save-22')));
       await tester.pumpAndSettle();
       expect(money.corrected.single.$2['account_id'], 1);
+    });
+
+    testWidgets('another question asks about what is typed; Zapisz there '
+        'saves it and goes on', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await tester.enterText(
+        find.byKey(const Key('movement-note-21')),
+        'nie zapisane',
+      );
+      await choose(tester, 22);
+      expect(find.byKey(const Key('movement-unsaved')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('movement-unsaved-save')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['note'], 'nie zapisane');
+      expect(find.byKey(const Key('movement-note-22')), findsOneWidget);
+      expect(find.byKey(const Key('clarify-row-21')), findsNothing);
+    });
+
+    testWidgets('a narrow page has a card for each; what is typed stays both '
+        'ways', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      String note(int id) => tester
+          .widget<TextField>(find.byKey(Key('movement-note-$id')))
+          .controller!
+          .text;
+      Future<void> width(double w) async {
+        tester.view.physicalSize = Size(w, 3000);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(
+        find.byKey(const Key('movement-note-21')),
+        'pierwszy',
+      );
+      await width(800);
+      expect(find.byKey(const Key('clarify-question')), findsNothing);
+      expect(note(21), 'pierwszy');
+      await tester.enterText(
+        find.byKey(const Key('movement-note-22')),
+        'drugi',
+      );
+      await tester.pumpAndSettle();
+      // Two texts, one place beside the list: the cards stay.
+      await width(1280);
+      expect(find.byKey(const Key('clarify-question')), findsNothing);
+      expect([note(21), note(22)], ['pierwszy', 'drugi']);
+      await tester.tap(find.byKey(const Key('movement-save-22')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['note'], 'drugi');
+      expect(find.byKey(const Key('clarify-question')), findsOneWidget);
+      expect(note(21), 'pierwszy');
     });
 
     testWidgets('nothing open', (tester) async {
