@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:desk_agent/core/chat_panel.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
@@ -170,6 +172,55 @@ void main() {
       expect(repo.calls, isNot(contains(startsWith('resolve'))));
     });
 
+    testWidgets('the talk is on the page: in its matter, named; what is typed '
+        'stays as the window narrows (Z13)', (tester) async {
+      ChatPanelSpec? asked;
+      final repo = FakeRoutinesRepository()
+        ..detail = sampleRoutine(
+          id: 'r1',
+          name: 'Hydraulik',
+          dueOn: '2026-12-20',
+          description: 'Długa 5',
+        );
+      await _pump(
+        tester,
+        repo,
+        ChatPanelHost(
+          build: (spec, {key}) {
+            asked = spec;
+            return Material(
+              key: key,
+              child: const TextField(key: Key('talk')),
+            );
+          },
+          child: const RoutineDetailScreen(routineId: 'r1'),
+        ),
+      );
+      expect(find.byKey(const Key('routine-talk')), findsNothing);
+      expect(asked!.subject, UtteranceSubject.day);
+      expect(asked!.leadIn, 'O zadaniu „Hydraulik”:');
+      // Its term on top, passed.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('routine-tile-term')),
+          matching: find.text('od 20.12'),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('talk')), 'nie wysłane');
+      await tester.enterText(
+        find.byKey(const Key('routine-description')),
+        'Długa 5, piec',
+      );
+      for (final width in [800.0, 1400.0]) {
+        tester.view.physicalSize = Size(width, 1000);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('nie wysłane'), findsOneWidget);
+        expect(find.text('Długa 5, piec'), findsOneWidget);
+      }
+    });
+
     group('steps (Z5)', () {
       const bigos = (id: 'm1', name: 'Bigos');
       Routine meals({
@@ -273,7 +324,13 @@ void main() {
           await tester.pumpAndSettle();
           expect(repo.calls, isNot(contains(startsWith('tick'))));
         }
-        expect(find.text('Kroki'), findsOneWidget);
+        expect(find.byKey(const Key('routine-steps-title')), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('routine-steps-title')))
+              .data,
+          'Kroki',
+        );
       });
 
       testWidgets('a refusal says so and the step stays as it was', (
@@ -545,6 +602,34 @@ void main() {
         findsOneWidget,
       );
       expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('Jutro in one move; Powtarzaj goes back to the schedule (Z13)', (
+      tester,
+    ) async {
+      final repo = FakeRoutinesRepository();
+      await _pump(tester, repo, const RoutineFormScreen());
+      await tester.enterText(find.byKey(const Key('routine-name')), 'Farba');
+      await tester.tap(find.byKey(const Key('routine-when-tomorrow')));
+      await tester.pumpAndSettle();
+      expect(find.text('2026-12-23'), findsOneWidget);
+      expect(find.byKey(const Key('routine-schedule')), findsNothing);
+      await tester.tap(find.byKey(const Key('routine-when-recurring')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('routine-schedule')), findsOneWidget);
+      // Another day by the calendar.
+      await tester.tap(find.byKey(const Key('routine-when-day')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('28'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(700, 1000);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Farba'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('routine-save')));
+      await tester.pumpAndSettle();
+      expect((repo.lastInput!.term as OneOffTerm).dueOn, '2026-12-28');
     });
 
     testWidgets('some day sends a someday term', (tester) async {

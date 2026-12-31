@@ -48,11 +48,9 @@ void main() {
         child: MaterialApp(
           home: DeskKeys(
             child: Scaffold(
-              body: SingleChildScrollView(
-                child: RoutineEditor(
-                  routineId: 'r1',
-                  builder: (context, editor) => editor.body(context),
-                ),
+              body: RoutineEditor(
+                routineId: 'r1',
+                builder: (context, editor) => editor.page(context),
               ),
             ),
           ),

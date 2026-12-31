@@ -78,3 +78,33 @@ String kindLabel(RoutineKind k) => switch (k) {
 /// A routine held because its matter is closed (`matter_closed`, A27): the
 /// owner reopens the matter to bring it back.
 const matterClosedLabel = 'sprawa zamknięta';
+
+/// Its term in two or three words, for a tile: "dziś 11:30", "od 29.12",
+/// "śr 30.12", "kiedyś"; and whether its day has passed.
+({String line, bool passed}) shortTermPl(Routine r, DateTime today) {
+  final day = DateTime.tryParse(r.nextDue ?? r.dueOn ?? '');
+  if (day == null) {
+    return (
+      line: r.kind == RoutineKind.someday ? 'kiedyś' : 'bez dnia',
+      passed: false,
+    );
+  }
+  String two(int n) => n.toString().padLeft(2, '0');
+  final date = '${two(day.day)}.${two(day.month)}';
+  final away = DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  // "In a week from the day" goes on after the day itself.
+  final window = r.isRecurring ? null : r.dueWindow;
+  final passed = away < 0 && (window == null || window == TimeWindow.day);
+  final word = away < 0
+      ? 'od $date'
+      : switch (away) {
+          0 => 'dziś',
+          1 => 'jutro',
+          _ => '${weekdayShort.values.elementAt(day.weekday - 1)} $date',
+        };
+  return (line: [word, if (!passed) ?r.startTime].join(' '), passed: passed);
+}

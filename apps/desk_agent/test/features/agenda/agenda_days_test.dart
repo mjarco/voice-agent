@@ -284,4 +284,44 @@ void main() {
     await press(t, LogicalKeyboardKey.arrowLeft);
     expect(note, findsOneWidget);
   });
+
+  testWidgets('the current by the hour with the present one between them, the '
+      'late under them; only today has it (Z13)', (t) async {
+    final repo = _Hours(), days = _Days();
+    t.view.physicalSize = const Size(1200, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      await _host(repo, days, clock: () => DateTime(2026, 12, 21, 12)),
+    );
+    await t.pumpAndSettle();
+    double y(String text) => t.getTopLeft(find.text(text)).dy;
+    final rows = ['Rano', 'teraz 12:00', 'Wieczór', 'Bez godziny', 'Dawne'];
+    for (var i = 1; i < rows.length; i++) {
+      expect(y(rows[i]), greaterThan(y(rows[i - 1])), reason: rows[i]);
+    }
+    expect(find.text('od 19.12'), findsOneWidget);
+    // In one column too.
+    t.view.physicalSize = const Size(700, 900);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(y('Rano'), lessThan(y('Dawne')));
+    await press(t, LogicalKeyboardKey.arrowRight);
+    expect(find.byKey(const Key('agenda-now')), findsNothing);
+    await t.tap(find.text('Tydzień'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+}
+
+class _Hours extends _Agenda {
+  @override
+  Future<AgendaResponse> fetchAgenda(String date) async =>
+      AgendaResponse.fromMap(_day(date, routines: [
+        _routine('dawne', 'Dawne', '2026-12-19', oneOff: true)
+          ..['overdue'] = true,
+        _routine('bez', 'Bez godziny', date),
+        _routine('wieczor', 'Wieczór', date)..['start_time'] = '19:00',
+        _routine('rano', 'Rano', date)..['start_time'] = '08:00',
+      ]));
 }

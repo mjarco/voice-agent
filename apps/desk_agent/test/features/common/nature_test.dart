@@ -184,14 +184,20 @@ void main() {
       routinesClockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
     ]);
     await t.enterText(find.byKey(const Key('routine-name')), 'Kupić wkręty');
-    await pickKind(t, 'errand');
+    // In the form each kind has its button (Z13).
+    Future<void> pick(String kind) async {
+      await t.tap(find.byKey(Key('nature-choice-$kind')));
+      await t.pumpAndSettle();
+    }
+
+    await pick('errand');
     await t.enterText(
       find.byKey(const Key('nature-answer-occasion')),
       'w Castoramie',
     );
     // The same kind again, or another and back, keeps the answer.
     for (final kind in ['errand', 'idea', 'errand']) {
-      await pickKind(t, kind);
+      await pick(kind);
     }
     expect(pa.calls, isEmpty, reason: 'nothing before the save');
     await t.tap(find.byKey(const Key('routine-save')));

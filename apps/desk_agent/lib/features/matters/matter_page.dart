@@ -304,7 +304,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               ),
               onOpen: () => _openRoutine(routineId),
               onClose: close,
-              child: editor.body(context, whole: false),
+              child: editor.body(context),
             ),
             ),
           ),

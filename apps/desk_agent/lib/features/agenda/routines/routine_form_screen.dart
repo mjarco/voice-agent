@@ -16,6 +16,8 @@ import 'package:desk_agent/features/common/routines/routine_fields.dart';
 import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
 import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
+import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
 
@@ -193,6 +195,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
 
   Widget _natureOfNew(NatureWords words) => NatureEditor(
     inForm: true,
+    buttons: true,
     words: words,
     nature: _nature,
     onKind: (v) => setState(
@@ -243,6 +246,12 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             appBar: AppBar(
               title: const Text('Nowa rutyna lub zadanie'),
               actions: [
+                TextButton(
+                  key: const Key('routine-cancel'),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Anuluj'),
+                ),
+                const SizedBox(width: 8),
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: FilledButton(
@@ -254,7 +263,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Zapisz'),
+                        : const Text('Zapisz (⌘S)'),
                   ),
                 ),
               ],
@@ -270,113 +279,155 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     final theme = Theme.of(context);
     final marked = _draft.invalid ?? state.errorField;
     final problem = _validation ?? state.error;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (problem != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Text(
-                  problem,
-                  key: const Key('routine-problem'),
-                  style: TextStyle(color: theme.colorScheme.error),
+    // Each part keeps its fields as the window narrows and the two columns
+    // become one.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Above the scrolled part, so a refusal is always seen.
+        if (problem != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+            child: Text(
+              problem,
+              key: const Key('routine-problem'),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        Expanded(
+          child: SignalColumns(
+            leftFlex: 3,
+            rightFlex: 2,
+            left: [
+              Card(
+                key: _whatKey,
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: _what(theme, marked),
                 ),
               ),
-            RoutineNameField(
-              draft: _draft,
-              autofocus: true,
-              marked: marked == RoutineFormField.name,
-              onChanged: _changed,
-            ),
-            const SizedBox(height: 16),
-            RoutineDescriptionField(draft: _draft, onChanged: _changed),
-            const SizedBox(height: 16),
-            RoutineTermFields(
-              draft: _draft,
-              today: _today,
-              marked: marked,
-              onChanged: _changed,
-            ),
-            if (ref.watch(natureWordsProvider).valueOrNull
-                case final words?) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Rodzaj i ważność (gdy pominiesz, PA zgadnie)',
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              _natureOfNew(words),
             ],
-            const SizedBox(height: 24),
-            Text('Kroki', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            for (var i = 0; i < _draft.steps.length; i++)
-              Padding(
-                // The field stays with its step when one above it goes.
-                key: ObjectKey(_draft.steps[i]),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: Key('routine-step-$i'),
-                        controller: _draft.steps[i].text,
-                        focusNode: _draft.steps[i].focus,
-                        // Enter keeps the cursor for [_nextStep].
-                        onEditingComplete: () {},
-                        onSubmitted: (_) => _nextStep(i),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                          hintText: 'Krok ${i + 1}',
-                          helperText: _draft.steps[i].recipeLine,
-                        ),
-                        // The recipe a text names goes when the text does.
-                        onChanged: _draft.steps[i].named == null
-                            ? null
-                            : (_) => setState(() {}),
-                      ),
-                    ),
-                    if (_draft.steps[i].recipeId == null)
-                      IconButton(
-                        key: Key('routine-step-recipe-$i'),
-                        tooltip: 'Połącz z przepisem',
-                        icon: const Icon(Icons.menu_book_outlined),
-                        onPressed: () => _pickRecipe(_draft.steps[i]),
-                      )
-                    else
-                      IconButton(
-                        key: Key('routine-step-unlink-$i'),
-                        tooltip: 'Odłącz przepis',
-                        icon: const Icon(Icons.link_off),
-                        onPressed: () => setState(_draft.steps[i].unlink),
-                      ),
-                    IconButton(
-                      tooltip: 'Usuń krok',
-                      icon: const Icon(Icons.remove_circle_outline),
-                      onPressed: () => setState(() {
-                        _draft.steps.removeAt(i).dispose();
-                        if (_draft.steps.isEmpty) _draft.steps.add(StepField());
-                      }),
-                    ),
-                  ],
-                ),
+            right: [
+              SectionCard(
+                key: _whenKey,
+                icon: Icons.schedule,
+                title: 'Kiedy',
+                children: [
+                  const SizedBox(height: 8),
+                  RoutineTermFields(
+                    draft: _draft,
+                    today: _today,
+                    marked: marked,
+                    onChanged: _changed,
+                    days: true,
+                  ),
+                ],
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('routine-add-step'),
-                onPressed: _addStep,
-                icon: const Icon(Icons.add),
-                label: const Text('Dodaj krok'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  final _whatKey = GlobalKey();
+  final _whenKey = GlobalKey();
+
+  Widget _what(ThemeData theme, RoutineFormField? marked) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      RoutineNameField(
+        draft: _draft,
+        autofocus: true,
+        marked: marked == RoutineFormField.name,
+        onChanged: _changed,
+      ),
+      const SizedBox(height: 12),
+      RoutineDescriptionField(draft: _draft, onChanged: _changed),
+      if (ref.watch(natureWordsProvider).valueOrNull case final words?) ...[
+        const SizedBox(height: 16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text('Rodzaj', style: theme.textTheme.titleSmall),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'gdy pominiesz, PA zgadnie, także ważność',
+                style: theme.textTheme.bodySmall,
               ),
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        _natureOfNew(words),
+      ],
+      const SizedBox(height: 20),
+      Text('Kroki', style: theme.textTheme.titleSmall),
+      const SizedBox(height: 8),
+      for (var i = 0; i < _draft.steps.length; i++)
+        Padding(
+          // The field stays with its step when one above it goes.
+          key: ObjectKey(_draft.steps[i]),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: Key('routine-step-$i'),
+                  controller: _draft.steps[i].text,
+                  focusNode: _draft.steps[i].focus,
+                  // Enter keeps the cursor for [_nextStep].
+                  onEditingComplete: () {},
+                  onSubmitted: (_) => _nextStep(i),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    hintText: 'Krok ${i + 1}',
+                    helperText: _draft.steps[i].recipeLine,
+                  ),
+                  // The recipe a text names goes when the text does.
+                  onChanged: _draft.steps[i].named == null
+                      ? null
+                      : (_) => setState(() {}),
+                ),
+              ),
+              if (_draft.steps[i].recipeId == null)
+                IconButton(
+                  key: Key('routine-step-recipe-$i'),
+                  tooltip: 'Połącz z przepisem',
+                  icon: const Icon(Icons.menu_book_outlined),
+                  onPressed: () => _pickRecipe(_draft.steps[i]),
+                )
+              else
+                IconButton(
+                  key: Key('routine-step-unlink-$i'),
+                  tooltip: 'Odłącz przepis',
+                  icon: const Icon(Icons.link_off),
+                  onPressed: () => setState(_draft.steps[i].unlink),
+                ),
+              IconButton(
+                tooltip: 'Usuń krok',
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: () => setState(() {
+                  _draft.steps.removeAt(i).dispose();
+                  if (_draft.steps.isEmpty) _draft.steps.add(StepField());
+                }),
+              ),
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('routine-add-step'),
+          onPressed: _addStep,
+          icon: const Icon(Icons.add),
+          label: const Text('Dodaj krok'),
+        ),
       ),
-    );
-  }
+    ],
+  );
 }
