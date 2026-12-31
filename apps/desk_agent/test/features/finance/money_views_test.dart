@@ -92,7 +92,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('movement-kind-21')),
-          matching: find.text('Przelew'),
+          matching: find.text('Przelew własny'),
         ),
       );
       await tester.pumpAndSettle();
@@ -135,6 +135,81 @@ void main() {
       expect(money.removed, [22]);
     });
 
+    testWidgets('two halves of an own transfer are joined by one click, and '
+        'Cofnij takes it back', (tester) async {
+      final out = MoneyMovement(
+        id: 31,
+        at: DateTime.utc(2026, 12, 20, 9),
+        amount: 250,
+        accountId: 1,
+        clarify: const ['category'],
+        pair: 32,
+      );
+      final came = MoneyMovement(
+        id: 32,
+        at: DateTime.utc(2026, 12, 21, 9),
+        amount: 250,
+        kind: 'income',
+        accountId: 2,
+        clarify: const ['category'],
+        pair: 31,
+      );
+      final money = FakeMoney()..clarifyList = [came, out];
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      expect(find.textContaining('Główne → Skarbonka'), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('movement-join-31')));
+      await tester.pumpAndSettle();
+      expect(money.joined, ['31+32']);
+      await tester.tap(find.text('Cofnij'));
+      await tester.pumpAndSettle();
+      expect(money.joined.last, 'split 31');
+    });
+
+    testWidgets('an unknown card is remembered with the account picked', (
+      tester,
+    ) async {
+      final money = FakeMoney()
+        ..clarifyList = [
+          MoneyMovement(
+            id: 33,
+            at: DateTime.utc(2026, 12, 20, 9),
+            amount: 9,
+            clarify: const ['account', 'category', 'unknown_card:4242'],
+          ),
+        ];
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      expect(find.textContaining('nieznana karta ••4242'), findsOneWidget);
+      const box = Key('movement-remember-account-33');
+      expect(find.byKey(box), findsNothing);
+      await tester.tap(find.byKey(const Key('movement-account-33')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Główne · ING').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(box), findsOneWidget);
+      await tester.tap(find.byKey(const Key('movement-save-33')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2, containsPair('remember_account', true));
+      expect(money.corrected.single.$2, containsPair('account_id', 1));
+    });
+
+    testWidgets('money that came in, as an own transfer, came into the other '
+        'side', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('movement-kind-22')),
+          matching: find.text('Przelew własny'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('movement-save-22')));
+      await tester.pumpAndSettle();
+      final sent = money.corrected.single.$2;
+      expect(sent['to_account_id'], 1);
+      expect(sent['clear'], contains('account_id'));
+    });
+
     testWidgets('nothing open', (tester) async {
       final money = FakeMoney()..clarifyList = [];
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
@@ -169,6 +244,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('listopad 2026'), findsOneWidget);
       expect(money.queries.last.from, '2026-11-01');
+    });
+
+    testWidgets('own transfers can be hidden; a joined half is taken apart', (
+      tester,
+    ) async {
+      final money = FakeMoney()
+        ..all = [
+          transfer,
+          groceries,
+          MoneyMovement(
+            id: 41,
+            at: DateTime.utc(2026, 12, 10, 13),
+            day: '2026-12-10',
+            amount: 500,
+            kind: 'income',
+            accountId: 2,
+            state: 'duplicate',
+            joinedTo: 24,
+          ),
+        ];
+      await pumpFinance(tester, view: FinanceView.movements, money: money);
+      await tester.tap(find.byKey(const Key('movements-transfers')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('movement-row-24')), findsNothing);
+      expect(find.byKey(const Key('movement-row-41')), findsNothing);
+      expect(find.byKey(const Key('movement-row-23')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('movements-transfers')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('movement-row-41')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('movement-split-41')));
+      await tester.pumpAndSettle();
+      expect(money.joined, ['split 24']);
     });
 
     testWidgets('a row opens to correct; its amount too', (tester) async {

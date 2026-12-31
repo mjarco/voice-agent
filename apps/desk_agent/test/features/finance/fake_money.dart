@@ -191,6 +191,17 @@ class FakeMoney implements MoneyRepository {
   @override
   Future<void> remove(int id) async => removed.add(id);
 
+  final joined = <String>[];
+
+  @override
+  Future<MoneyMovement> join(int id, int other) async {
+    joined.add('$id+$other');
+    return MoneyMovement(id: id, at: DateTime(2026), amount: 1);
+  }
+
+  @override
+  Future<void> split(int id) async => joined.add('split $id');
+
   @override
   Future<int> confirm(List<int> ids) async {
     confirmed.add(ids);
