@@ -494,9 +494,25 @@ class _FolderBrowserState extends ConsumerState<FolderBrowser> {
     });
   }
 
+  Timer? _rest;
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  /// A held arrow passes many rows: the one it rests on is read.
   void _cursorMoved() {
+    _rest?.cancel();
+    _rest = Timer(cursorRest, _showCursor);
+  }
+
+  void _showCursor() {
+    _rest?.cancel();
+    if (!mounted) return;
     final id = _scopeKey.currentState?.list.cursorId;
-    if (!mounted || id == null || id == _beside) return;
+    if (id == null || id == _beside) return;
     setState(() => _beside = id);
   }
 
@@ -507,6 +523,7 @@ class _FolderBrowserState extends ConsumerState<FolderBrowser> {
     }
     WindowKeys.take(context);
     _scopeKey.currentState?.list.select(path);
+    _showCursor();
   }
 
   Widget _entries(FolderListing l) {

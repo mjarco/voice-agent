@@ -75,7 +75,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final login = ref.watch(loginItemProvider).supported;
     final atLogin = ref.watch(loginItemControllerProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Ustawienia')),
+      appBar: AppBar(centerTitle: false, title: const Text('Ustawienia')),
       body: SignalColumns(
         leftFlex: 1,
         rightFlex: 1,

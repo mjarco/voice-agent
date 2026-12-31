@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' show TextEditingController;
+import 'package:flutter/widgets.dart'
+    show TextEditingController, TextEditingValue, TextSelection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -78,6 +79,20 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// The current send state, read without listening (for tests and callers).
   ChatSendState get currentState => state;
 
+  /// Puts the words of the turn last sent back where they were typed.
+  void Function(String pending)? _giveBack;
+
+  void _fail(String message, String pending) {
+    if (!mounted) return;
+    _giveBack?.call(pending);
+    state = ChatSendError(message: message, pending: pending);
+  }
+
+  /// The owner was told of the failed send.
+  void errorTold() {
+    if (mounted && state is ChatSendError) state = const ChatIdle();
+  }
+
   /// The actions of the reply [eventId], or none.
   List<AgentAction> actionsOf(String eventId) =>
       _actionsByEvent[eventId] ?? const [];
@@ -108,15 +123,18 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
       );
 
   /// Sends [text] into the session [sessionId] held on [subject]; a session PA
-  /// does not know yet starts a new conversation.
+  /// does not know yet starts a new conversation. [giveBack] gets the words
+  /// when the send fails or is stopped, whatever is shown by then.
   void sendTo({
     required String sessionId,
     required UtteranceSubject subject,
     required String text,
+    void Function(String pending)? giveBack,
   }) {
     final content = text.trim();
     if (content.isEmpty || state is ChatSending) return;
 
+    _giveBack = giveBack;
     state = ChatSending(pending: content);
     lastActions = const [];
     // A stopped turn's stream is left to run (see [stop]); any other is cut.
@@ -156,10 +174,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
-            if (mounted) {
-              state = ChatSendError(
-                  message: _errorMessage(event.data), pending: content);
-            }
+            _fail(_errorMessage(event.data), content);
         }
       },
       onError: (Object e) {
@@ -168,9 +183,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
           stopped.streamEnded();
           return;
         }
-        if (mounted) {
-          state = ChatSendError(message: _errorMessage('$e'), pending: content);
-        }
+        _fail(_errorMessage('$e'), content);
       },
       onDone: () {
         final stopped = turn.stopped;
@@ -203,6 +216,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
       idempotencyKey: turn.key,
       onRolledBack: onStopped,
     );
+    _giveBack?.call(current.pending);
     state = ChatStopped(pending: current.pending);
   }
 
@@ -248,6 +262,17 @@ final talkTextProvider = Provider.family<TextEditingController, String>((
   return text;
 });
 
+/// Puts [pending] back into [field] before what was typed meanwhile, so
+/// neither is lost.
+void giveTextBack(TextEditingController field, String pending) {
+  final typed = field.text;
+  final text = typed.trim().isEmpty ? pending : '$pending\n$typed';
+  field.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+}
+
 /// One send-controller per thread, keyed by the conversation's id, or by
 /// `new:<session id>` for a conversation not yet started (A15 D1).
 final conversationChatControllerProvider = StateNotifierProvider.autoDispose
@@ -270,16 +295,12 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
   );
   if (!key.startsWith('new:')) {
     // An answer goes on when the owner chooses another talk of the list
-    // (Z13); one that fails meanwhile gives its words back to the field.
+    // (Z13); a failure waits until its talk is shown and tells it.
     KeepAliveLink? kept;
     controller.addListener((state) {
-      if (state is ChatSending) {
+      if (state is ChatSending || state is ChatSendError) {
         kept ??= ref.keepAlive();
         return;
-      }
-      if (state is ChatSendError) {
-        final text = ref.read(talkTextProvider(key));
-        if (text.text.isEmpty) text.text = state.pending;
       }
       kept?.close();
       kept = null;

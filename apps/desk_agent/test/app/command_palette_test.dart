@@ -144,6 +144,27 @@ void main() {
     }
   });
 
+  testWidgets('the buttons of a box beside a list are not offered', (t) async {
+    await pumpApp(t);
+    await openPage(
+      t,
+      Scaffold(
+        body: Column(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('Strony')),
+            Card(
+              key: const Key('talk-beside'),
+              child: TextButton(onPressed: () {}, child: const Text('Dodaj')),
+            ),
+          ],
+        ),
+      ),
+    );
+    await palette(t, '');
+    expect(shownLabels(t), contains('Strony'));
+    expect(shownLabels(t), isNot(contains('Dodaj')));
+  });
+
   testWidgets('a section by name: Enter switches to it', (t) async {
     final container = await pumpApp(t);
     await palette(t, 'zaku');

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
@@ -317,8 +319,16 @@ class _ConversationsBodyState extends ConsumerState<_ConversationsBody> {
   bool _wide = false;
   KeyListController? _list;
   final _clicks = RowClicks();
+  Timer? _rest;
 
+  /// A held arrow passes many rows: the one it rests on is read.
   void _cursorMoved() {
+    _rest?.cancel();
+    _rest = Timer(cursorRest, _showCursor);
+  }
+
+  void _showCursor() {
+    _rest?.cancel();
     final id = _list?.cursorId;
     if (!mounted || id == null || id == _chosen?.conversationId) return;
     final c = widget.items.where((c) => c.conversationId == id).firstOrNull;
@@ -338,6 +348,26 @@ class _ConversationsBodyState extends ConsumerState<_ConversationsBody> {
     _follow(KeyListScope.maybeOf(context));
   }
 
+  @override
+  void dispose() {
+    _rest?.cancel();
+    _follow(null);
+    super.dispose();
+  }
+
+  /// The talk beside the list is read again when PA has more of it.
+  void _talksRead(List<Conversation>? before, List<Conversation>? now) {
+    final id = _chosen?.conversationId;
+    if (id == null || before == null || now == null) return;
+    Conversation? of(List<Conversation> l) =>
+        l.where((c) => c.conversationId == id).firstOrNull;
+    final was = of(before), c = of(now);
+    if (was == null || c == null) return;
+    if (was.eventCount != c.eventCount || was.lastEventAt != c.lastEventAt) {
+      ref.invalidate(conversationEventsProvider(id));
+    }
+  }
+
   void _tap(Conversation c) {
     if (!_wide || _clicks.opens(c.conversationId)) {
       openConversationPage(context, c);
@@ -345,10 +375,15 @@ class _ConversationsBodyState extends ConsumerState<_ConversationsBody> {
     }
     WindowKeys.take(context);
     _list?.select(c.conversationId);
+    _showCursor();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      conversationsProvider,
+      (before, now) => _talksRead(before?.valueOrNull, now.valueOrNull),
+    );
     final items = widget.items;
     if (items.isEmpty) {
       final theme = Theme.of(context);
@@ -408,7 +443,11 @@ class _ConversationsBodyState extends ConsumerState<_ConversationsBody> {
     final shown = [
       for (final c in widget.items)
         if (_shown.has(c)) c,
-    ];
+    ]..sort((a, b) {
+      // PA orders them by their start, the headings go by the last message.
+      final at = _at(b).compareTo(_at(a));
+      return at != 0 ? at : a.conversationId.compareTo(b.conversationId);
+    });
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     String day(Conversation c) {

@@ -198,15 +198,141 @@ void main() {
     await t.enterText(field, 'pytanie');
     await t.testTextInput.receiveAction(TextInputAction.send);
     await t.pump();
+    // Another line begun: Enter sends nothing now, and clears nothing.
+    await t.enterText(field, 'drugie');
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await t.pump();
+    expect(t.widget<TextField>(field).controller!.text, 'drugie');
     await t.tap(find.text('Kup mleko i chleb'));
     await t.pumpAndSettle();
     expect(repo.answer.hasListener, isTrue);
-    // It fails meanwhile: the words are back in that talk's field.
+    // It fails meanwhile: both texts are in that talk's field, and the
+    // failure is told once the talk is shown.
     repo.answer.add(const SseEvent(event: 'error', data: '{"error":"Padło"}'));
+    await t.pumpAndSettle();
+    expect(find.text('Padło'), findsNothing);
+    expect(t.widget<TextField>(field).controller!.text, isEmpty);
+    await t.tap(find.text('Przepisanie działki'));
+    await t.pumpAndSettle();
+    expect(find.text('Padło'), findsOneWidget);
+    expect(t.widget<TextField>(field).controller!.text, 'pytanie\ndrugie');
+    // Told once.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Kup mleko i chleb'));
     await t.pumpAndSettle();
     await t.tap(find.text('Przepisanie działki'));
     await t.pumpAndSettle();
-    expect(t.widget<TextField>(field).controller!.text, 'pytanie');
+    expect(find.text('Padło'), findsNothing);
+  });
+
+  testWidgets('a failure and a stop keep what was typed meanwhile', (t) async {
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = _Talks(items: _sample);
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: repo,
+    ));
+    await t.pumpAndSettle();
+    final field = find.byKey(const Key('conversation-input'));
+    String typed() => t.widget<TextField>(field).controller!.text;
+    await t.tap(find.text('Przepisanie działki'));
+    await t.pumpAndSettle();
+    Future<void> sendAndType(String first, String second) async {
+      await t.enterText(field, first);
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pump();
+      expect(typed(), isEmpty);
+      await t.enterText(field, second);
+    }
+
+    await sendAndType('raz', 'dwa');
+    repo.answer.add(const SseEvent(event: 'error', data: '{"error":"Padło"}'));
+    await t.pumpAndSettle();
+    expect(find.text('Padło'), findsOneWidget);
+    expect(typed(), 'raz\ndwa');
+
+    await sendAndType('trzy', 'cztery');
+    await t.tap(find.byKey(const Key('conversation-stop')));
+    await t.pumpAndSettle();
+    expect(typed(), 'trzy\ncztery');
+  });
+
+  testWidgets('the talks stand by their last message, each day once', (
+    t,
+  ) async {
+    final now = DateTime.now();
+    Conversation talk(String id, DateTime made, DateTime last) =>
+        Conversation.fromMap({
+          'conversation_id': id,
+          'session_id': 's-$id',
+          'status': 'open',
+          'created_at': made.toUtc().toIso8601String(),
+          'last_event_at': last.toUtc().toIso8601String(),
+          'event_count': 1,
+          'first_message_preview': id,
+        });
+    DateTime noon(int ago) => DateTime(now.year, now.month, now.day - ago, 12);
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: _Talks(items: [
+        talk('nowa', noon(1), noon(1)),
+        talk('dawna', noon(3), noon(3)),
+        talk('wznowiona', noon(9), noon(0)),
+      ]),
+    ));
+    await t.pumpAndSettle();
+    double y(String s) => t.getTopLeft(find.text(s)).dy;
+    final order = [
+      'Dziś', 'wznowiona', 'Wczoraj', 'nowa', 'Wcześniej', 'dawna', //
+    ].map(y).toList();
+    expect(order, [...order]..sort());
+  });
+
+  testWidgets('a held arrow reads only the talk it rests on; new messages of '
+      'the talk shown are read', (t) async {
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Conversation talk(int i, {int count = 1}) => Conversation.fromMap({
+      'conversation_id': 't$i',
+      'session_id': 's$i',
+      'status': 'open',
+      'created_at': '2026-12-${20 - i}T09:00:00Z',
+      'event_count': count,
+      'first_message_preview': 'Rozmowa $i',
+    });
+    final items = [for (var i = 0; i < 6; i++) talk(i)];
+    final repo = _Talks(items: items);
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: repo,
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Rozmowa 0'));
+    await t.pumpAndSettle();
+    expect(repo.read, ['t0']);
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(repo.read, ['t0']);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
+    expect(repo.read, ['t0', 't4']);
+
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(ConversationsScreen)),
+    );
+    container.invalidate(conversationsProvider);
+    await t.pumpAndSettle();
+    expect(repo.read, ['t0', 't4']);
+    items[4] = talk(4, count: 3);
+    container.invalidate(conversationsProvider);
+    await t.pumpAndSettle();
+    expect(repo.read, ['t0', 't4', 't4']);
   });
 
   testWidgets('the filter leaves one kind of talks', (t) async {
@@ -229,11 +355,19 @@ void main() {
 class _Talks extends FakeChatRepository {
   _Talks({super.items});
 
-  final answer = StreamController<SseEvent>();
+  StreamController<SseEvent> answer = StreamController<SseEvent>();
+
+  /// The talks whose turns were read.
+  final read = <String>[];
 
   @override
-  Future<List<ConversationEvent>> getEvents(String conversationId) async =>
-      const [];
+  Future<List<ConversationEvent>> getEvents(String conversationId) async {
+    read.add(conversationId);
+    return const [];
+  }
+
+  @override
+  Future<List<Conversation>> listConversations() async => [...items!];
 
   @override
   Stream<SseEvent> streamChat({
@@ -243,5 +377,5 @@ class _Talks extends FakeChatRepository {
     String? model,
     String? backend,
     Map<String, dynamic>? subject,
-  }) => answer.stream;
+  }) => (answer = StreamController<SseEvent>()).stream;
 }

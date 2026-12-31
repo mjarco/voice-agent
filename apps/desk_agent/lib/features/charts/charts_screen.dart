@@ -122,11 +122,16 @@ class _BodyState extends ConsumerState<_Body> {
               if (!main.contains(m)) m,
           ];
     final charts = main.isEmpty ? shown : main;
-    Widget cards(List<Metric> metrics) => _Grid(
+    Widget cards(List<Metric> metrics, {bool folded = false}) => _Grid(
       minWidth: 440,
       children: [
         for (final m in metrics)
-          _ChartCard(metric: m, selected: day, onDay: _open),
+          _ChartCard(
+            metric: m,
+            selected: day,
+            onDay: _open,
+            folded: folded,
+          ),
       ],
     );
     return SingleChildScrollView(
@@ -168,7 +173,7 @@ class _BodyState extends ConsumerState<_Body> {
                 children: [for (final m in rest) _Headline(metric: m)],
               ),
               const SizedBox(height: 12),
-              cards(rest),
+              cards(rest, folded: true),
               const SizedBox(height: 12),
             ],
             _Tables(metrics: shown),
@@ -327,11 +332,15 @@ class _ChartCard extends StatelessWidget {
     required this.metric,
     required this.selected,
     required this.onDay,
+    required this.folded,
   });
 
   final Metric metric;
   final DateTime selected;
   final void Function(DateTime) onDay;
+
+  /// Under the fold, where the numbers stand over the charts.
+  final bool folded;
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +348,6 @@ class _ChartCard extends StatelessWidget {
     final (name, question) = metricNames[metric.key]!;
     final value = metric.headline.value;
     final ink = toneColors(context, _tone(metric))?.ink;
-    final main = _mainKeys.contains(metric.key);
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,7 +357,7 @@ class _ChartCard extends StatelessWidget {
               Expanded(
                 child: Text(question, style: theme.textTheme.titleMedium),
               ),
-              if (main && value != null)
+              if (!folded && value != null)
                 Text(
                   metricUnits[metric.unit]!.value(value),
                   style: theme.textTheme.titleMedium?.copyWith(color: ink),
@@ -358,8 +366,8 @@ class _ChartCard extends StatelessWidget {
           ),
           Text('$name. ${aboutMetric(metric)}',
               style: theme.textTheme.bodySmall),
-          // The folded ones say it over their charts.
-          if (main)
+          // A metric of parts has no one number.
+          if (!folded && (value != null || metric.headline.parts.isEmpty))
             Text(
               'Ostatnie 30 dni: ${againstUsual(metric)}.',
               style: theme.textTheme.bodySmall?.copyWith(color: ink),

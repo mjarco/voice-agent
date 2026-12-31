@@ -183,6 +183,12 @@ class _ConversationDetailScreenState
         selection: TextSelection.collapsed(offset: text.length),
       );
     }
+    // A send that failed while another talk was shown is told now.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final send = ref.read(conversationChatControllerProvider(_key));
+      if (send is ChatSendError) _tellError(send.message);
+    });
     // A box that opens with its first line (A34 D2: a triage's talk) sends
     // it at once, as the owner would.
     final first = widget.panel?.firstMessage;
@@ -216,10 +222,30 @@ class _ConversationDetailScreenState
     });
   }
 
+  void _tellError(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    // After every view of this talk has heard it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(conversationChatControllerProvider(_key).notifier).errorTold();
+    });
+  }
+
   void _send() {
     final text = _input.text;
     if (text.trim().isEmpty) return;
+    // Nothing goes while an answer is being written: the words stay.
+    if (ref.read(conversationChatControllerProvider(_key)) is ChatSending) {
+      return;
+    }
     _input.clear();
+    // Where the words go when this view is gone: the talk's own text.
+    final conversation = widget.conversation?.conversationId;
+    final kept = conversation == null
+        ? null
+        : ref.read(talkTextProvider(conversation));
     // The page's lead-in goes before the first message only (A31).
     final leadIn = _first == null && widget.conversation == null
         ? widget.panel?.leadIn
@@ -231,17 +257,21 @@ class _ConversationDetailScreenState
           sessionId: _sessionId,
           subject: _subject,
           text: leadIn == null ? text : '$leadIn $text',
+          giveBack: (pending) {
+            // The page's lead-in comes off, so a resend does not carry it
+            // twice (A31).
+            final field = _ownText && mounted ? _input : kept;
+            if (field == null) return;
+            giveTextBack(
+              field,
+              leadIn != null && pending.startsWith('$leadIn ')
+                  ? pending.substring(leadIn.length + 1)
+                  : pending,
+            );
+          },
         );
     _focus.requestFocus();
     _scrollToBottom();
-  }
-
-  /// The owner's own words of a message given back: the page's lead-in
-  /// comes off, so a resend does not carry it twice (A31).
-  String _withoutLeadIn(String pending) {
-    final leadIn = widget.panel?.leadIn;
-    if (leadIn == null || !pending.startsWith('$leadIn ')) return pending;
-    return pending.substring(leadIn.length + 1);
   }
 
   void _stop() {
@@ -416,7 +446,6 @@ class _ConversationDetailScreenState
       if (next is ChatStopped) {
         // A draft's stopped first message was never its title.
         if (_id == null) _first = null;
-        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
@@ -429,10 +458,7 @@ class _ConversationDetailScreenState
         // A draft's first message that did not go starts it again, lead-in
         // and all (A31).
         if (_id == null) _first = null;
-        _input.text = _withoutLeadIn(next.pending);
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(SnackBar(content: Text(next.message)));
+        _tellError(next.message);
       }
     });
 

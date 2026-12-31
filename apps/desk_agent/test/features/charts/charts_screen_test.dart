@@ -15,6 +15,8 @@ import 'package:desk_agent/features/charts/charts_screen.dart';
 final _today = DateTime(2026, 12, 26);
 
 class FakeMetrics implements MetricsRepository {
+  /// Leaves out the main metric.
+  bool onlyRare = false;
   final ranges = <int>[];
   final days = <DateTime>[];
   final mutes = <(String, bool)>[];
@@ -44,7 +46,7 @@ class FakeMetrics implements MetricsRepository {
           const MutedDevice(subject: 'sw', name: 'Przełącznik'),
       ],
       metrics: [
-        Metric(
+        if (!onlyRare) Metric(
           key: 'steps',
           unit: 'steps',
           bucket: 'day',
@@ -196,6 +198,14 @@ void main() {
     expect(find.textContaining('Od północy do północy: Sen 7 h 20 min · Dom 15 h'), findsOneWidget);
     // The cost's usual is a day's share of 30.
     expect(find.text('0,32 \$'), findsOneWidget);
+  });
+
+  testWidgets('with no main metric nothing is folded: the cards say their '
+      'numbers', (tester) async {
+    await _pump(tester, fake: FakeMetrics()..onlyRare = true);
+    expect(find.byKey(const Key('chart-model_cost')), findsOneWidget);
+    expect(find.text('2,08 \$'), findsOneWidget);
+    expect(find.textContaining('mniej niż zwykle'), findsOneWidget);
   });
 
   testWidgets('hovering a chart says the day, clicking opens it', (

@@ -142,7 +142,11 @@ List<PaletteEntry> pageActions(Route<Object?>? route) {
 
   void visit(Element e) {
     final w = e.widget;
-    if (w is KeyRow || w.key == const Key('chat-panel')) return;
+    if (w is KeyRow ||
+        w.key == const Key('chat-panel') ||
+        w.key == const Key('talk-beside')) {
+      return;
+    }
     String? label;
     VoidCallback? press;
     if (w is ButtonStyleButton && w.onPressed != null) {

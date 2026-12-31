@@ -1,5 +1,9 @@
 import 'package:flutter/services.dart';
 
+/// How long the cursor stays on a row before what it names is read beside
+/// the list.
+const cursorRest = Duration(milliseconds: 180);
+
 /// Whether a click on a row of a list with a preview beside it opens the row
 /// (Z9 D2): a second click within half a second, a ⌘-click (a new tab), and
 /// Enter or Space on a row that has the keyboard's focus. Counted by hand, as
