@@ -37,6 +37,10 @@ String dayKeyName(String key) {
 /// "1 ruch", "3 ruchy", "12 ruchów".
 String movementsCount(int n) => '$n ${_plural(n, 'ruch', 'ruchy', 'ruchów')}';
 
+/// "1 miesiąc", "3 miesiące", "12 miesięcy".
+String monthsCount(int n) =>
+    '$n ${_plural(n, 'miesiąc', 'miesiące', 'miesięcy')}';
+
 String _plural(int n, String one, String few, String many) {
   if (n == 1) return one;
   final tens = n % 100;

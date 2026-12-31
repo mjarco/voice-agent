@@ -486,13 +486,27 @@ void main() {
       expect(find.text('niezgodne'), findsOneWidget);
       expect(find.text('zgodne'), findsOneWidget);
       expect(
-        find.text('1. Sprzedaj całość AA1 (4 j., ok. ${zl(9000)})'),
+        find.text('Sprzedaj całość AA1 (4 j., ok. ${zl(9000)})'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('2. Wybierz instrument dla Fund B'),
+        find.textContaining('Wybierz instrument dla Fund B'),
         findsOneWidget,
       );
+      // The steps in their order.
+      expect(
+        tester.getTopLeft(find.text('krok 1')).dy,
+        lessThan(tester.getTopLeft(find.text('krok 2')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('Sprzedaj całość')).dy,
+        lessThan(
+          tester.getTopLeft(find.textContaining('Wybierz instrument')).dy,
+        ),
+      );
+      expect(find.text('1 z 2'), findsOneWidget);
+      // October pointed elsewhere: this signal is one month old.
+      expect(find.text('1 miesiąc'), findsOneWidget);
       expect(find.byKey(const Key('gem-changed-2026-11')), findsNothing);
       expect(find.text('październik 2026'), findsOneWidget);
       expect(find.byKey(const Key('gem-backtest')), findsOneWidget);
