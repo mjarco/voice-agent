@@ -22,6 +22,8 @@ class MovementForm extends StatefulWidget {
     this.onDuplicate,
     this.onDelete,
     this.withAmount = false,
+    this.compact = false,
+    this.onDirty,
   });
 
   /// Null for a movement typed by hand.
@@ -37,14 +39,20 @@ class MovementForm extends StatefulWidget {
   /// The amount and the day too (Ruchy; a notification's are its own).
   final bool withAmount;
 
+  /// One field under another, as wide as the form.
+  final bool compact;
+
+  /// Told when the form starts and stops holding something unsaved.
+  final ValueChanged<bool>? onDirty;
+
   @override
-  State<MovementForm> createState() => _MovementFormState();
+  State<MovementForm> createState() => MovementFormState();
 }
 
 /// No category, in the category list.
 const _none = -1;
 
-class _MovementFormState extends State<MovementForm> {
+class MovementFormState extends State<MovementForm> {
   late String? _kind;
   int? _account;
   int? _toAccount;
@@ -72,11 +80,87 @@ class _MovementFormState extends State<MovementForm> {
     _category = m?.categoryOrSuggested;
     _counterparty = TextEditingController(text: m?.counterparty ?? '')
       ..addListener(_changed);
-    _note = TextEditingController(text: m?.note ?? '');
-    _amount = TextEditingController(text: amountField(m?.amount));
+    _note = TextEditingController(text: m?.note ?? '')..addListener(_changed);
+    _amount = TextEditingController(text: amountField(m?.amount))
+      ..addListener(_changed);
     _day = TextEditingController(
       text: m == null || m.day.isEmpty ? dayKey(DateTime.now()) : m.day,
+    )..addListener(_changed);
+    _stored = _now;
+  }
+
+  /// What the form says now, and what it said when it opened or was saved.
+  Object get _now => (
+    _kind,
+    _account,
+    _toAccount,
+    _category,
+    _remember,
+    _rememberAccount,
+    _counterparty.text,
+    _note.text,
+    _amount.text,
+    _day.text,
+  );
+  late Object _stored;
+  bool _told = false;
+
+  /// Whether something here is not saved.
+  bool get dirty => _now != _stored;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    final now = dirty;
+    if (now == _told) return;
+    _told = now;
+    widget.onDirty?.call(now);
+  }
+
+  final _first = FocusNode(debugLabel: 'movement counterparty');
+
+  /// The cursor to the first text field.
+  void edit() => _first.requestFocus();
+
+  Future<bool> save() async => !_busy && await _save();
+
+  /// Whether the form may go: nothing unsaved in it, or the owner saved it
+  /// or let it go.
+  Future<bool> settled() async {
+    if (!dirty) return true;
+    final m = _m;
+    final choice = await showDialog<bool>(
+      context: context,
+      // The second click of a double click is no answer.
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        key: const Key('movement-unsaved'),
+        title: const Text('Niezapisane zmiany'),
+        content: Text(
+          m == null
+              ? 'Zapisać ruch?'
+              : 'Zapisać zmiany ruchu ${movementAmount(m)}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(),
+            child: const Text('Wróć'),
+          ),
+          TextButton(
+            key: const Key('movement-unsaved-discard'),
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('Odrzuć'),
+          ),
+          FilledButton(
+            key: const Key('movement-unsaved-save'),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Zapisz'),
+          ),
+        ],
+      ),
     );
+    if (choice == null || !mounted) return false;
+    return choice ? save() : true;
   }
 
   void _changed() => setState(() {});
@@ -95,6 +179,7 @@ class _MovementFormState extends State<MovementForm> {
     _note.dispose();
     _amount.dispose();
     _day.dispose();
+    _first.dispose();
     super.dispose();
   }
 
@@ -163,11 +248,11 @@ class _MovementFormState extends State<MovementForm> {
     ].join(' i ');
   }
 
-  Future<void> _save() async {
+  Future<bool> _save() async {
     final kind = _kind;
     if (kind == null) {
       setState(() => _error = 'Wybierz rodzaj ruchu.');
-      return;
+      return false;
     }
     double? amount;
     DateTime? at;
@@ -175,7 +260,7 @@ class _MovementFormState extends State<MovementForm> {
       amount = parseAmount(_amount.text);
       if (amount == null) {
         setState(() => _error = 'Wpisz kwotę większą od zera.');
-        return;
+        return false;
       }
       final text = _day.text.trim();
       final d = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)
@@ -183,7 +268,7 @@ class _MovementFormState extends State<MovementForm> {
           : null;
       if (d == null) {
         setState(() => _error = 'Dzień w postaci RRRR-MM-DD.');
-        return;
+        return false;
       }
       final m = _m;
       final now = DateTime.now();
@@ -193,7 +278,7 @@ class _MovementFormState extends State<MovementForm> {
             : DateTime(d.year, d.month, d.day, 12);
         if (at.isAfter(now)) {
           setState(() => _error = 'Ten dzień jeszcze nie nadszedł.');
-          return;
+          return false;
         }
       } else {
         final was = m.at.toLocal();
@@ -220,14 +305,152 @@ class _MovementFormState extends State<MovementForm> {
       _busy = true;
       _error = null;
     });
-    await widget.onSave(edit);
-    if (mounted) setState(() => _busy = false);
+    final ok = await widget.onSave(edit);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        if (ok) _stored = _now;
+      });
+    }
+    return ok;
   }
 
   Future<void> _run(Future<bool> Function() action) async {
     setState(() => _busy = true);
     await action();
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// Never wider than a narrow panel.
+  Widget _shrunk(Widget child) => widget.compact
+      ? Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(fit: BoxFit.scaleDown, child: child),
+        )
+      : child;
+
+  List<Widget> _fields({
+    required ThemeData theme,
+    required InputDecoration Function(String label, {String? hint}) deco,
+    required Widget Function(double width, Widget field) sized,
+    required Widget Function({
+      required String key,
+      required String label,
+      required int? value,
+      required void Function(int?) onPick,
+    })
+    accountMenu,
+    required List<MoneyCategory> categories,
+    required int? suggested,
+  }) {
+    final id = _m?.id ?? 0;
+    final transfer = _kind == 'transfer';
+    final compact = widget.compact;
+    return [
+      _shrunk(
+        SegmentedButton<String>(
+          key: Key('movement-kind-$id'),
+          showSelectedIcon: false,
+          emptySelectionAllowed: true,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: [
+            for (final k in movementKinds)
+              ButtonSegment(value: k, label: Text(kindLabel(k))),
+          ],
+          selected: {?_kind},
+          onSelectionChanged: (sel) {
+            if (sel.isNotEmpty) _setKind(sel.first);
+          },
+        ),
+      ),
+      if (widget.withAmount) ...[
+        sized(
+          130,
+          TextField(
+            key: Key('movement-amount-$id'),
+            controller: _amount,
+            decoration: deco('Kwota (zł)'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onSubmitted: (_) => _save(),
+          ),
+        ),
+        sized(
+          140,
+          TextField(
+            key: Key('movement-day-$id'),
+            controller: _day,
+            decoration: deco('Dzień', hint: 'RRRR-MM-DD'),
+            onSubmitted: (_) => _save(),
+          ),
+        ),
+      ],
+      accountMenu(
+        key: 'account',
+        label: _kind == 'income' ? 'Na konto' : 'Z konta',
+        value: _account,
+        onPick: (v) => _account = v,
+      ),
+      if (transfer)
+        accountMenu(
+          key: 'to-account',
+          label: 'Konto docelowe',
+          value: _toAccount,
+          onPick: (v) => _toAccount = v,
+        )
+      else
+        DropdownMenu<int>(
+          key: Key('movement-category-$id-$_categoryKind'),
+          width: compact ? null : 240,
+          expandedInsets: compact ? EdgeInsets.zero : null,
+          label: const Text('Kategoria'),
+          requestFocusOnTap: true,
+          enableFilter: true,
+          initialSelection: _category ?? _none,
+          inputDecorationTheme: const InputDecorationTheme(
+            border: OutlineInputBorder(),
+          ),
+          dropdownMenuEntries: [
+            const DropdownMenuEntry(value: _none, label: '— bez kategorii —'),
+            for (final c in categories)
+              DropdownMenuEntry(
+                value: c.id,
+                label: c.name,
+                trailingIcon: c.id == suggested
+                    ? const Icon(Icons.place_outlined, size: 16)
+                    : null,
+              ),
+          ],
+          onSelected: (v) =>
+              setState(() => _category = v == null || v == _none ? null : v),
+        ),
+      sized(
+        220,
+        TextField(
+          focusNode: _first,
+          key: Key('movement-counterparty-$id'),
+          controller: _counterparty,
+          maxLength: PaLimits.movementCounterparty,
+          maxLengthEnforcement: MaxLengthEnforcement.none,
+          inputFormatters: [RuneLimit(PaLimits.movementCounterparty)],
+          buildCounter: nearLimitCounter,
+          decoration: deco('Kontrahent'),
+          onSubmitted: (_) => _save(),
+        ),
+      ),
+      sized(
+        260,
+        TextField(
+          key: Key('movement-note-$id'),
+          controller: _note,
+          maxLength: PaLimits.movementNote,
+          maxLengthEnforcement: MaxLengthEnforcement.none,
+          inputFormatters: [RuneLimit(PaLimits.movementNote)],
+          buildCounter: nearLimitCounter,
+          decoration: deco('Notatka'),
+          onSubmitted: (_) => _save(),
+        ),
+      ),
+    ];
   }
 
   @override
@@ -261,7 +484,8 @@ class _MovementFormState extends State<MovementForm> {
       key: ValueKey('$key-$_sides'),
       child: DropdownMenu<int>(
         key: Key('movement-$key-$id'),
-        width: 240,
+        width: widget.compact ? null : 240,
+        expandedInsets: widget.compact ? EdgeInsets.zero : null,
         label: Text(label),
         requestFocusOnTap: true,
         enableFilter: true,
@@ -285,126 +509,78 @@ class _MovementFormState extends State<MovementForm> {
     );
 
     final categories = _categories;
+    final compact = widget.compact;
+    Widget sized(double width, Widget field) =>
+        compact ? field : SizedBox(width: width, child: field);
+    final fields = _fields(
+      theme: theme,
+      deco: deco,
+      sized: sized,
+      accountMenu: accountMenu,
+      categories: categories,
+      suggested: suggested,
+    );
+    final remember = transfer
+        ? null
+        : CheckboxListTile(
+            key: Key('movement-remember-$id'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _remember,
+            onChanged: _category == null || _rememberFor == null
+                ? null
+                : (v) => setState(() => _remember = v ?? false),
+            title: Text(
+              _rememberFor == null
+                  ? 'Zapamiętaj kategorię (wpisz kontrahenta)'
+                  : 'Zapamiętaj kategorię ${_rememberFor!}',
+              style: theme.textTheme.bodySmall,
+            ),
+          );
+    final error = _error == null
+        ? null
+        : Text(
+            _error!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          );
+    final buttons = [
+      if (widget.onDelete != null)
+        TextButton(
+          key: Key('movement-delete-$id'),
+          onPressed: _busy ? null : () => _run(widget.onDelete!),
+          child: const Text('Usuń'),
+        ),
+      if (widget.onDuplicate != null)
+        OutlinedButton(
+          key: Key('movement-duplicate-$id'),
+          onPressed: _busy ? null : () => _run(widget.onDuplicate!),
+          child: const Text('Duplikat'),
+        ),
+      FilledButton(
+        key: Key('movement-save-$id'),
+        onPressed: _busy ? null : _save,
+        child: Text(m == null ? 'Dodaj' : 'Zapisz'),
+      ),
+    ];
     return SubmitScope(
       onSubmit: _busy ? null : _save,
       child: FocusTraversalGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SegmentedButton<String>(
-                  key: Key('movement-kind-$id'),
-                  showSelectedIcon: false,
-                  emptySelectionAllowed: true,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  segments: [
-                    for (final k in movementKinds)
-                      ButtonSegment(value: k, label: Text(kindLabel(k))),
-                  ],
-                  selected: {?_kind},
-                  onSelectionChanged: (sel) {
-                    if (sel.isNotEmpty) _setKind(sel.first);
-                  },
-                ),
-                if (widget.withAmount) ...[
-                  SizedBox(
-                    width: 130,
-                    child: TextField(
-                      key: Key('movement-amount-$id'),
-                      controller: _amount,
-                      decoration: deco('Kwota (zł)'),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      onSubmitted: (_) => _save(),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 140,
-                    child: TextField(
-                      key: Key('movement-day-$id'),
-                      controller: _day,
-                      decoration: deco('Dzień', hint: 'RRRR-MM-DD'),
-                      onSubmitted: (_) => _save(),
-                    ),
-                  ),
-                ],
-                accountMenu(
-                  key: 'account',
-                  label: _kind == 'income' ? 'Na konto' : 'Z konta',
-                  value: _account,
-                  onPick: (v) => _account = v,
-                ),
-                if (transfer)
-                  accountMenu(
-                    key: 'to-account',
-                    label: 'Konto docelowe',
-                    value: _toAccount,
-                    onPick: (v) => _toAccount = v,
-                  )
-                else
-                  DropdownMenu<int>(
-                    key: Key('movement-category-$id-$_categoryKind'),
-                    width: 240,
-                    label: const Text('Kategoria'),
-                    requestFocusOnTap: true,
-                    enableFilter: true,
-                    initialSelection: _category ?? _none,
-                    inputDecorationTheme: const InputDecorationTheme(
-                      border: OutlineInputBorder(),
-                    ),
-                    dropdownMenuEntries: [
-                      const DropdownMenuEntry(
-                        value: _none,
-                        label: '— bez kategorii —',
-                      ),
-                      for (final c in categories)
-                        DropdownMenuEntry(
-                          value: c.id,
-                          label: c.name,
-                          trailingIcon: c.id == suggested
-                              ? const Icon(Icons.place_outlined, size: 16)
-                              : null,
-                        ),
-                    ],
-                    onSelected: (v) => setState(
-                      () => _category = v == null || v == _none ? null : v,
-                    ),
-                  ),
-                SizedBox(
-                  width: 220,
-                  child: TextField(
-                    key: Key('movement-counterparty-$id'),
-                    controller: _counterparty,
-                    maxLength: PaLimits.movementCounterparty,
-                    maxLengthEnforcement: MaxLengthEnforcement.none,
-                    inputFormatters: [RuneLimit(PaLimits.movementCounterparty)],
-                    buildCounter: nearLimitCounter,
-                    decoration: deco('Kontrahent'),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-                SizedBox(
-                  width: 260,
-                  child: TextField(
-                    key: Key('movement-note-$id'),
-                    controller: _note,
-                    maxLength: PaLimits.movementNote,
-                    maxLengthEnforcement: MaxLengthEnforcement.none,
-                    inputFormatters: [RuneLimit(PaLimits.movementNote)],
-                    buildCounter: nearLimitCounter,
-                    decoration: deco('Notatka'),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-              ],
-            ),
+            if (compact)
+              for (final f in fields)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: f)
+            else
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: fields,
+              ),
             if (s != null && (s.place.isNotEmpty || suggested != null))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -443,61 +619,36 @@ class _MovementFormState extends State<MovementForm> {
                 ),
               ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                if (!transfer)
-                  Flexible(
-                    child: CheckboxListTile(
-                      key: Key('movement-remember-$id'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _remember,
-                      onChanged: _category == null || _rememberFor == null
-                          ? null
-                          : (v) => setState(() => _remember = v ?? false),
-                      title: Text(
-                        _rememberFor == null
-                            ? 'Zapamiętaj kategorię (wpisz kontrahenta)'
-                            : 'Zapamiętaj kategorię ${_rememberFor!}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
-                    ),
-                  ),
-                if (widget.onDelete != null)
-                  TextButton(
-                    key: Key('movement-delete-$id'),
-                    onPressed: _busy ? null : () => _run(widget.onDelete!),
-                    child: const Text('Usuń'),
-                  ),
-                if (widget.onDuplicate != null) ...[
-                  const SizedBox(width: 4),
-                  OutlinedButton(
-                    key: Key('movement-duplicate-$id'),
-                    onPressed: _busy ? null : () => _run(widget.onDuplicate!),
-                    child: const Text('Duplikat'),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                FilledButton(
-                  key: Key('movement-save-$id'),
-                  onPressed: _busy ? null : _save,
-                  child: Text(m == null ? 'Dodaj' : 'Zapisz'),
+            if (compact) ...[
+              ?remember,
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: error,
                 ),
-              ],
-            ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: buttons.reversed.toList(),
+              ),
+            ] else
+              Row(
+                children: [
+                  if (remember != null)
+                    Flexible(child: remember)
+                  else
+                    const Spacer(),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: error,
+                    ),
+                  for (final (i, b) in buttons.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    b,
+                  ],
+                ],
+              ),
           ],
         ),
       ),

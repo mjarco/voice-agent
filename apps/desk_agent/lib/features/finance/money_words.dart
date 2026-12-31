@@ -34,6 +34,24 @@ String dayKeyName(String key) {
   return d == null ? key : day(d);
 }
 
+const _weekdays = [
+  'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', //
+  'niedziela',
+];
+
+const _ofMonths = [
+  'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', //
+  'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia',
+];
+
+/// "2026-12-30" → "środa 30 grudnia".
+String dayHeading(String key) {
+  final d = DateTime.tryParse(key);
+  return d == null
+      ? key
+      : '${_weekdays[d.weekday - 1]} ${d.day} ${_ofMonths[d.month - 1]}';
+}
+
 /// "1 ruch", "3 ruchy", "12 ruchów".
 String movementsCount(int n) => '$n ${_plural(n, 'ruch', 'ruchy', 'ruchów')}';
 
