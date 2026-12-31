@@ -7,6 +7,7 @@ import 'package:pa_core/core/network/nature_port.dart';
 
 import 'package:desk_agent/core/nature/nature_providers.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
+import 'package:desk_agent/features/common/signals.dart';
 
 // What kind of thing a commitment or a matter is, and how much it matters
 // (P4): a mark on every row that changes in one move, and on the page the
@@ -187,7 +188,12 @@ class NatureEditor extends StatelessWidget {
     required this.onImportance,
     required this.onAnswer,
     this.inForm = false,
+    this.buttons = false,
   });
+
+  /// Every choice on a button, a kind's with its icon and colour (Z13), in
+  /// place of the two lines to open.
+  final bool buttons;
 
   final NatureWords words;
   final Nature? nature;
@@ -269,28 +275,65 @@ class NatureEditor extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            select(
-              'kind',
-              'Rodzaj',
-              [for (final k in words.kinds) (k.kind, k.label)],
-              n.kind,
-              n.kindGuessed,
-              onKind,
-            ),
-            select(
-              'importance',
-              'Ważność',
-              words.importances,
-              n.importance,
-              n.importanceGuessed,
-              onImportance,
-            ),
-          ],
-        ),
+        if (buttons) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final k in words.kinds)
+                ChoiceChip(
+                  key: Key('nature-choice-${k.kind}'),
+                  avatar: Icon(
+                    kindIcon(k.kind),
+                    size: 18,
+                    color: kindColor(context, k.kind),
+                  ),
+                  showCheckmark: false,
+                  label: Text(k.label),
+                  selected: n.kind == k.kind,
+                  onSelected: (_) => onKind(k.kind),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Ważność', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (value, label) in words.importances)
+                ChoiceChip(
+                  key: Key('nature-choice-$value'),
+                  label: Text(label),
+                  selected: n.importance == value,
+                  onSelected: (_) => onImportance(value),
+                ),
+            ],
+          ),
+        ] else
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              select(
+                'kind',
+                'Rodzaj',
+                [for (final k in words.kinds) (k.kind, k.label)],
+                n.kind,
+                n.kindGuessed,
+                onKind,
+              ),
+              select(
+                'importance',
+                'Ważność',
+                words.importances,
+                n.importance,
+                n.importanceGuessed,
+                onImportance,
+              ),
+            ],
+          ),
         if (n.needsDate)
           Padding(
             padding: const EdgeInsets.only(top: 8),

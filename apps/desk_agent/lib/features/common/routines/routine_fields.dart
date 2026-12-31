@@ -101,10 +101,15 @@ class RoutineTermFields extends StatefulWidget {
     required this.today,
     required this.marked,
     required this.onChanged,
+    this.days = false,
   });
 
   final RoutineDraft draft;
   final DateTime today;
+
+  /// For a new one (Z13): the nearest days to pick in one move, in place of
+  /// the bare choice of its type.
+  final bool days;
 
   /// The field the save refused.
   final RoutineFormField? marked;
@@ -144,15 +149,18 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SegmentedButton<RoutineKind>(
-          key: const Key('routine-kind'),
-          segments: [
-            for (final k in RoutineKind.values)
-              ButtonSegment(value: k, label: Text(kindLabel(k))),
-          ],
-          selected: {_draft.type},
-          onSelectionChanged: (s) => _change(() => _draft.type = s.first),
-        ),
+        if (widget.days)
+          _nearDays()
+        else
+          SegmentedButton<RoutineKind>(
+            key: const Key('routine-kind'),
+            segments: [
+              for (final k in RoutineKind.values)
+                ButtonSegment(value: k, label: Text(kindLabel(k))),
+            ],
+            selected: {_draft.type},
+            onSelectionChanged: (s) => _change(() => _draft.type = s.first),
+          ),
         const SizedBox(height: 16),
         ...switch (_draft.type) {
           RoutineKind.recurring => _recurring(theme, deco),
@@ -190,6 +198,54 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
                 onPressed: () => _change(() => _draft.time = null),
               ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _nearDays() {
+    final today = widget.today;
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final due = _draft.type == RoutineKind.oneOff ? _draft.dueOn : null;
+    void on(DateTime day) => _change(() {
+      _draft
+        ..type = RoutineKind.oneOff
+        ..dueOn = day;
+    });
+    Widget chip(String key, String label, bool chosen, VoidCallback pick) =>
+        ChoiceChip(
+          key: Key('routine-when-$key'),
+          label: Text(label),
+          selected: chosen,
+          onSelected: (_) => pick(),
+        );
+    return Wrap(
+      key: const Key('routine-kind'),
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        chip(
+          'someday',
+          'Kiedyś',
+          _draft.type == RoutineKind.someday,
+          () => _change(() => _draft.type = RoutineKind.someday),
+        ),
+        chip('today', 'Dziś', due == today, () => on(today)),
+        chip('tomorrow', 'Jutro', due == tomorrow, () => on(tomorrow)),
+        chip(
+          'day',
+          'Dzień…',
+          _draft.type == RoutineKind.oneOff && due != today && due != tomorrow,
+          () async {
+            final day = await _pickDay(_draft.dueOn);
+            if (day != null) on(day);
+          },
+        ),
+        chip(
+          'recurring',
+          'Powtarzaj',
+          _draft.type == RoutineKind.recurring,
+          () => _change(() => _draft.type = RoutineKind.recurring),
         ),
       ],
     );
@@ -343,10 +399,12 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
   }
 
   List<Widget> _oneOff(RoutineFormField? marked) => [
-    Row(
+    // The window goes under the day where there is little room.
+    Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
       children: [
         const Text('Dzień'),
-        const SizedBox(width: 12),
         OutlinedButton(
           key: const Key('routine-due-on'),
           style: marked == RoutineFormField.dueOn
@@ -366,7 +424,6 @@ class _RoutineTermFieldsState extends State<RoutineTermFields> {
             _draft.dueOn == null ? 'wybierz' : formatRoutineDay(_draft.dueOn!),
           ),
         ),
-        const SizedBox(width: 16),
         DropdownButton<TimeWindow>(
           key: const Key('routine-window'),
           value: _draft.dueWindow,

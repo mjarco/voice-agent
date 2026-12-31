@@ -15,6 +15,8 @@ import 'package:desk_agent/features/charts/charts_screen.dart';
 final _today = DateTime(2026, 12, 26);
 
 class FakeMetrics implements MetricsRepository {
+  /// Leaves out the main metric.
+  bool onlyRare = false;
   final ranges = <int>[];
   final days = <DateTime>[];
   final mutes = <(String, bool)>[];
@@ -44,7 +46,7 @@ class FakeMetrics implements MetricsRepository {
           const MutedDevice(subject: 'sw', name: 'Przełącznik'),
       ],
       metrics: [
-        Metric(
+        if (!onlyRare) Metric(
           key: 'steps',
           unit: 'steps',
           bucket: 'day',
@@ -167,11 +169,21 @@ Future<FakeMetrics> _pump(WidgetTester tester, {FakeMetrics? fake}) async {
   return repo;
 }
 
+/// The rarer charts and the table stand under a fold.
+Future<void> _openRest(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('fold-charts-rest')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('headlines, charts and yesterday; a metric the app does not '
       'know is left out', (tester) async {
     final repo = await _pump(tester);
     expect(repo.ranges, [90]);
+    // The tile says how it stands against the usual range.
+    expect(find.text('3\u00a0745 · w normie'), findsOneWidget);
+    expect(find.byKey(const Key('chart-hours')), findsNothing);
+    await _openRest(tester);
     expect(find.text('3\u00a0745'), findsOneWidget);
     expect(find.textContaining('1\u00a0572 mniej niż zwykle'), findsOneWidget);
     expect(find.text('25 h'), findsOneWidget);
@@ -186,6 +198,14 @@ void main() {
     expect(find.textContaining('Od północy do północy: Sen 7 h 20 min · Dom 15 h'), findsOneWidget);
     // The cost's usual is a day's share of 30.
     expect(find.text('0,32 \$'), findsOneWidget);
+  });
+
+  testWidgets('with no main metric nothing is folded: the cards say their '
+      'numbers', (tester) async {
+    await _pump(tester, fake: FakeMetrics()..onlyRare = true);
+    expect(find.byKey(const Key('chart-model_cost')), findsOneWidget);
+    expect(find.text('2,08 \$'), findsOneWidget);
+    expect(find.textContaining('mniej niż zwykle'), findsOneWidget);
   });
 
   testWidgets('hovering a chart says the day, clicking opens it', (
@@ -274,6 +294,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
+    await _openRest(tester);
     expect(find.text('Tydzień od'), findsNothing);
     await tester.tap(find.byKey(const Key('charts-table')));
     await tester.pumpAndSettle();

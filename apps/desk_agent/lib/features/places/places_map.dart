@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pa_core/features/places/domain/place.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/common/store_kinds.dart';
 import 'package:desk_agent/features/places/place_editor.dart';
 
 /// Poland, as the web's map opens when there is nothing to fit.
@@ -11,6 +13,22 @@ const placesMapHome = LatLng(52.07, 19.48);
 /// The place in the form: a colour that stands out on OpenStreetMap's light
 /// tiles in either theme (A16 D3).
 const draftColor = Color(0xFFE65100);
+
+/// The icon and the colour of a saved place, on the map and in the list
+/// (Z13): of its first kind of shop, or home's; plain for any other.
+({IconData icon, Color color}) placeLook(BuildContext context, Place p) {
+  final type = p.storeTypes.firstOrNull;
+  if (type != null) return storeLook(context, type);
+  final home = p.tags.any(
+    (t) => const {'home', 'dom'}.contains(t.toLowerCase()),
+  );
+  return (
+    icon: home ? Icons.home_outlined : Icons.place_outlined,
+    color: home
+        ? kindColor(context, 'ongoing')
+        : Theme.of(context).colorScheme.primary,
+  );
+}
 
 /// From this zoom a saved place is named on the map; below it, where the
 /// names would pile up, it is a dot (A16 D3).
@@ -43,7 +61,6 @@ class PlacesMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final d = draft;
     final dLat = d?.latitude;
     final dLon = d?.longitude;
@@ -84,8 +101,8 @@ class PlacesMap extends StatelessWidget {
                 point: LatLng(p.latitude, p.longitude),
                 radius: p.radiusM.toDouble(),
                 useRadiusInMeter: true,
-                color: scheme.primary.withValues(alpha: 0.15),
-                borderColor: scheme.primary,
+                color: placeLook(context, p).color.withValues(alpha: 0.15),
+                borderColor: placeLook(context, p).color,
                 borderStrokeWidth: 2,
               ),
             if (draftPoint != null)
@@ -130,7 +147,6 @@ class _SavedMarks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = MapCamera.of(context).zoom >= placesLabelZoom;
-    final scheme = Theme.of(context).colorScheme;
     return MarkerLayer(
       markers: [
         for (final p in places)
@@ -150,7 +166,7 @@ class _SavedMarks extends StatelessWidget {
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.primary,
+                        color: placeLook(context, p).color,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),

@@ -2,6 +2,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -302,5 +303,38 @@ void main() {
     container.read(pinPaneProvider.notifier).state = other;
     await t.pumpAndSettle();
     expect(container.read(pinPaneProvider), same(other));
+  });
+
+  testWidgets('the open pin stands beside the list, its boxes counted; a form '
+      'typed in stays as the window narrows (Z13)', (t) async {
+    t.view.physicalSize = const Size(1300, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final day = DateTime.utc(2026, 12, 20, 12);
+    final repo = FakePinsRepository([
+      PinDetail(
+        recordId: 'r9',
+        pinName: 'Na wyjazd',
+        text: 'Spakować:\n- [x] bilety\n- [ ] ładowarka\n- [ ] kurtka',
+        createdAt: day,
+      ),
+    ]);
+    await t.pumpWidget(await _host(apiBaseUrl: url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('pin-row-r9')));
+    await t.pumpAndSettle();
+    expect(find.text('1 z 3'), findsOneWidget);
+    expect(find.text('przypięte 2026-12-20'), findsOneWidget);
+    expect(t.getTopLeft(find.byKey(const Key('pin-edit'))).dx,
+        greaterThan(t.getTopRight(find.byKey(const Key('pin-row-r9'))).dx));
+
+    await t.tap(find.byKey(const Key('pins-new')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('pin-form-text')), 'pół myśli');
+    t.view.physicalSize = const Size(800, 800);
+    await t.pumpAndSettle();
+    expect(find.text('pół myśli'), findsOneWidget);
+    await t.pump(PinForm.proposalDelay);
+    await t.pumpAndSettle();
   });
 }

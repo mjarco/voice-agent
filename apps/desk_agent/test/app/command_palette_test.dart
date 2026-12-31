@@ -8,6 +8,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/command_palette.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
@@ -84,11 +85,11 @@ Future<void> palette(WidgetTester t, String query) async {
 }
 
 List<String> shownLabels(WidgetTester t) => [
-      for (final tile in t.widgetList<ListTile>(find.descendant(
+      for (final row in t.widgetList<SignalRow>(find.descendant(
         of: find.byKey(const Key('command-palette')),
-        matching: find.byType(ListTile),
+        matching: find.byType(SignalRow),
       )))
-        (tile.title! as Text).data!,
+        row.title,
     ];
 
 void main() {
@@ -112,6 +113,56 @@ void main() {
       expect(filterPalette([e('Nowa rutyna'), e('Rutyny')], 'ruty now')
           .map((x) => x.label), ['Nowa rutyna']);
     });
+  });
+
+  test('groups stand by their best hit, a key is no part of the group', () {
+    PaletteEntry e(String label, String kind) => PaletteEntry(label, kind, () {});
+    final all = [
+      e('Nowa', 'Tutaj · ⌘N'),
+      e('Remont', 'Sprawa'),
+      e('Odśwież', 'Tutaj'),
+    ];
+    expect(groupPalette(all).map((x) => x.label), ['Nowa', 'Odśwież', 'Remont']);
+    expect(all.first.keys, '⌘N');
+  });
+
+  testWidgets('↓ keeps the highlighted row in view, across the headings', (
+    t,
+  ) async {
+    await pumpApp(t);
+    await palette(t, '');
+    final list = find.descendant(
+      of: find.byKey(const Key('command-palette')),
+      matching: find.byType(ListView),
+    );
+    for (var i = 1; i <= 12; i++) {
+      await press(t, LogicalKeyboardKey.arrowDown);
+      final row = t.getRect(find.byKey(Key('palette-$i')));
+      final view = t.getRect(list);
+      expect(row.top, greaterThanOrEqualTo(view.top - .5));
+      expect(row.bottom, lessThanOrEqualTo(view.bottom + .5));
+    }
+  });
+
+  testWidgets('the buttons of a box beside a list are not offered', (t) async {
+    await pumpApp(t);
+    await openPage(
+      t,
+      Scaffold(
+        body: Column(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('Strony')),
+            Card(
+              key: const Key('talk-beside'),
+              child: TextButton(onPressed: () {}, child: const Text('Dodaj')),
+            ),
+          ],
+        ),
+      ),
+    );
+    await palette(t, '');
+    expect(shownLabels(t), contains('Strony'));
+    expect(shownLabels(t), isNot(contains('Dodaj')));
   });
 
   testWidgets('a section by name: Enter switches to it', (t) async {

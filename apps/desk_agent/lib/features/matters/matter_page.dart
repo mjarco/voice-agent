@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 import 'package:pa_core/core/models/opened.dart';
@@ -11,6 +10,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
@@ -125,9 +125,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   final _rightScroll = ScrollController();
 
-  /// The row last clicked and when, for a double click. Counted here, as a
-  /// double-tap recognizer would hold back every single click.
-  (String, DateTime)? _clicked;
+  final _clicks = RowClicks();
 
   void _cursorMoved() {
     final id = _scopeKey.currentState?.list.cursorId;
@@ -199,20 +197,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// there; a second one opens it. Enter on a row that has the keyboard's
   /// focus comes here too, and opens.
   void _tap(String id, VoidCallback open) {
-    final now = DateTime.now();
-    final clicked = _clicked;
-    _clicked = (id, now);
-    final keys = HardwareKeyboard.instance.logicalKeysPressed;
-    if (!_twoColumns ||
-        // ⌘-click: in a new tab (Z2 D10).
-        HardwareKeyboard.instance.isMetaPressed ||
-        keys.contains(LogicalKeyboardKey.enter) ||
-        keys.contains(LogicalKeyboardKey.numpadEnter) ||
-        keys.contains(LogicalKeyboardKey.space) ||
-        (clicked != null &&
-            clicked.$1 == id &&
-            now.difference(clicked.$2).inMilliseconds < 500)) {
-      _clicked = null;
+    if (!_twoColumns || _clicks.opens(id)) {
       open();
       return;
     }
@@ -304,7 +289,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               ),
               onOpen: () => _openRoutine(routineId),
               onClose: close,
-              child: editor.body(context, whole: false),
+              child: editor.body(context),
             ),
             ),
           ),
@@ -559,6 +544,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         // Once sent, a box built again (a refresh) does not send it again.
         onFirstSent: () => _boxStart = null,
         onNewTalk: () => _showInBox(null),
+        text: ref.read(
+          panelTextProvider(
+            'matter:$_id:${_boxConversation?.conversationId ?? ''}',
+          ),
+        ),
       ),
       key: _chatKey,
     );

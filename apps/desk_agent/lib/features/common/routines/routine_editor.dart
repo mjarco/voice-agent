@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart' show SubmitScope;
+import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/models/routine.dart';
@@ -20,6 +21,13 @@ import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
+
+typedef _Detail = ({
+  Routine routine,
+  List<RoutineOccurrence> ticks,
+  List<Postponement> moves,
+});
 
 /// A task or a routine edited in place (Z8, Z10): its unsaved text, its save
 /// and what can be done with it, for its page and for the preview on a
@@ -495,263 +503,407 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
 
   bool _marked(RoutineFormField field) => _invalid == field;
 
-  /// Everything of the task under its name, in the owner's order (Z10): what
-  /// to do with it, what moved, then what it is. [whole] adds its files and
-  /// its history, which a preview leaves to the page.
-  Widget body(BuildContext context, {bool whole = true}) {
-    final detail = ref.watch(routineDetailProvider(routineId));
-    return detail.when(
-      // Read again after a word on a row, the page stays.
-      skipLoadingOnReload: true,
-      // Nor does it go with unsaved text on it when a read fails.
-      skipError: _draft.dirty,
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => SectionError(
-        message: '$e',
-        onRetry: () => ref.invalidate(routineDetailProvider(routineId)),
-      ),
-      data: (d) => _content(context, d.routine, d.ticks, d.moves, whole),
+  /// Everything of the task under its name for the preview on a matter's page,
+  /// in the owner's order (Z10): what to do with it, what moved, then what it
+  /// is. Its files and its history are left to the page.
+  Widget body(BuildContext context) => _read(context, (d) {
+    final r = d.routine;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _actions(r),
+        _progress(),
+        if (r.moved case final m?) MovedLine(m),
+        const SizedBox(height: 16),
+        ..._term(context, r, whole: false),
+        ..._description(r),
+        ..._steps(r),
+      ],
+    );
+  });
+
+  /// The task's page (Z13): four facts on top; the task itself on the left,
+  /// its term, the talk about it ([chat]) and its history on the right.
+  Widget page(BuildContext context, {Widget? chat}) => _read(context, (d) {
+    final r = d.routine;
+    final theme = Theme.of(context);
+    // Each part keeps its state (what is typed) when the window narrows and
+    // the two columns become one.
+    Widget kept(String part, Widget child) => KeyedSubtree(
+      key: _parts.putIfAbsent(part, () => GlobalKey(debugLabel: part)),
+      child: child,
+    );
+    return SignalColumns(
+      rightFlex: 13,
+      top: [_tiles(context, r)],
+      left: [
+        kept(
+          'task',
+          SignalCard(
+            color: kindColor(context, r.nature?.kind ?? ''),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (editable) ...[
+                  nameField(context, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                ],
+                _actions(r, filled: true),
+                _progress(),
+                const SizedBox(height: 16),
+                ..._description(r),
+                ..._steps(r),
+              ],
+            ),
+          ),
+        ),
+        // Its folder in matters (F5), inside its matter's when it has
+        // one, else in _loose.
+        kept('files', OwnerFilesCard(owner: CommitmentFilesOwner(routineId))),
+      ],
+      right: [
+        kept(
+          'term',
+          SectionCard(
+            icon: Icons.edit_calendar_outlined,
+            title: 'Termin i powtarzanie',
+            children: [
+              const SizedBox(height: 8),
+              ..._term(context, r, whole: true),
+            ],
+          ),
+        ),
+        if (chat != null)
+          kept(
+            'chat',
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              // Its field is in sight in a window of the default size.
+              child: SizedBox(
+                height: MediaQuery.textScalerOf(context)
+                    .scale(330)
+                    .clamp(330, 420)
+                    .toDouble(),
+                child: chat,
+              ),
+            ),
+          ),
+        kept('history', _history(d)),
+      ],
+    );
+  });
+
+  final _parts = <String, GlobalKey>{};
+
+  Widget _read(
+    BuildContext context,
+    Widget Function(_Detail d) content,
+  ) => ref
+      .watch(routineDetailProvider(routineId))
+      .when(
+        // Read again after a word on a row, the page stays.
+        skipLoadingOnReload: true,
+        // Nor does it go with unsaved text on it when a read fails.
+        skipError: _draft.dirty,
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => SectionError(
+          message: '$e',
+          onRetry: () => ref.invalidate(routineDetailProvider(routineId)),
+        ),
+        data: content,
+      );
+
+  Widget _tiles(BuildContext context, Routine r) {
+    final live = endBadgePl(r) == null && r.status == RoutineStatus.active;
+    final term = shortTermPl(r, _today);
+    final late = live
+        ? Lateness.ofNature(overdue: term.passed, nature: r.nature)
+        : Lateness.none;
+    final kind = r.nature?.kind ?? '';
+    final guessed = r.nature?.kindGuessed ?? false;
+    final done = r.steps.where((s) => s.done).length;
+    final counted = r.steps.any((s) => s.id != null);
+    final moved = r.moved;
+    return SignalTiles(
+      tiles: [
+        SignalTile(
+          key: const Key('routine-tile-term'),
+          icon: Icons.schedule,
+          label: 'Termin',
+          value: term.line,
+          tone: lateTone(late),
+        ),
+        SignalTile(
+          key: const Key('routine-tile-kind'),
+          icon: kindIcon(kind),
+          label: 'Rodzaj',
+          value: kind.isEmpty
+              ? 'nie podano'
+              : '${r.nature!.kindLabel}${guessed ? ' ?' : ''}',
+        ),
+        SignalTile(
+          key: const Key('routine-tile-steps'),
+          icon: Icons.checklist,
+          label: 'Kroki',
+          value: r.steps.isEmpty
+              ? 'bez kroków'
+              : counted
+              ? '$done z ${r.steps.length}'
+              : '${r.steps.length}',
+        ),
+        SignalTile(
+          key: const Key('routine-tile-moved'),
+          icon: Icons.trending_up,
+          label: 'Ruszone',
+          // PA's "ruszone wczoraj: …" under the tile's own word.
+          value: moved == null
+              ? 'nie w tym tygodniu'
+              : moved.line.replaceFirst(RegExp('^ruszone '), ''),
+          tone: moved == null ? SignalTone.none : SignalTone.moved,
+        ),
+      ],
     );
   }
 
-  Widget _content(
-    BuildContext context,
-    Routine r,
-    List<RoutineOccurrence> ticks,
-    List<Postponement> moves,
-    bool whole,
-  ) {
+  /// [filled] on the page: the first thing to do stands out.
+  Widget _actions(Routine r, {bool filled = false}) {
+    final live = endBadgePl(r) == null;
+    final done = filled ? FilledButton.icon : FilledButton.tonalIcon;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (_tickable(r)) ...[
+          done(
+            key: const Key('routine-done'),
+            onPressed: () => _resolve(r, OccurrenceStatus.done),
+            icon: const Icon(Icons.check),
+            label: const Text('Zrobione'),
+          ),
+          // PA's own triage is put off as a triage, not as a task.
+          if (!r.isTriage)
+            NotDoneButton(
+              key: const Key('routine-skip'),
+              routineId: r.id,
+              name: r.name,
+              kind: r.kind,
+              scheduledFor: r.isRecurring ? r.nextDue : r.dueOn,
+              labelled: true,
+              before: r.isRecurring ? null : settled,
+              onStored: widget.onStored,
+            ),
+        ],
+        if (live && r.status == RoutineStatus.active)
+          OutlinedButton.icon(
+            key: const Key('routine-pause'),
+            onPressed: () =>
+                _act((repo) => repo.pauseRoutine(routineId), 'Wstrzymana'),
+            icon: const Icon(Icons.pause),
+            label: const Text('Wstrzymaj'),
+          ),
+        if (live && r.status == RoutineStatus.paused)
+          OutlinedButton.icon(
+            key: const Key('routine-resume'),
+            onPressed: () =>
+                _act((repo) => repo.activateRoutine(routineId), 'Wznowiona'),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Wznów'),
+          ),
+        if (live && r.isRecurring)
+          OutlinedButton.icon(
+            key: const Key('routine-end'),
+            onPressed: () => _end(),
+            icon: const Icon(Icons.event_busy),
+            label: const Text('Zakończ…'),
+          ),
+        if (r.status != RoutineStatus.archived)
+          OutlinedButton.icon(
+            key: const Key('routine-archive'),
+            onPressed: () => _archive(r.name),
+            icon: const Icon(Icons.inventory_2_outlined),
+            label: const Text('Do archiwum'),
+          ),
+      ],
+    );
+  }
+
+  Widget _progress() =>
+      CommitmentProgressField(routineId: routineId, focusNode: _progressFocus);
+
+  /// When it is due and to what it belongs. [whole] on its page, which names
+  /// its matter also when that matter's page opened it.
+  List<Widget> _term(BuildContext context, Routine r, {required bool whole}) {
     final theme = Theme.of(context);
     // Taken now: the matter's page may close after this page is gone.
     final container = ProviderScope.containerOf(context, listen: false);
     final today = formatRoutineDay(ref.read(routinesClockProvider)());
     final badge = endBadgePl(r);
-    final live = badge == null;
-    final editable = this.editable;
-    final about = r.description ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (_tickable(r)) ...[
-              FilledButton.tonalIcon(
-                key: const Key('routine-done'),
-                onPressed: () => _resolve(r, OccurrenceStatus.done),
-                icon: const Icon(Icons.check),
-                label: const Text('Zrobione'),
-              ),
-              // PA's own triage is put off as a triage, not as a task.
-              if (!r.isTriage)
-                NotDoneButton(
-                  key: const Key('routine-skip'),
-                  routineId: r.id,
-                  name: r.name,
-                  kind: r.kind,
-                  scheduledFor: r.isRecurring ? r.nextDue : r.dueOn,
-                  labelled: true,
-                  before: r.isRecurring ? null : settled,
-                  onStored: widget.onStored,
-                ),
-            ],
-            if (live && r.status == RoutineStatus.active)
-              OutlinedButton.icon(
-                key: const Key('routine-pause'),
-                onPressed: () =>
-                    _act((repo) => repo.pauseRoutine(routineId), 'Wstrzymana'),
-                icon: const Icon(Icons.pause),
-                label: const Text('Wstrzymaj'),
-              ),
-            if (live && r.status == RoutineStatus.paused)
-              OutlinedButton.icon(
-                key: const Key('routine-resume'),
-                onPressed: () => _act(
-                  (repo) => repo.activateRoutine(routineId),
-                  'Wznowiona',
-                ),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Wznów'),
-              ),
-            if (live && r.isRecurring)
-              OutlinedButton.icon(
-                key: const Key('routine-end'),
-                onPressed: () => _end(),
-                icon: const Icon(Icons.event_busy),
-                label: const Text('Zakończ…'),
-              ),
-            if (r.status != RoutineStatus.archived)
-              OutlinedButton.icon(
-                key: const Key('routine-archive'),
-                onPressed: () => _archive(r.name),
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: const Text('Do archiwum'),
-              ),
-          ],
-        ),
-        CommitmentProgressField(
-          routineId: routineId,
-          focusNode: _progressFocus,
-        ),
-        if (r.moved case final m?) MovedLine(m),
-        const SizedBox(height: 16),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text(
-              describeRoutinePl(r, today: today),
-              style: theme.textTheme.titleMedium,
-            ),
-            if (editable)
-              TextButton(
-                key: const Key('routine-term'),
-                onPressed: () => setState(() => _termOpen = !_termOpen),
-                child: Text(_termOpen ? 'Zwiń termin' : 'Zmień termin'),
-              ),
-          ],
-        ),
-        if (editable && _termOpen)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: RoutineTermFields(
-              draft: _draft,
-              today: _today,
-              marked: _invalid,
-              onChanged: _changed,
-            ),
+    return [
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(
+            describeRoutinePl(r, today: today),
+            style: theme.textTheme.titleMedium,
           ),
-        const SizedBox(height: 4),
-        Text(
-          [
-            switch (r.status) {
-              RoutineStatus.active => 'aktywna',
-              RoutineStatus.paused => 'wstrzymana',
-              RoutineStatus.archived => 'w archiwum',
-              RoutineStatus.matterClosed => matterClosedLabel,
-            },
-            if (badge != null && r.status != RoutineStatus.archived) badge,
-            if (r.isRecurring)
-              r.missed == RoutineMissed.waits
-                  ? 'pominięty dzień czeka'
-                  : 'pominięty dzień przepada',
-            if (r.nextDue != null) 'następny: ${r.nextDue}',
-          ].join(' · '),
-          style: theme.textTheme.bodySmall,
-        ),
-        // Its matter, as a link to the matter's page with this task
-        // chosen; back to that page when it opened this one (A34 D3,
-        // the owner's "widok zobowiązania ze sprawy powinien
-        // przynajmniej do tej sprawy linkować").
-        if (r.matterId case final matterId?
-            when matterId.isNotEmpty &&
-                (whole || matterId != widget.fromMatterId))
-          Row(
-            children: [
-              Text('Sprawa:', style: theme.textTheme.bodySmall),
-              const SizedBox(width: 4),
-              Flexible(
-                child: CommitmentMatterLink(
-                  key: const Key('routine-matter'),
-                  matterId: matterId,
-                  matterTitle: r.matterTitle ?? '',
-                  taskId: routineId,
-                  onOpen: matterId == widget.fromMatterId
-                      ? () => Navigator.of(context).maybePop()
-                      : null,
-                  // The container, not this page's ref: the page may
-                  // be gone when the matter's page closes.
-                  onClosed: () =>
-                      container.invalidate(routineDetailProvider(routineId)),
-                ),
-              ),
-            ],
-          ),
-        // PA's own triage has no kind; an ended one needs none.
-        if (live && !r.isTriage)
-          NatureSection(
-            subject: NatureSubject.commitment,
-            id: r.id,
-            nature: r.nature,
-          )
-        else
-          const SizedBox(height: 16),
-        // An older personal-agent would drop it unsaid.
-        if (editable) ...[
-          if (_draft.base?.description != null)
-            RoutineDescriptionField(draft: _draft, onChanged: _changed),
-        ] else if (about.isNotEmpty)
-          SelectableText(about, key: const Key('routine-description-text')),
-        if (editable || r.steps.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          RoutineSteps(
-            routine: r,
-            live: live,
-            draft: editable ? _draft : null,
+          if (editable)
+            TextButton(
+              key: const Key('routine-term'),
+              onPressed: () => setState(() => _termOpen = !_termOpen),
+              child: Text(_termOpen ? 'Zwiń termin' : 'Zmień termin'),
+            ),
+        ],
+      ),
+      if (editable && _termOpen)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: RoutineTermFields(
+            draft: _draft,
+            today: _today,
+            marked: _invalid,
             onChanged: _changed,
           ),
-        ],
-        if (whole) ...[
-          const SizedBox(height: 24),
-          // Its folder in matters (F5), inside its matter's when it has
-          // one, else in _loose.
-          OwnerFilesCard(owner: CommitmentFilesOwner(routineId)),
-          const SizedBox(height: 8),
-          Text('Historia', style: theme.textTheme.titleSmall),
-          CommitmentProgressEntries(routineId: routineId),
-          if (ticks.isEmpty && moves.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Jeszcze nic nie odhaczono.'),
-            ),
-          for (final p in moves.take(30))
-            ListTile(
-              key: Key('postponement-${p.id}'),
-              dense: true,
-              leading: const Icon(Icons.edit_calendar_outlined),
-              title: Text('${p.from} → ${p.to}'),
-              subtitle: Text(
-                [
-                  'przełożone',
-                  if (p.why.line.isNotEmpty) p.why.line,
-                ].join(' · '),
+        ),
+      const SizedBox(height: 4),
+      Text(
+        [
+          switch (r.status) {
+            RoutineStatus.active => 'aktywna',
+            RoutineStatus.paused => 'wstrzymana',
+            RoutineStatus.archived => 'w archiwum',
+            RoutineStatus.matterClosed => matterClosedLabel,
+          },
+          if (badge != null && r.status != RoutineStatus.archived) badge,
+          if (r.isRecurring)
+            r.missed == RoutineMissed.waits
+                ? 'pominięty dzień czeka'
+                : 'pominięty dzień przepada',
+          if (r.nextDue != null) 'następny: ${r.nextDue}',
+        ].join(' · '),
+        style: theme.textTheme.bodySmall,
+      ),
+      // Its matter, as a link to the matter's page with this task
+      // chosen; back to that page when it opened this one (A34 D3,
+      // the owner's "widok zobowiązania ze sprawy powinien
+      // przynajmniej do tej sprawy linkować").
+      if (r.matterId case final matterId?
+          when matterId.isNotEmpty &&
+              (whole || matterId != widget.fromMatterId))
+        Row(
+          children: [
+            Text('Sprawa:', style: theme.textTheme.bodySmall),
+            const SizedBox(width: 4),
+            Flexible(
+              child: CommitmentMatterLink(
+                key: const Key('routine-matter'),
+                matterId: matterId,
+                matterTitle: r.matterTitle ?? '',
+                taskId: routineId,
+                onOpen: matterId == widget.fromMatterId
+                    ? () => Navigator.of(context).maybePop()
+                    : null,
+                // The container, not this page's ref: the page may
+                // be gone when the matter's page closes.
+                onClosed: () =>
+                    container.invalidate(routineDetailProvider(routineId)),
               ),
             ),
-          for (final t in ticks.take(30))
-            ListTile(
-              dense: true,
-              leading: Icon(
-                t.status == OccurrenceStatus.skipped
-                    ? Icons.remove_circle_outline
-                    : Icons.check_circle_outline,
-              ),
-              title: Text(t.scheduledFor),
-              subtitle: Text(
-                [
-                  t.status == OccurrenceStatus.done
-                      ? 'zrobione'
-                      : r.isRecurring
-                      ? 'pominięte'
-                      : 'odpuszczone',
-                  if (t.why.line.isNotEmpty) t.why.line,
-                ].join(' · '),
-              ),
-              trailing: TextButton(
-                key: Key('tick-undo-${t.scheduledFor}'),
-                // A recurring routine's tick of its day; any other's only
-                // tick (as the phone).
-                onPressed: () => _act(
-                  (repo) => repo.unresolve(
-                    routineId,
-                    scheduledFor: r.isRecurring ? t.scheduledFor : null,
-                  ),
-                  'Cofnięte: ${t.scheduledFor}',
+          ],
+        ),
+      // PA's own triage has no kind; an ended one needs none.
+      if (badge == null && !r.isTriage)
+        NatureSection(
+          subject: NatureSubject.commitment,
+          id: r.id,
+          nature: r.nature,
+        )
+      else
+        const SizedBox(height: 16),
+    ];
+  }
+
+  List<Widget> _description(Routine r) {
+    final about = r.description ?? '';
+    return [
+      // An older personal-agent would drop it unsaid.
+      if (editable) ...[
+        if (_draft.base?.description != null)
+          RoutineDescriptionField(draft: _draft, onChanged: _changed),
+      ] else if (about.isNotEmpty)
+        SelectableText(about, key: const Key('routine-description-text')),
+    ];
+  }
+
+  List<Widget> _steps(Routine r) => [
+    if (editable || r.steps.isNotEmpty) ...[
+      const SizedBox(height: 16),
+      RoutineSteps(
+        routine: r,
+        live: endBadgePl(r) == null,
+        draft: editable ? _draft : null,
+        onChanged: _changed,
+      ),
+    ],
+  ];
+
+  Widget _history(_Detail d) {
+    final r = d.routine;
+    final ticks = d.ticks;
+    final moves = d.moves;
+    return SectionCard(
+      icon: Icons.history,
+      title: 'Historia',
+      children: [
+        CommitmentProgressEntries(routineId: routineId),
+        if (ticks.isEmpty && moves.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Jeszcze nic nie odhaczono.'),
+          ),
+        for (final p in moves.take(30))
+          ListTile(
+            key: Key('postponement-${p.id}'),
+            dense: true,
+            leading: const Icon(Icons.edit_calendar_outlined),
+            title: Text('${p.from} → ${p.to}'),
+            subtitle: Text(
+              ['przełożone', if (p.why.line.isNotEmpty) p.why.line].join(' · '),
+            ),
+          ),
+        for (final t in ticks.take(30))
+          ListTile(
+            dense: true,
+            leading: Icon(
+              t.status == OccurrenceStatus.skipped
+                  ? Icons.remove_circle_outline
+                  : Icons.check_circle_outline,
+            ),
+            title: Text(t.scheduledFor),
+            subtitle: Text(
+              [
+                t.status == OccurrenceStatus.done
+                    ? 'zrobione'
+                    : r.isRecurring
+                    ? 'pominięte'
+                    : 'odpuszczone',
+                if (t.why.line.isNotEmpty) t.why.line,
+              ].join(' · '),
+            ),
+            trailing: TextButton(
+              key: Key('tick-undo-${t.scheduledFor}'),
+              // A recurring routine's tick of its day; any other's only
+              // tick (as the phone).
+              onPressed: () => _act(
+                (repo) => repo.unresolve(
+                  routineId,
+                  scheduledFor: r.isRecurring ? t.scheduledFor : null,
                 ),
-                child: const Text('Cofnij'),
+                'Cofnięte: ${t.scheduledFor}',
               ),
+              child: const Text('Cofnij'),
             ),
-        ],
+          ),
       ],
     );
   }

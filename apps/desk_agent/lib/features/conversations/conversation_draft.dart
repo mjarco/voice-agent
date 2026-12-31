@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
@@ -5,6 +6,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/matters/data/api_matters_repository.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/features/conversations/conversations_providers.dart';
 
 /// A conversation the owner opens but has not started (A15 D1): the subject it
 /// will be held in, and the matter's title for its header. Its first message
@@ -69,3 +71,38 @@ final conversationMattersProvider =
             m,
       ];
     });
+
+/// What a talk is held on, for its row and the thread beside it (Z13): the
+/// matter's name, "Jedzenie", or its first words when it is on anything.
+String talkName(Conversation c) {
+  final matter = c.matterTitle?.trim() ?? '';
+  if (c.onMatter && matter.isNotEmpty) return matter;
+  if (c.subject == 'diet') return 'Jedzenie';
+  return conversationTitle(c);
+}
+
+/// The line under [talkName]: the kind of talk, and its first words when the
+/// name does not say them.
+String talkLine(Conversation c) {
+  final title = conversationTitle(c);
+  final said = (c.firstMessagePreview ?? '').trim().isNotEmpty;
+  return [
+    if (c.subject == 'matter') 'Sprawa' else if (c.subject != 'diet') 'Ogólna',
+    if (c.channel == 'voice') 'głosem',
+    if (said && talkName(c) != title) title,
+  ].join(' · ');
+}
+
+/// The kind of signal a talk is drawn with: a matter's, food's, any other's.
+String talkKind(Conversation c) => switch (c.subject) {
+  'matter' => 'errand',
+  'diet' => 'ongoing',
+  _ => '',
+};
+
+IconData talkIcon(Conversation c) => switch (c.subject) {
+  'matter' => Icons.topic_outlined,
+  'diet' => Icons.restaurant_outlined,
+  _ when c.channel == 'voice' => Icons.mic_none,
+  _ => Icons.forum_outlined,
+};

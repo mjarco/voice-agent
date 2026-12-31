@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/features/finance/domain/gem.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/finance/finance_providers.dart';
+import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 
 import 'fake_money.dart';
+
+/// Chooses the movement [id] in the list of Do doprecyzowania.
+Future<void> choose(WidgetTester tester, int id) async {
+  await tester.tap(find.byKey(Key('clarify-row-$id')));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('Do doprecyzowania', () {
@@ -15,20 +25,17 @@ void main() {
       tester,
     ) async {
       await pumpFinance(tester, view: FinanceView.clarify);
-      expect(find.text('Do doprecyzowania (2)'), findsOneWidget);
+      expect(find.text('Do doprecyzowania 2'), findsOneWidget);
       expect(find.text('Bank X: 123,45 PLN karta zbliżeniowa'), findsOneWidget);
       expect(find.text('−123,45\u00a0zł'), findsOneWidget);
       expect(
         find.textContaining('kategoria', findRichText: true),
         findsWidgets,
       );
-      expect(
-        find.textContaining(
-          'nieznane konto docelowe „Inne konto”',
-          findRichText: true,
-        ),
-        findsOneWidget,
-      );
+      // The first question, beside the list of both.
+      expect(find.text('1 z 2'), findsOneWidget);
+      expect(find.text('Jaka to kategoria?'), findsNWidgets(2));
+      expect(find.text('Na które konto?'), findsOneWidget);
       // The place's category is picked already.
       final menu = tester.widget<DropdownMenu<int>>(
         find.byKey(const Key('movement-category-21-expense')),
@@ -36,6 +43,15 @@ void main() {
       expect(menu.initialSelection, 11);
       expect(
         find.textContaining('Telefon był w: Stacja Y · podpowiedź: Paliwo'),
+        findsOneWidget,
+      );
+      await choose(tester, 22);
+      expect(find.text('2 z 2'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'nieznane konto docelowe „Inne konto”',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
     });
@@ -63,9 +79,10 @@ void main() {
         'note': '',
         'remember': true,
       });
-      // Settled: it leaves the list.
+      // Settled: it leaves the list, and the next one comes.
       expect(find.text('Bank X: 123,45 PLN karta zbliżeniowa'), findsNothing);
-      expect(find.text('Do doprecyzowania (1)'), findsOneWidget);
+      expect(find.byKey(const Key('movement-save-22')), findsOneWidget);
+      expect(find.text('Do doprecyzowania 1'), findsOneWidget);
     });
 
     testWidgets('a category picked from the list; income lists income', (
@@ -73,6 +90,7 @@ void main() {
     ) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       await tester.tap(find.byKey(const Key('movement-category-22-income')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pensja').hitTestable().first);
@@ -156,7 +174,11 @@ void main() {
       );
       final money = FakeMoney()..clarifyList = [came, out];
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      // Each row says the pair; the question shows its two halves.
       expect(find.textContaining('Główne → Skarbonka'), findsNWidgets(2));
+      expect(find.text('Czy to przelew własny?'), findsOneWidget);
+      expect(find.text('−250,00\u00a0zł'), findsOneWidget);
+      await choose(tester, 31);
       await tester.tap(find.byKey(const Key('movement-join-31')));
       await tester.pumpAndSettle();
       expect(money.joined, ['31+32']);
@@ -196,6 +218,7 @@ void main() {
         'side', (tester) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('movement-kind-22')),
@@ -214,6 +237,7 @@ void main() {
         'account again; the menus show what is saved', (tester) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await choose(tester, 22);
       Future<void> kind(String label) async {
         await tester.tap(
           find.descendant(
@@ -250,6 +274,59 @@ void main() {
       expect(money.corrected.single.$2['account_id'], 1);
     });
 
+    testWidgets('another question asks about what is typed; Zapisz there '
+        'saves it and goes on', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      await tester.enterText(
+        find.byKey(const Key('movement-note-21')),
+        'nie zapisane',
+      );
+      await choose(tester, 22);
+      expect(find.byKey(const Key('movement-unsaved')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('movement-unsaved-save')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['note'], 'nie zapisane');
+      expect(find.byKey(const Key('movement-note-22')), findsOneWidget);
+      expect(find.byKey(const Key('clarify-row-21')), findsNothing);
+    });
+
+    testWidgets('a narrow page has a card for each; what is typed stays both '
+        'ways', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.clarify, money: money);
+      String note(int id) => tester
+          .widget<TextField>(find.byKey(Key('movement-note-$id')))
+          .controller!
+          .text;
+      Future<void> width(double w) async {
+        tester.view.physicalSize = Size(w, 3000);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(
+        find.byKey(const Key('movement-note-21')),
+        'pierwszy',
+      );
+      await width(800);
+      expect(find.byKey(const Key('clarify-question')), findsNothing);
+      expect(note(21), 'pierwszy');
+      await tester.enterText(
+        find.byKey(const Key('movement-note-22')),
+        'drugi',
+      );
+      await tester.pumpAndSettle();
+      // Two texts, one place beside the list: the cards stay.
+      await width(1280);
+      expect(find.byKey(const Key('clarify-question')), findsNothing);
+      expect([note(21), note(22)], ['pierwszy', 'drugi']);
+      await tester.tap(find.byKey(const Key('movement-save-22')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['note'], 'drugi');
+      expect(find.byKey(const Key('clarify-question')), findsOneWidget);
+      expect(note(21), 'pierwszy');
+    });
+
     testWidgets('nothing open', (tester) async {
       final money = FakeMoney()..clarifyList = [];
       await pumpFinance(tester, view: FinanceView.clarify, money: money);
@@ -270,7 +347,14 @@ void main() {
       expect(find.byKey(const Key('movement-row-23')), findsOneWidget);
       expect(find.text('Główne → Skarbonka'), findsOneWidget);
       expect(find.text('do ustalenia'), findsNWidgets(2));
-      expect(find.text('Potwierdzony'), findsOneWidget);
+      expect(find.textContaining('potwierdzony'), findsOneWidget);
+      // By day, each with its sum: the transfer's day has none.
+      expect(find.text('niedziela 20 grudnia'), findsOneWidget);
+      // The day's sum and the row.
+      expect(find.text(signedZl(-123.45)), findsNWidgets(2));
+      expect(find.text('piątek 18 grudnia'), findsOneWidget);
+      expect(find.text(signedZl(3000)), findsWidgets);
+      expect(find.text('czwartek 10 grudnia'), findsOneWidget);
 
       await tester.tap(find.text('Potwierdź 1 ruch bez wątpliwości'));
       await tester.pumpAndSettle();
@@ -319,12 +403,18 @@ void main() {
       expect(money.joined, ['split 24']);
     });
 
-    testWidgets('a row opens to correct; its amount too', (tester) async {
+    const beside = Key('movement-beside');
+
+    testWidgets('a row is corrected beside the list; its amount too', (
+      tester,
+    ) async {
       final money = FakeMoney();
       await pumpFinance(tester, view: FinanceView.movements, money: money);
+      expect(find.byKey(beside), findsNothing);
       await tester.tap(find.byKey(const Key('movement-row-23')));
       await tester.pumpAndSettle();
-      expect(find.text('Ruch −80,00\u00a0zł'), findsOneWidget);
+      expect(find.byKey(beside), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
       await tester.enterText(
         find.byKey(const Key('movement-amount-23')),
         '85,5',
@@ -335,8 +425,112 @@ void main() {
       expect(money.corrected.single.$2['amount'], 85.5);
       expect(money.corrected.single.$2['category_id'], 10);
       expect(money.corrected.single.$2.containsKey('at'), isFalse);
+      // Settled: it closed, and nothing is left to ask about.
+      expect(find.byKey(beside), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceScreen)),
+      );
+      expect(container.read(unsavedEditProvider), isNull);
+    });
+
+    testWidgets('on a narrow page a row opens in a dialog', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.movements, money: money);
+      tester.view.physicalSize = const Size(800, 3000);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('movement-row-23')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ruch −80,00\u00a0zł'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('movement-amount-23')),
+        '85,5',
+      );
+      await tester.tap(find.byKey(const Key('movement-save-23')));
+      await tester.pumpAndSettle();
+      expect(money.corrected.single.$2['amount'], 85.5);
       // The dialog closed.
       expect(find.text('Ruch −80,00\u00a0zł'), findsNothing);
+    });
+
+    testWidgets('unsaved text is asked about before another row, and stays '
+        'through a narrow window, another month and the views', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.movements, money: money);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceScreen)),
+      );
+      final list = container.read(shortcutTargetsProvider).list!;
+      const note = Key('movement-note-23');
+      String typed() =>
+          tester.widget<TextField>(find.byKey(note)).controller!.text;
+      await tester.tap(find.byKey(const Key('movement-row-23')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(note), 'nie zapisane');
+      await tester.pumpAndSettle();
+      expect(container.read(unsavedEditProvider), startsWith('ruch '));
+
+      // The cursor goes on: asked, and back.
+      list.move(1);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('movement-unsaved')), findsOneWidget);
+      await tester.tap(find.text('Wróć'));
+      await tester.pumpAndSettle();
+      expect(list.cursorId, 'movement-23');
+      expect(typed(), 'nie zapisane');
+
+      await tester.tap(find.byKey(const Key('finance-view-gem')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Najpierw zapisz'), findsOneWidget);
+      expect(typed(), 'nie zapisane');
+
+      tester.view.physicalSize = const Size(800, 3000);
+      await tester.pumpAndSettle();
+      expect(typed(), 'nie zapisane');
+      tester.view.physicalSize = const Size(1280, 3000);
+      await tester.pumpAndSettle();
+      expect(typed(), 'nie zapisane');
+
+      money.all = [transfer];
+      await tester.tap(find.byKey(const Key('money-month-back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('movement-row-23')), findsNothing);
+      expect(typed(), 'nie zapisane');
+
+      // Dropped, the next one takes its place.
+      await tester.tap(find.byKey(const Key('movement-row-24')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('movement-unsaved-discard')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(note), findsNothing);
+      expect(find.byKey(const Key('movement-note-24')), findsOneWidget);
+      expect(money.corrected, isEmpty);
+      expect(container.read(unsavedEditProvider), isNull);
+    });
+
+    testWidgets('the arrows choose, Enter goes to the form, one plain new is '
+        'confirmed on its row', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.movements, money: money);
+      final list = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceScreen)),
+      ).read(shortcutTargetsProvider).list!;
+      list.move(1);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('movement-note-21')), findsOneWidget);
+      list.move(1);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('movement-note-22')), findsOneWidget);
+      list.current!.row.onOpen!();
+      await tester.pumpAndSettle();
+      final first = tester.widget<TextField>(
+        find.byKey(const Key('movement-counterparty-22')),
+      );
+      expect(first.focusNode!.hasFocus, isTrue);
+      // What is open is not confirmed as it is.
+      expect(find.byKey(const Key('movement-confirm-21')), findsNothing);
+      await tester.tap(find.byKey(const Key('movement-confirm-24')));
+      await tester.pumpAndSettle();
+      expect(money.confirmed.single, [24]);
     });
 
     testWidgets('a movement typed by hand', (tester) async {
@@ -377,12 +571,13 @@ void main() {
       await pumpFinance(tester, view: FinanceView.budget);
       expect(find.text(zl(3000)), findsWidgets);
       expect(find.text(signedZl(1796.55)), findsOneWidget);
-      expect(find.text('plan ${zl(900)}'), findsOneWidget);
+      expect(find.text('Wydatki · plan ${zl(900)}'), findsOneWidget);
       expect(
         find.textContaining('bez kategorii ${zl(123.45)}'),
         findsOneWidget,
       );
-      expect(find.textContaining('2 ruchy tego miesiąca'), findsOneWidget);
+      expect(find.text('2 ruchy'), findsOneWidget);
+      expect(find.text('Paliwo ${signedZl(50)}'), findsOneWidget);
       // Over the plan: first, and red.
       expect(find.text('Paliwo (2)'), findsOneWidget);
       expect(find.text(signedZl(-50)), findsOneWidget);
@@ -404,6 +599,26 @@ void main() {
       );
       expect(find.text(zl(5000)), findsWidgets);
       expect(find.text('saldo nieustawione'), findsNWidgets(2));
+    });
+
+    testWidgets('the newest movements of the month; one opens Ruchy past its '
+        'filters', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.budget, money: money);
+      final latest = find.byKey(const Key('budget-latest'));
+      expect(
+        find.descendant(of: latest, matching: find.text('Sklep Z')),
+        findsOneWidget,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceScreen)),
+      );
+      container.read(movementsStateProvider.notifier).state = 'duplicate';
+      await tester.tap(find.byKey(const Key('budget-movement-23')));
+      await tester.pumpAndSettle();
+      expect(container.read(financeViewProvider), FinanceView.movements);
+      expect(money.queries.last.state, isNull);
+      expect(find.byKey(const Key('movement-row-23')), findsOneWidget);
     });
 
     testWidgets('a plan and the cushion balance are typed here', (
@@ -486,13 +701,27 @@ void main() {
       expect(find.text('niezgodne'), findsOneWidget);
       expect(find.text('zgodne'), findsOneWidget);
       expect(
-        find.text('1. Sprzedaj całość AA1 (4 j., ok. ${zl(9000)})'),
+        find.text('Sprzedaj całość AA1 (4 j., ok. ${zl(9000)})'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('2. Wybierz instrument dla Fund B'),
+        find.textContaining('Wybierz instrument dla Fund B'),
         findsOneWidget,
       );
+      // The steps in their order.
+      expect(
+        tester.getTopLeft(find.text('krok 1')).dy,
+        lessThan(tester.getTopLeft(find.text('krok 2')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('Sprzedaj całość')).dy,
+        lessThan(
+          tester.getTopLeft(find.textContaining('Wybierz instrument')).dy,
+        ),
+      );
+      expect(find.text('1 z 2'), findsOneWidget);
+      // October pointed elsewhere: this signal is one month old.
+      expect(find.text('1 miesiąc'), findsOneWidget);
       expect(find.byKey(const Key('gem-changed-2026-11')), findsNothing);
       expect(find.text('październik 2026'), findsOneWidget);
       expect(find.byKey(const Key('gem-backtest')), findsOneWidget);

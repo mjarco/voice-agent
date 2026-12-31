@@ -34,8 +34,30 @@ String dayKeyName(String key) {
   return d == null ? key : day(d);
 }
 
+const _weekdays = [
+  'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', //
+  'niedziela',
+];
+
+const _ofMonths = [
+  'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', //
+  'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia',
+];
+
+/// "2026-12-30" → "środa 30 grudnia".
+String dayHeading(String key) {
+  final d = DateTime.tryParse(key);
+  return d == null
+      ? key
+      : '${_weekdays[d.weekday - 1]} ${d.day} ${_ofMonths[d.month - 1]}';
+}
+
 /// "1 ruch", "3 ruchy", "12 ruchów".
 String movementsCount(int n) => '$n ${_plural(n, 'ruch', 'ruchy', 'ruchów')}';
+
+/// "1 miesiąc", "3 miesiące", "12 miesięcy".
+String monthsCount(int n) =>
+    '$n ${_plural(n, 'miesiąc', 'miesiące', 'miesięcy')}';
 
 String _plural(int n, String one, String few, String many) {
   if (n == 1) return one;
@@ -62,11 +84,15 @@ String stateLabel(String state) => switch (state) {
   _ => state,
 };
 
+/// "250,00 zł", without a direction.
+String amountOf(MoneyMovement m) =>
+    '${number(m.amount)}\u00a0'
+    '${m.currency == 'PLN' || m.currency.isEmpty ? 'zł' : m.currency}';
+
 /// A movement's amount with its direction: "−12,34 zł", "+1 000,00 zł",
 /// "250,00 zł" for a transfer.
 String movementAmount(MoneyMovement m) {
-  final v =
-      '${number(m.amount)}\u00a0${m.currency == 'PLN' || m.currency.isEmpty ? 'zł' : m.currency}';
+  final v = amountOf(m);
   return switch (m.kind) {
     'expense' => '−$v',
     'income' => '+$v',
@@ -93,6 +119,25 @@ String clarifyLabel(String key) {
     'format' => 'nowy wzór powiadomienia: sprawdź kwotę i rodzaj',
     _ => key,
   };
+}
+
+/// The first thing a movement asks, as a question.
+String clarifyQuestion(MoneyMovement m) {
+  if (m.pair != null) return 'Czy to przelew własny?';
+  bool open(String key) => m.clarify.any((c) => c.startsWith(key));
+  if (open('kind')) return 'Co to za ruch?';
+  if (open('unknown_card:')) return 'Z którego konta jest ta karta?';
+  if (open('account') || open('unknown_account:')) {
+    return m.kind == 'income'
+        ? 'Na które konto to przyszło?'
+        : 'Z którego konta to poszło?';
+  }
+  if (open('to_account') || open('unknown_to_account:')) {
+    return 'Na które konto?';
+  }
+  if (open('category')) return 'Jaka to kategoria?';
+  if (open('format')) return 'Czy kwota i rodzaj się zgadzają?';
+  return 'Co tu ustalić?';
 }
 
 /// Why a category was suggested.

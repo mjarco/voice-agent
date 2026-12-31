@@ -286,7 +286,16 @@ void main() {
         );
       }
       // The root counts its whole tree; its next step names the mini matter.
-      expect(find.text('1 z 4 zrobione · 1 zaległe'), findsOneWidget);
+      final row = find.byKey(const Key('matter-row-root'));
+      expect(
+        find.descendant(of: row, matching: find.text('1 z 4')),
+        findsOneWidget,
+      );
+      // Its own count on a chip, and its mini matter's in the line of it.
+      expect(
+        find.descendant(of: row, matching: find.text('1 zaległe')),
+        findsOneWidget,
+      );
       expect(
         find.text('Następne: Wybrać prezent · w: Prezent dla mamy · od 20.12'),
         findsOneWidget,
@@ -348,14 +357,142 @@ void main() {
       await _wide(t);
       await t.pumpWidget(await _host(_repo()));
       await t.pumpAndSettle();
-      expect(find.text('DO PRZEJRZENIA'), findsOneWidget);
+      expect(find.text('Do przejrzenia'), findsOneWidget);
       expect(find.text('Nowy samochód'), findsOneWidget);
-      expect(find.text('Zamówić płytki'), findsOneWidget);
+      expect(find.text('Następny krok: Zamówić płytki'), findsOneWidget);
       expect(find.text('Czeka na: odpowiedź sklepu'), findsOneWidget);
+      // At the top of the right column; what waits is under it.
+      expect(
+        t.getTopLeft(find.text('Nowy samochód')).dx,
+        greaterThan(t.getTopLeft(find.text('Remont łazienki')).dx),
+      );
+      expect(
+        t.getTopLeft(find.text('Nowy samochód')).dy,
+        lessThan(t.getTopLeft(find.text('Zwrot do sklepu')).dy),
+      );
+      // In a narrow window over the matters.
+      t.view.physicalSize = const Size(800, 1000);
+      await t.pumpAndSettle();
       expect(
         t.getTopLeft(find.text('Nowy samochód')).dy,
         lessThan(t.getTopLeft(find.text('Remont łazienki')).dy),
       );
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a branch the owner folded stays folded as the window narrows '
+        'and widens (Z13)', (t) async {
+      await _wide(t);
+      final repo = FakeMattersRepository(
+        matters: [
+          _m('new', 'Kurs', 'proposed'),
+          for (final (id, status) in [('a', 'active'), ('w', 'waiting')]) ...[
+            _m(
+              id,
+              'Sprawa $id',
+              status,
+              more: {
+                'children': ['${id}1'],
+              },
+            ),
+            _m(
+              '${id}1',
+              'Mini $id',
+              'active',
+              more: {
+                'parent_id': id,
+                'children': ['${id}2'],
+              },
+            ),
+            _m(
+              '${id}2',
+              'Głębiej $id',
+              'active',
+              more: {'parent_id': '${id}1'},
+            ),
+          ],
+        ],
+      );
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      for (final id in ['a', 'w']) {
+        expect(find.text('Głębiej $id'), findsOneWidget);
+        await t.tap(find.byKey(Key('matter-tree-fold-${id}1')));
+      }
+      await t.pumpAndSettle();
+      for (final width in [800.0, 1400.0]) {
+        t.view.physicalSize = Size(width, 1000);
+        await t.pumpAndSettle();
+        expect(find.text('Mini a'), findsOneWidget);
+        expect(find.text('Głębiej a'), findsNothing);
+        expect(find.text('Głębiej w'), findsNothing);
+      }
+    });
+
+    testWidgets('a waiting one with nothing named shows its last entry; its '
+        'card says that it waits, its chips are under the name', (t) async {
+      await _wide(t);
+      final repo = FakeMattersRepository(
+        matters: [
+          _m(
+            'w',
+            'Okna',
+            'waiting',
+            more: {
+              'last_entry': 'Wysłałem wymiary',
+              'progress': {'done': 1, 'open': 2, 'overdue': 1, 'held': 0},
+            },
+          ),
+        ],
+      );
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      expect(find.text('Wysłałem wymiary'), findsOneWidget);
+      expect(find.byType(MatterStatusBadge), findsNothing);
+      expect(
+        t.getTopLeft(find.text('1 zaległe')).dy,
+        greaterThan(t.getBottomLeft(find.text('Okna')).dy - 1),
+      );
+      expect(find.text('1 z 3'), findsOneWidget);
+    });
+
+    testWidgets('what stands still is under what moves; the paused and the '
+        'closed are folded', (t) async {
+      await _wide(t);
+      final repo = FakeMattersRepository(
+        matters: [
+          _m('still', 'Garaż', 'active', more: {'standing_still': true}),
+          _m('moves', 'Remont', 'active'),
+          // It says nothing itself, but a mini matter of it moved.
+          _m(
+            'alive',
+            'Prezenty',
+            'active',
+            more: {
+              'standing_still': true,
+              'moved': {'line': 'ruszone wczoraj: kartki', 'at': '2026-12-21'},
+            },
+          ),
+          _m('off', 'Rower', 'paused'),
+          _m('end', 'Kaucja', 'closed'),
+        ],
+      );
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      double y(String text) => t.getTopLeft(find.text(text)).dy;
+      expect(y('Garaż'), greaterThan(y('Stoją w miejscu')));
+      expect(y('Remont'), lessThan(y('Stoją w miejscu')));
+      expect(y('Prezenty'), lessThan(y('Stoją w miejscu')));
+      expect(find.text('Rower'), findsNothing);
+      expect(find.text('wstrzymane: 1 · zamknięte: 1'), findsOneWidget);
+      // ↓ to the last row, the fold; Enter opens it and ↓ goes on into it.
+      for (var i = 0; i < 4; i++) {
+        await press(t, LogicalKeyboardKey.arrowDown);
+      }
+      await press(t, LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Rower'), findsOneWidget);
+      expect(find.text('Kaucja'), findsOneWidget);
     });
 
     testWidgets('a proposal is accepted on its card', (t) async {
@@ -366,7 +503,7 @@ void main() {
       await t.tap(find.byKey(const Key('matter-accept-closed-p1')));
       await t.pumpAndSettle();
       expect(repo.calls, ['accept p1 closed']);
-      expect(find.text('DO PRZEJRZENIA'), findsNothing);
+      expect(find.text('Do przejrzenia'), findsNothing);
     });
 
     testWidgets('a proposal is dropped after a yes', (t) async {
@@ -1129,7 +1266,9 @@ void main() {
   });
 
   testWidgets('E on a row of Sprawy: a refused save keeps the window and the '
-      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (t) async {
+      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (
+    t,
+  ) async {
     final repo = _repo();
     await t.pumpWidget(await _host(repo));
     await t.pumpAndSettle();

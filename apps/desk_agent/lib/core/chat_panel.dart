@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
@@ -21,6 +22,7 @@ class ChatPanelSpec {
     this.firstMessage,
     this.onFirstSent,
     this.onNewTalk,
+    this.text,
   });
 
   final UtteranceSubject subject;
@@ -61,7 +63,22 @@ class ChatPanelSpec {
   /// Shown as "Nowa rozmowa" in the box's header while it holds
   /// [conversation]: back to a fresh talk.
   final VoidCallback? onNewTalk;
+
+  /// What is typed in the box and not sent, kept by the page's side (see
+  /// [panelTextProvider]); null: it goes with the box.
+  final TextEditingController? text;
 }
+
+/// What is typed in the chat box about [String] (`task:<id>`) and not sent
+/// yet, kept while the owner goes back or to another section (Z13).
+final panelTextProvider = Provider.family<TextEditingController, String>((
+  ref,
+  about,
+) {
+  final text = TextEditingController();
+  ref.onDispose(text.dispose);
+  return text;
+});
 
 /// A page's content with its chat box (A28 D8, A31): the box beside it from
 /// 900 px of width, under it below that. With no box, the content alone.
@@ -133,9 +150,10 @@ class ChatPanelHost extends InheritedWidget {
   /// The box for [spec], or null where no app set the builder (a feature's
   /// own tests).
   static Widget? panel(BuildContext context, ChatPanelSpec spec, {Key? key}) =>
-      context
-          .dependOnInheritedWidgetOfExactType<ChatPanelHost>()
-          ?.build(spec, key: key);
+      context.dependOnInheritedWidgetOfExactType<ChatPanelHost>()?.build(
+        spec,
+        key: key,
+      );
 
   /// Whether [panel] gives a box here.
   static bool given(BuildContext context) =>

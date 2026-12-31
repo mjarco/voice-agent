@@ -271,4 +271,26 @@ void main() {
       expect(t.widget<TextField>(field).controller!.text, 'nie wysłane');
     }
   });
+
+  testWidgets('what is typed in the box is there after leaving the matter', (
+    t,
+  ) async {
+    final (container, _) = await _app(t);
+    void open() =>
+        activeTabContainer(container).read(pageRequestProvider.notifier).state =
+            const MatterPageRequest('m1');
+    final field = find.descendant(
+      of: find.byKey(const Key('chat-panel')),
+      matching: find.byType(TextField),
+    );
+    open();
+    await t.pumpAndSettle();
+    await t.enterText(field, 'nie wysłane');
+    t.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await t.pumpAndSettle();
+    expect(field, findsNothing);
+    open();
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(field).controller!.text, 'nie wysłane');
+  });
 }

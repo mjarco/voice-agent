@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/features/common/files/file_actions.dart';
@@ -164,6 +165,11 @@ void main() {
       opened: opened,
     );
     await tester.runAsync(() async {
+      // The first click shows it beside the list, the second opens it.
+      await tester.tap(find.byKey(const Key('files-row-f.pdf')));
+      await tester.pump();
+      expect(find.byKey(const Key('files-beside-name')), findsOneWidget);
+      expect(opened, isEmpty);
       await tester.tap(find.byKey(const Key('files-row-f.pdf')));
       for (var i = 0; i < 20 && opened.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -171,6 +177,57 @@ void main() {
       }
     });
     expect(opened.single, endsWith('desk-agent-files/matters/f.pdf'));
+  });
+
+  testWidgets('a note is shown beside the list, edited on its page; in a '
+      'narrow window a click opens it', (tester) async {
+    final repo = FakeFilesRepository(
+      files: {'matters/a.md': '# Pierwsza', 'matters/b.md': '# Druga'},
+    );
+    await _pump(
+      tester,
+      repo,
+      const Scaffold(body: FolderBrowser(path: 'matters')),
+    );
+    await tester.tap(find.byKey(const Key('files-row-a.md')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pierwsza'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('files-row-b.md')));
+    await tester.pumpAndSettle();
+    expect(find.text('Druga'), findsOneWidget);
+    expect(find.text('Pierwsza'), findsNothing);
+    await tester.tap(find.byKey(const Key('files-beside-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file-editor')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(600, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('files-beside')), findsNothing);
+    await tester.tap(find.byKey(const Key('files-row-a.md')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file-title')), findsOneWidget);
+  });
+
+  testWidgets('a held arrow reads only the file it rests on', (tester) async {
+    final repo = FakeFilesRepository(
+      files: {for (final n in 'abcde'.split('')) 'matters/$n.md': '# Plik $n'},
+    );
+    await _pump(
+      tester,
+      repo,
+      const DeskKeys(child: Scaffold(body: FolderBrowser(path: 'matters'))),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('files-beside')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Plik d'), findsOneWidget);
+    expect(repo.calls.where((c) => c.contains('.md')), hasLength(1));
   });
 
   testWidgets('⌘S in the editor saves', (tester) async {

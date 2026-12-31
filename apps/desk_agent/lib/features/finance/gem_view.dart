@@ -4,6 +4,7 @@ import 'package:pa_core/features/finance/domain/gem.dart';
 import 'package:pa_core/features/money/domain/money.dart' show parseMonth;
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/finance/finance_cards.dart';
 import 'package:desk_agent/features/finance/finance_chart.dart';
 import 'package:desk_agent/features/finance/finance_providers.dart';
@@ -51,95 +52,102 @@ class _Body extends ConsumerWidget {
     final theme = Theme.of(context);
     final r = report;
     final s = r.signal;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [
+    final agree = r.accounts.where((a) => a.compliant).length;
+    final toDo = r.accounts.length - agree;
+    return SignalColumns(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      leftFlex: 3,
+      rightFlex: 2,
+      top: [
         if (r.missing.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               'PA nie ma jeszcze notowań: ${r.missing.join(', ')}.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.tertiary,
+                color: toneColors(context, SignalTone.waiting)!.ink,
               ),
             ),
           ),
-        FinanceGrid(
-          minWidth: 420,
-          children: [
-            FinanceCard(
-              title: s == null ? 'Sygnał' : 'Sygnał za ${_month(s.month)}',
-              about: s == null
-                  ? null
-                  : 'Ostateczny, z zamknięcia ${dayKeyName(s.day)}; obowiązuje '
-                        'w następnym miesiącu: ${_nextMonth(s.month)}.',
-              child: s == null
-                  ? const Text(
-                      'Nie ma jeszcze ostatecznego sygnału: pierwszy przyjdzie '
-                      'po końcu miesiąca, gdy PA będzie mieć notowania.',
-                    )
-                  : _Signal(signal: s, settings: r.settings),
+        SignalTiles(
+          tiles: [
+            SignalTile(
+              icon: Icons.trending_up,
+              label: 'Sygnał wskazuje',
+              value: s == null
+                  ? 'jeszcze nic'
+                  : s.pickName.isEmpty
+                  ? s.pick
+                  : s.pickName,
+              tone: s == null ? SignalTone.none : SignalTone.moved,
             ),
-            FinanceCard(
-              title: r.preview == null
-                  ? 'Podgląd bieżącego miesiąca'
-                  : 'Podgląd: ${_month(r.preview!.month)}',
-              about: r.preview == null
-                  ? null
-                  : 'Z zamknięcia ${dayKeyName(r.preview!.day)}; nie '
-                        'ostateczny, może się jeszcze zmienić.',
-              child: r.preview == null
-                  ? const Text('Bez notowań nie ma podglądu.')
-                  : _Signal(
-                      signal: r.preview!,
-                      settings: r.settings,
-                      against: s,
-                    ),
+            SignalTile(
+              key: const Key('gem-since'),
+              icon: Icons.history,
+              label: 'Bez zmiany',
+              value: s == null ? '–' : _unchanged(s, r.history),
+            ),
+            SignalTile(
+              key: const Key('gem-agree'),
+              icon: toDo > 0 ? Icons.warning_amber : Icons.check,
+              label: 'Konta zgodne',
+              value: s == null || r.accounts.isEmpty
+                  ? '–'
+                  : '$agree z ${r.accounts.length}',
+              tone: s == null || r.accounts.isEmpty
+                  ? SignalTone.none
+                  : toDo > 0
+                  ? SignalTone.waiting
+                  : SignalTone.moved,
+            ),
+            SignalTile(
+              key: const Key('gem-next-check'),
+              icon: Icons.event_outlined,
+              label: 'Następne sprawdzenie',
+              value: r.nextCheck.isEmpty ? '–' : dayKeyName(r.nextCheck),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Text.rich(
-          key: const Key('gem-next-check'),
-          TextSpan(
-            style: theme.textTheme.bodyMedium,
-            children: [
-              const TextSpan(text: 'Następne sprawdzenie: '),
-              TextSpan(
-                text: r.nextCheck.isEmpty ? '–' : dayKeyName(r.nextCheck),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const TextSpan(text: ' (ostatni dzień roboczy miesiąca).'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
+      ],
+      left: [
         FinanceCard(
-          title: 'Konta wobec sygnału',
-          about: 'Zgodne: poza wskazaniem mniej niż 2 % konta.',
+          title: 'Co zrobić',
+          icon: Icons.checklist,
+          about: 'Konta wobec sygnału; zgodne: poza wskazaniem mniej niż 2 %.',
           child: s == null
               ? const Text('Bez sygnału nie ma z czym porównać.')
               : r.accounts.isEmpty
               ? const Text('Rejestr nie ma kont tej reguły.')
-              : FinanceGrid(
-                  minWidth: 300,
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final a in r.accounts)
+                    // What asks for something first.
+                    for (final a in [
+                      ...r.accounts.where((a) => !a.compliant),
+                      ...r.accounts.where((a) => a.compliant),
+                    ])
                       _Account(account: a, pick: s.pickName),
                   ],
                 ),
         ),
-        const SizedBox(height: 12),
         FinanceCard(
-          title: 'Historia sygnałów',
-          about:
-              'Od najnowszego; zmiana: inne wskazanie niż miesiąc wcześniej.',
-          child: _History(history: r.history, settings: r.settings),
+          title: s == null ? 'Sygnał' : 'Sygnał za ${_month(s.month)}',
+          icon: Icons.flag_outlined,
+          about: s == null
+              ? null
+              : 'Ostateczny, z zamknięcia ${dayKeyName(s.day)}; obowiązuje '
+                    'w następnym miesiącu: ${_nextMonth(s.month)}.',
+          child: s == null
+              ? const Text(
+                  'Nie ma jeszcze ostatecznego sygnału: pierwszy przyjdzie '
+                  'po końcu miesiąca, gdy PA będzie mieć notowania.',
+                )
+              : _Signal(signal: s, settings: r.settings),
         ),
-        if (r.backtest.length > 1) ...[
-          const SizedBox(height: 12),
+        if (r.backtest.length > 1)
           FinanceCard(
             title: 'Gdyby trzymać wskazania',
+            icon: Icons.show_chart,
             about:
                 '100 na starcie, każde wskazanie przez następny miesiąc, w '
                 'USD, bez kosztów.',
@@ -170,14 +178,36 @@ class _Body extends ConsumerWidget {
               },
             ),
           ),
-        ],
-        const SizedBox(height: 12),
+      ],
+      right: [
+        FinanceCard(
+          title: r.preview == null
+              ? 'Podgląd bieżącego miesiąca'
+              : 'Podgląd: ${_month(r.preview!.month)}',
+          icon: Icons.visibility_outlined,
+          about: r.preview == null
+              ? null
+              : 'Z zamknięcia ${dayKeyName(r.preview!.day)}; nie '
+                    'ostateczny, może się jeszcze zmienić. Sprawdzenie jest w '
+                    'ostatni dzień roboczy miesiąca.',
+          child: r.preview == null
+              ? const Text('Bez notowań nie ma podglądu.')
+              : _Signal(signal: r.preview!, settings: r.settings, against: s),
+        ),
+        FinanceCard(
+          title: 'Historia sygnałów',
+          icon: Icons.history,
+          about:
+              'Od najnowszego; zmiana: inne wskazanie niż miesiąc wcześniej.',
+          child: _History(history: r.history),
+        ),
         FinanceCard(
           title: 'Reguła',
+          icon: Icons.tune,
           about: r.isDefault
               ? 'Klasyczna (nie zapisano własnej).'
               : 'Nowa reguła liczy nowe miesiące; zapisane sygnały zostają.',
-          trailing: OutlinedButton(
+          trailing: TextButton(
             key: const Key('gem-edit'),
             onPressed: () => _editSettings(context, ref, r.settings),
             child: const Text('Zmień'),
@@ -186,6 +216,18 @@ class _Body extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  /// How long the signal has pointed at the same: the newest months of
+  /// [history] (newest first) with its pick. At least so long when the
+  /// history does not reach the change.
+  static String _unchanged(GemSignal s, List<GemSignal> history) {
+    final n = history.takeWhile((h) => h.pick == s.pick).length;
+    if (n == 0) return '–';
+    if (n == 1 && s.changed) return 'zmiana w tym sygnale';
+    final months = monthsCount(n);
+    final known = history[n - 1].changed || n < history.length;
+    return known ? months : 'co najmniej $months';
   }
 }
 
@@ -211,33 +253,49 @@ class _Signal extends StatelessWidget {
         s.pick != against!.pick;
     final highlight = preview && (s.changed || differs);
     final style = theme.textTheme.bodySmall;
-    Widget row(GemReturn r, String role, {bool bold = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '${r.name.isEmpty ? settings.nameOf(r.symbol) : r.name} (${r.symbol})',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style?.copyWith(fontWeight: bold ? FontWeight.w700 : null),
+    // Larger text leaves no place for the role beside the name.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    Widget row(GemReturn r, String role, {bool bold = false}) {
+      final said = Text(role, style: style?.copyWith(color: colors.label));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${r.name.isEmpty ? settings.nameOf(r.symbol) : r.name} (${r.symbol})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style?.copyWith(
+                      fontWeight: bold ? FontWeight.w700 : null,
+                    ),
+                  ),
+                  if (large) said,
+                ],
+              ),
             ),
-          ),
-          SizedBox(
-            width: 140,
-            child: Text(role, style: style?.copyWith(color: colors.label)),
-          ),
-          SizedBox(
-            width: 80,
-            child: Text(
-              pct(r.returnPct),
-              textAlign: TextAlign.end,
-              style: style?.copyWith(color: colors.of(r.returnPct)),
+            const SizedBox(width: 8),
+            if (!large)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: said,
+              ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 80),
+              child: Text(
+                pct(r.returnPct),
+                textAlign: TextAlign.end,
+                style: style?.copyWith(color: colors.of(r.returnPct)),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    }
+
     final tested = s.testedReturn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,6 +387,8 @@ class _Signal extends StatelessWidget {
   }
 }
 
+/// An account against the signal: agreed in one row, else its steps in
+/// order.
 class _Account extends StatelessWidget {
   const _Account({required this.account, required this.pick});
 
@@ -338,14 +398,30 @@ class _Account extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
     final a = account;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
-      ),
+    final holds =
+        '${zl(a.valuePln)}; we wskazaniu ${zl(a.inPickPln)} '
+        '(${number(a.inPickPct, 0)} %)'
+        '${a.cashPln > 0 ? ', gotówka ${zl(a.cashPln)}' : ''}';
+    final mark = SignalChip(
+      a.compliant ? 'zgodne' : 'niezgodne',
+      key: Key('gem-compliant-${a.account}'),
+      tone: a.compliant ? SignalTone.moved : SignalTone.waiting,
+    );
+    if (a.compliant) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: SignalRow(
+          title: a.account,
+          kind: 'ongoing',
+          icon: Icons.check,
+          subtitle: Text(holds),
+          trailing: mark,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -354,30 +430,31 @@ class _Account extends StatelessWidget {
               Expanded(
                 child: Text(a.account, style: theme.textTheme.titleSmall),
               ),
-              Text(
-                a.compliant ? 'zgodne' : 'niezgodne',
-                key: Key('gem-compliant-${a.account}'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: a.compliant ? colors.up : colors.down,
-                ),
-              ),
+              mark,
             ],
           ),
-          Text(
-            '${zl(a.valuePln)}; we wskazaniu ${zl(a.inPickPln)} '
-            '(${number(a.inPickPct, 0)} %)'
-            '${a.cashPln > 0 ? ', gotówka ${zl(a.cashPln)}' : ''}',
-            style: theme.textTheme.bodySmall,
-          ),
-          if (a.steps.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            for (final (i, s) in a.steps.indexed)
-              Text(
-                '${i + 1}. ${gemStepText(s, pick: pick)}',
-                style: theme.textTheme.bodyMedium,
+          const SizedBox(height: 2),
+          Text(holds, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 6),
+          for (final (i, s) in a.steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SignalRow(
+                title: gemStepText(s, pick: pick),
+                kind: switch (s.action) {
+                  'sell' => 'deadline',
+                  'buy' => 'errand',
+                  _ => 'idea',
+                },
+                icon: switch (s.action) {
+                  'sell' => Icons.swap_horiz,
+                  'buy' => Icons.add,
+                  _ => Icons.help_outline,
+                },
+                when: 'krok ${i + 1}',
               ),
-          ] else if (!a.compliant)
+            ),
+          if (a.steps.isEmpty)
             Text('Brak kroków.', style: theme.textTheme.bodySmall),
         ],
       ),
@@ -386,15 +463,13 @@ class _Account extends StatelessWidget {
 }
 
 class _History extends StatelessWidget {
-  const _History({required this.history, required this.settings});
+  const _History({required this.history});
 
   final List<GemSignal> history;
-  final GemSettings settings;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.bodySmall;
     if (history.isEmpty) {
       return const Text('Nie ma jeszcze zapisanych sygnałów.');
     }
@@ -402,51 +477,41 @@ class _History extends StatelessWidget {
       children: [
         for (final s in history)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                SizedBox(
-                  width: 140,
-                  child: Text(_month(s.month), style: style),
-                ),
                 Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_month(s.month), style: theme.textTheme.bodyMedium),
+                      Text(
+                        s.absolute ? 'test zdany' : 'test niezdany',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
                   child: Text(
                     s.pickName.isEmpty ? s.pick : '${s.pickName} (${s.pick})',
-                    style: style?.copyWith(
-                      fontWeight: s.changed ? FontWeight.w700 : null,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 170,
-                  child: Text(
-                    s.absolute ? 'test zdany' : 'test niezdany',
-                    style: style,
+                if (s.changed) ...[
+                  const SizedBox(width: 8),
+                  SignalChip(
+                    'zmiana',
+                    key: Key('gem-changed-${s.month}'),
+                    tone: SignalTone.waiting,
                   ),
-                ),
-                SizedBox(
-                  width: 70,
-                  child: s.changed
-                      ? Container(
-                          key: Key('gem-changed-${s.month}'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            'zmiana',
-                            textAlign: TextAlign.center,
-                            style: style?.copyWith(
-                              color: theme.colorScheme.onTertiaryContainer,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
+                ],
               ],
             ),
           ),

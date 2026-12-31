@@ -11,6 +11,8 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
+import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/common/store_kinds.dart';
 import 'package:desk_agent/features/shopping/shopping_controller.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 
@@ -19,7 +21,9 @@ import 'package:desk_agent/features/shopping/shopping_providers.dart';
 /// "Kupione" (the last 7 days) with a store filter; a round check marks an
 /// item bought (in the filtered kind of shop), "Z powrotem" puts a bought one
 /// back; a click on an item corrects its text and types or removes it. The
-/// waiting proposals from conversations stand above the list.
+/// waiting proposals from conversations stand above the list. What to buy
+/// stands in a card per kind of shop (Z13), in two columns read as a text:
+/// left to right, then down; the list keys go the same way.
 class ShoppingScreen extends ConsumerWidget {
   const ShoppingScreen({super.key, this.onOpenSettings});
 
@@ -121,21 +125,24 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     final repo = ref.read(shoppingRepositoryProvider);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(message),
-        action: SnackBarAction(
-          label: 'Cofnij',
-          onPressed: () async {
-            try {
-              await undo(repo);
-            } on Object catch (e) {
-              messenger.showSnackBar(
-                  SnackBar(content: Text('Nie cofnięto: $e')));
-            }
-            if (mounted) await _controller.load();
-          },
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(
+            label: 'Cofnij',
+            onPressed: () async {
+              try {
+                await undo(repo);
+              } on Object catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Nie cofnięto: $e')),
+                );
+              }
+              if (mounted) await _controller.load();
+            },
+          ),
         ),
-      ));
+      );
   }
 
   /// Space on the row under the cursor: bought (or back on the list, in
@@ -253,39 +260,62 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       onFocusField: _focus.requestFocus,
       onRefresh: () => _controller.retry(),
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          title: 'Zakupy',
-          onRefresh: () => _controller.retry(),
-          busy: state is ShoppingLoading || (loaded?.reading ?? false),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: ChatBeside(
-            chat: _chat(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _addField(loaded?.catalogue),
-                Expanded(
-                  child: switch (state) {
-                    ShoppingLoading() => const Center(
-                      child: CircularProgressIndicator(),
-                    ),
-                    ShoppingError(message: final m) => SectionError(
-                      message: m,
-                      onRetry: () => _controller.retry(),
-                    ),
-                    ShoppingLoaded() => _loaded(state),
-                  },
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Zakupy',
+            onRefresh: () => _controller.retry(),
+            busy: state is ShoppingLoading || (loaded?.reading ?? false),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => ChatBeside(
+                // Under the chat, where there is a column for both; in a narrow
+                // window "Kupione" is the way.
+                chat: _beside(
+                  recent:
+                      box.maxWidth >= 900 && loaded?.view == ShoppingView.toBuy,
                 ),
-              ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _addField(loaded?.catalogue),
+                    Expanded(
+                      child: switch (state) {
+                        ShoppingLoading() => const Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                        ShoppingError(message: final m) => SectionError(
+                          message: m,
+                          onRetry: () => _controller.retry(),
+                        ),
+                        ShoppingLoaded() => _loaded(state),
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
+    );
+  }
+
+  /// The chat box and, with [recent], what was bought last under it.
+  Widget? _beside({required bool recent}) {
+    final chat = _chat();
+    if (chat == null) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: chat),
+        if (recent)
+          _RecentlyBought(
+            onOpen: () => _controller.selectView(ShoppingView.bought),
+          ),
+      ],
     );
   }
 
@@ -300,13 +330,15 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     ChatPanelSpec(
       subject: UtteranceSubject.day,
       title: 'Pomoc w zakupach',
-      hint: 'Napisz, czego potrzebujesz, np. „składniki na pierogi dla '
+      hint:
+          'Napisz, czego potrzebujesz, np. „składniki na pierogi dla '
           'czterech osób” albo „co kupić na śniadania na tydzień”. Agent '
           'dopisze to do listy albo zapyta, czy dopisać.',
       onAnswered: () {
         if (mounted) _controller.load();
       },
       takesFocusKey: false,
+      text: ref.read(panelTextProvider('shopping')),
     ),
     key: _chatKey,
   );
@@ -451,198 +483,410 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     final theme = Theme.of(context);
     final toBuy = state.view == ShoppingView.toBuy;
     final proposals = toBuy ? state.proposals : const <ShoppingProposalRow>[];
-    return ListView(
+    KeyRow row(int i, ShoppingItem item, {String shop = ''}) => KeyRow(
+      index: i,
+      id: item.id,
+      onOpen: () => _openItem(item, state.catalogue),
+      onEdit: () => _openItem(item, state.catalogue),
+      onDone: _busyIds.contains(item.id)
+          ? null
+          : () => _toggleByKey(item, toBuy: toBuy),
+      onDelete: _busyIds.contains(item.id)
+          ? null
+          : () => _removeByKey(item, toBuy: toBuy),
+      child: _ItemRow(
+        item: item,
+        catalogue: state.catalogue,
+        shop: shop,
+        busy: _busyIds.contains(item.id),
+        onOpen: () => _openItem(item, state.catalogue),
+        onRemove: () async {
+          if (await _confirmRemove(item) && mounted) {
+            await _act(item.id, () => _controller.remove(item.id));
+          }
+        },
+        onBought: () => _act(item.id, () => _controller.markBought(item.id)),
+        onRestore: () => _act(item.id, () => _controller.restore(item.id)),
+      ),
+    );
+    final shops = toBuy
+        ? itemsByShop(state.items, state.catalogue, filter: state.filter)
+        : const <(String, List<ShoppingItem>)>[];
+    final cards = <Widget>[];
+    var index = 0;
+    for (final (id, items) in shops) {
+      cards.add(
+        _ShopCard(
+          key: Key('shopping-shop-$id'),
+          id: id,
+          label: state.catalogue.label(id),
+          rows: [for (final item in items) row(index++, item, shop: id)],
+        ),
+      );
+    }
+    // Built whole: the list keys walk every card, not only those in sight.
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-      children: [
-        for (final row in proposals)
-          ShoppingProposalCard(
-            row: row,
-            onAccept: () =>
-                _controller.answerProposal(row.proposal.id, accept: true),
-            onSkip: () =>
-                _controller.answerProposal(row.proposal.id, accept: false),
-          ),
-        if (state.items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final row in proposals)
+            ShoppingProposalCard(
+              row: row,
+              onAccept: () =>
+                  _controller.answerProposal(row.proposal.id, accept: true),
+              onSkip: () =>
+                  _controller.answerProposal(row.proposal.id, accept: false),
+            ),
+          if (state.items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.shopping_cart_outlined,
+                    size: 40,
+                    color: theme.colorScheme.outline,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    toBuy
+                        ? 'Lista zakupów jest pusta.'
+                        : 'Nic nie kupiono w ostatnich 7 dniach.',
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+            )
+          else if (toBuy)
+            ...cards
+          else
+            SectionCard(
+              icon: Icons.check_circle_outline,
+              title: 'Kupione',
+              count: state.items.length,
               children: [
-                Icon(
-                  Icons.shopping_cart_outlined,
-                  size: 40,
-                  color: theme.colorScheme.outline,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  toBuy
-                      ? 'Lista zakupów jest pusta.'
-                      : 'Nic nie kupiono w ostatnich 7 dniach.',
-                  style: theme.textTheme.bodyLarge,
-                ),
+                for (final (i, item) in state.items.indexed) row(i, item),
               ],
             ),
-          )
-        else
-          SectionCard(
-            icon: toBuy ? Icons.shopping_cart_outlined : Icons.check_circle,
-            title: toBuy ? 'Do kupienia' : 'Kupione',
-            line:
-                '${state.items.length} '
-                '${state.items.length == 1 ? 'rzecz' : 'rzeczy'}',
-            children: [
-              for (final (i, item) in state.items.indexed)
-                KeyRow(
-                  index: i,
-                  id: item.id,
-                  onOpen: () => _openItem(item, state.catalogue),
-                  onEdit: () => _openItem(item, state.catalogue),
-                  onDone: _busyIds.contains(item.id)
-                      ? null
-                      : () => _toggleByKey(item, toBuy: toBuy),
-                  onDelete: _busyIds.contains(item.id)
-                      ? null
-                      : () => _removeByKey(item, toBuy: toBuy),
-                  child: _ItemRow(
-                    item: item,
-                    catalogue: state.catalogue,
-                    busy: _busyIds.contains(item.id),
-                    onOpen: () => _openItem(item, state.catalogue),
-                    onBought: () =>
-                        _act(item.id, () => _controller.markBought(item.id)),
-                    onRestore: () =>
-                        _act(item.id, () => _controller.restore(item.id)),
-                  ),
-                ),
-            ],
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({
-    required this.item,
-    required this.catalogue,
-    required this.busy,
-    required this.onOpen,
-    required this.onBought,
-    required this.onRestore,
+/// The items by kind of shop, each once: under the filtered kind, else under
+/// its first one, else under "other", as the filter counts it (A12 D4). The
+/// shops stand in the catalogue's order, a kind it lacks after them; the
+/// items in PA's.
+List<(String, List<ShoppingItem>)> itemsByShop(
+  List<ShoppingItem> items,
+  ShoppingCatalogue catalogue, {
+  String? filter,
+}) {
+  final shops = <String, List<ShoppingItem>>{};
+  for (final item in items) {
+    final id = filter ?? item.storeTypes.firstOrNull ?? 'other';
+    (shops[id] ??= []).add(item);
+  }
+  final known = [for (final t in catalogue.storeTypes) t.id];
+  return [
+    for (final id in known)
+      if (shops.remove(id) case final mine?) (id, mine),
+    for (final e in shops.entries) (e.key, e.value),
+  ];
+}
+
+/// One kind of shop: its colour on top, its things in two columns where they
+/// fit.
+class _ShopCard extends StatelessWidget {
+  const _ShopCard({
+    super.key,
+    required this.id,
+    required this.label,
+    required this.rows,
   });
 
-  final ShoppingItem item;
-  final ShoppingCatalogue catalogue;
-  final bool busy;
-  final VoidCallback onOpen;
-  final VoidCallback onBought;
-  final VoidCallback onRestore;
+  final String id;
+  final String label;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bought = item.state == 'bought';
-    final boughtAt = item.boughtAt;
-    return InkWell(
-      key: Key('shopping-item-${item.id}'),
-      borderRadius: BorderRadius.circular(8),
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: [
-            if (bought)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Icon(
-                  Icons.check_circle,
-                  size: 20,
-                  color: theme.colorScheme.outline,
-                ),
-              )
-            else
-              IconButton(
-                key: Key('shopping-bought-${item.id}'),
-                tooltip: 'Kupione',
-                onPressed: busy ? null : onBought,
-                icon: Icon(
-                  Icons.radio_button_unchecked,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                item.text,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  decoration: bought ? TextDecoration.lineThrough : null,
-                  color: bought ? theme.colorScheme.outline : null,
-                ),
-              ),
-            ),
-            if (item.isTagging)
-              Text(
-                'przypisuję sklep…',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontStyle: FontStyle.italic,
-                ),
-              )
-            else
-              // An item with no types counts under "other", as the filter
-              // and the phone count it (A12 D4).
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final id
-                      in item.storeTypes.isEmpty
-                          ? const ['other']
-                          : item.storeTypes)
-                    _StoreChip(label: catalogue.label(id)),
-                ],
-              ),
-            if (bought) ...[
-              if (boughtAt != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 10),
-                  child: Text(
-                    '${boughtAt.day.toString().padLeft(2, '0')}.'
-                    '${boughtAt.month.toString().padLeft(2, '0')}',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ),
-              const SizedBox(width: 6),
-              TextButton(
-                key: Key('shopping-restore-${item.id}'),
-                onPressed: busy ? null : onRestore,
-                child: const Text('Z powrotem'),
-              ),
+    final look = storeLook(context, id);
+    return SignalCard(
+      color: look.color,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(look.icon, size: 20, color: look.color),
+              const SizedBox(width: 8),
+              Flexible(child: Text(label, style: theme.textTheme.titleMedium)),
+              const SizedBox(width: 8),
+              Text('${rows.length}', style: theme.textTheme.bodySmall),
             ],
-          ],
+          ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, box) {
+              final columns = box.maxWidth < 480 ? 1 : 2;
+              return Column(
+                children: [
+                  for (var i = 0; i < rows.length; i += columns)
+                    Row(
+                      children: [
+                        for (var k = i; k < i + columns; k++) ...[
+                          if (k > i) const SizedBox(width: 12),
+                          Expanded(
+                            child: k < rows.length
+                                ? rows[k]
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What was bought last, in one line; a click shows "Kupione". Nothing while
+/// it is read, when nothing was bought, and when it cannot be read.
+class _RecentlyBought extends ConsumerWidget {
+  const _RecentlyBought({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(recentlyBoughtProvider).valueOrNull ?? const [];
+    if (items.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('shopping-recent'),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              const Icon(Icons.done_all, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ostatnio kupione', style: theme.textTheme.titleSmall),
+                    Text(
+                      items.take(3).map((i) => i.text).join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.keyboard_arrow_right, size: 20),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _StoreChip extends StatelessWidget {
-  const _StoreChip({required this.label});
+class _ItemRow extends StatefulWidget {
+  const _ItemRow({
+    required this.item,
+    required this.catalogue,
+    required this.shop,
+    required this.busy,
+    required this.onOpen,
+    required this.onRemove,
+    required this.onBought,
+    required this.onRestore,
+  });
 
-  final String label;
+  final ShoppingItem item;
+  final ShoppingCatalogue catalogue;
+
+  /// The kind of shop whose card the row is in; empty in "Kupione".
+  final String shop;
+  final bool busy;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+  final VoidCallback onBought;
+  final VoidCallback onRestore;
+
+  @override
+  State<_ItemRow> createState() => _ItemRowState();
+}
+
+class _ItemRowState extends State<_ItemRow> {
+  bool _over = false;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(10),
+    final theme = Theme.of(context);
+    final item = widget.item;
+    final bought = item.state == 'bought';
+    final boughtAt = item.boughtAt;
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    // The other kinds of shop that have it; in "Kupione" all of them.
+    final others = [
+      for (final id in item.storeTypes)
+        if (id != widget.shop) widget.catalogue.label(id),
+    ];
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          item.text,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontSize: 15,
+            decoration: bought ? TextDecoration.lineThrough : null,
+            color: bought ? theme.colorScheme.outline : null,
+          ),
+        ),
+        if (item.isTagging)
+          Text(
+            'przypisuję sklep…',
+            style: quiet?.copyWith(fontStyle: FontStyle.italic),
+          )
+        else if (!bought && others.isNotEmpty)
+          Text('też: ${others.join(', ')}', style: quiet),
+      ],
+    );
+    return MouseRegion(
+      onEnter: (_) => setState(() => _over = true),
+      onExit: (_) => setState(() => _over = false),
+      child: InkWell(
+        key: Key('shopping-item-${item.id}'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: widget.onOpen,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              if (bought)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 20,
+                    color: theme.colorScheme.outline,
+                  ),
+                )
+              else
+                IconButton(
+                  key: Key('shopping-bought-${item.id}'),
+                  tooltip: 'Kupione',
+                  onPressed: widget.busy ? null : widget.onBought,
+                  icon: const Icon(Icons.check_box_outline_blank),
+                ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: bought
+                    ? words
+                    // The buttons lie over the end of the words, so nothing
+                    // moves (as in SignalRow).
+                    : Stack(
+                        alignment: Alignment.centerRight,
+                        children: [
+                          SizedBox(width: double.infinity, child: words),
+                          _buttons(context),
+                        ],
+                      ),
+              ),
+              if (bought) ...[
+                Flexible(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final label
+                          in item.storeTypes.isEmpty
+                              ? [widget.catalogue.label('other')]
+                              : others)
+                        SignalChip(label),
+                    ],
+                  ),
+                ),
+                if (boughtAt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Text(
+                      '${boughtAt.day.toString().padLeft(2, '0')}.'
+                      '${boughtAt.month.toString().padLeft(2, '0')}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                TextButton(
+                  key: Key('shopping-restore-${item.id}'),
+                  onPressed: widget.busy ? null : widget.onRestore,
+                  child: const Text('Z powrotem'),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
-      child: Text(
-        label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(color: scheme.onSecondaryContainer),
+    );
+  }
+
+  Widget _buttons(BuildContext context) {
+    final shown = _over || KeyRow.isCurrent(context);
+    return IgnorePointer(
+      // A click on the words of a touch screen's row opens it.
+      ignoring: !shown,
+      child: AnimatedOpacity(
+        opacity: shown ? 1 : 0,
+        duration: const Duration(milliseconds: 100),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                iconSize: 20,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: Key('shopping-edit-${widget.item.id}'),
+                  tooltip: 'Popraw (E)',
+                  onPressed: widget.busy ? null : widget.onOpen,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  key: Key('shopping-delete-${widget.item.id}'),
+                  tooltip: 'Usuń (⌘⌫)',
+                  onPressed: widget.busy ? null : widget.onRemove,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

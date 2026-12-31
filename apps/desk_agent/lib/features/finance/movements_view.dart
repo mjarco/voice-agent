@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
-import 'package:desk_agent/features/finance/finance_chart.dart';
+import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/finance/finance_cards.dart';
 import 'package:desk_agent/features/finance/finance_providers.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 import 'package:desk_agent/features/finance/money_write.dart';
-import 'package:desk_agent/features/finance/movement_form.dart';
-import 'package:desk_agent/features/finance/own_transfer.dart';
+import 'package:desk_agent/features/finance/movement_panel.dart';
+import 'package:desk_agent/features/finance/movement_row.dart';
 
 /// The month of Ruchy and Budżet, with ← and →.
 class MonthSwitch extends ConsumerWidget {
@@ -62,153 +64,69 @@ Future<void> openMovementDialog(
   required List<MoneyAccount> accounts,
   required List<MoneyCategory> categories,
 }) {
-  final repo = ref.read(moneyRepositoryProvider);
+  // Read again while the dialog is open; the last one known when it left the
+  // list.
+  var current = movement;
   return showDialog<void>(
     context: context,
-    builder: (c) {
-      Future<bool> close(Future<bool> done) async {
-        final ok = await done;
-        if (ok && c.mounted) Navigator.pop(c);
-        return ok;
-      }
-
-      final m = movement;
-      return AlertDialog(
-        title: Text(m == null ? 'Nowy ruch' : 'Ruch ${movementAmount(m)}'),
-        content: SizedBox(
-          width: 820,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (m != null) ...[
-                  Text(
-                    [
-                      dayTime(m.at),
-                      stateLabel(m.state),
-                      if (m.method.isNotEmpty) m.method,
-                      m.source == 'manual'
-                          ? 'wpisany ręcznie'
-                          : 'z powiadomienia',
-                    ].join(' · '),
-                    style: Theme.of(c).textTheme.bodySmall,
-                  ),
-                  if (m.raw.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      m.raw,
-                      style: Theme.of(c).textTheme.bodySmall,
-                    ),
-                  ],
-                  if (m.clarify.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Do ustalenia: ${m.clarify.map(clarifyLabel).join(', ')}',
-                      style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(c).colorScheme.tertiary,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                ],
-                if (m?.pair != null) ...[
-                  OwnTransferOffer(
-                    movement: m!,
-                    other: other,
-                    accounts: accounts,
-                    onDone: () {
-                      if (c.mounted) Navigator.pop(c);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                // A joined half is settled with its transfer.
-                if (m?.joinedTo case final joined?)
-                  Row(
-                    children: [
-                      const Expanded(child: Text('Połowa przelewu własnego.')),
-                      OutlinedButton(
-                        key: Key('movement-split-${m!.id}'),
-                        onPressed: () => close(
-                          runMoneyWrite(context, () async {
-                            await repo.split(joined);
-                            return 'Rozłączone: ${movementAmount(m)}';
-                          }),
-                        ),
-                        child: const Text('Rozłącz'),
-                      ),
-                    ],
-                  )
-                else
-                  MovementForm(
-                    movement: m,
-                    accounts: accounts,
-                    categories: categories,
-                    withAmount: true,
-                    onSave: (edit) => close(
-                      runMoneyWrite(context, () async {
-                        if (m == null) {
-                          final made = await repo.add(edit);
-                          return 'Dodany: ${movementAmount(made)}';
-                        }
-                        await repo.correct(m, edit);
-                        return 'Zapisane: ${movementAmount(m)}';
-                      }),
-                    ),
-                    onDuplicate: m == null || m.state == 'duplicate'
-                        ? null
-                        : () => close(
-                            runMoneyWrite(context, () async {
-                              await repo.correct(
-                                m,
-                                const MovementEdit(duplicate: true),
-                              );
-                              return 'Odłożone jako duplikat: ${movementAmount(m)}';
-                            }),
-                          ),
-                    onDelete: m == null
-                        ? null
-                        : () async {
-                            if (!await confirmRemove(
-                              c,
-                              'ruch ${movementAmount(m)}',
-                            )) {
-                              return false;
-                            }
-                            if (!context.mounted) return false;
-                            return close(
-                              runMoneyWrite(context, () async {
-                                await repo.remove(m.id);
-                                return 'Usunięty: ${movementAmount(m)}';
-                              }),
-                            );
-                          },
-                  ),
-              ],
-            ),
+    builder: (c) => AlertDialog(
+      title: Text(
+        movement == null ? 'Nowy ruch' : 'Ruch ${movementAmount(movement)}',
+      ),
+      content: SizedBox(
+        width: 820,
+        child: SingleChildScrollView(
+          child: Consumer(
+            builder: (_, ref, _) {
+              final read = ref.watch(movementsProvider).valueOrNull;
+              current =
+                  read?.where((m) => m.id == movement?.id).firstOrNull ??
+                  current;
+              return MovementPanel(
+                movement: current,
+                other: other,
+                accounts: accounts,
+                categories: categories,
+                host: context,
+                onDone: () {
+                  if (c.mounted) Navigator.pop(c);
+                },
+              );
+            },
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Zamknij'),
-          ),
-        ],
-      );
-    },
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('Zamknij'),
+        ),
+      ],
+    ),
   );
 }
 
-/// Ruchy: a month's movements with account and state filters; a click opens
-/// one to correct, ⌘N types a new one, and the new ones with nothing open
+/// Ruchy: a month's movements by day with account and state filters; the one
+/// under the cursor or clicked is corrected beside the list (in a dialog on
+/// a narrow page), ⌘N types a new one, and the new ones with nothing open
 /// are confirmed together.
-class MovementsView extends ConsumerWidget {
+class MovementsView extends ConsumerStatefulWidget {
   const MovementsView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+  ConsumerState<MovementsView> createState() => _MovementsViewState();
+}
+
+class _MovementsViewState extends ConsumerState<MovementsView>
+    with MovementBeside {
+  @override
+  List<MoneyMovement> listed = const [];
+
+  /// The panel keeps its form as the columns come and go.
+  final _panelKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
     final movements = ref.watch(movementsProvider);
     final accounts = ref.watch(moneyAccountsProvider);
     final categories = ref.watch(moneyCategoriesProvider);
@@ -221,12 +139,14 @@ class MovementsView extends ConsumerWidget {
       for (final m in movements.valueOrNull ?? const <MoneyMovement>[])
         if (transfers || (m.kind != 'transfer' && m.joinedTo == null)) m,
     ];
+    listed = ms;
+    refreshShown();
     final ready = accounts.hasValue && categories.hasValue;
     final confirmable = confirmableIds(ms);
     final repo = ref.read(moneyRepositoryProvider);
 
     final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 24, 8),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
       child: Wrap(
         spacing: 12,
         runSpacing: 8,
@@ -306,186 +226,233 @@ class MovementsView extends ConsumerWidget {
     );
 
     final error = movements.error ?? accounts.error ?? categories.error;
+    if (movements.hasValue && ready && !movements.isLoading) _askedFor(ms);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         bar,
-        const Divider(height: 1),
         Expanded(
-          child: error != null
+          // A failed reading does not take away what is typed.
+          child: error != null && !dirty
               ? SectionError(
                   message: '$error',
                   onRetry: () => moneyChangedBy(ref.invalidate),
                 )
               : !movements.hasValue || !ready
               ? const Center(child: CircularProgressIndicator())
-              : ms.isEmpty
-              ? Center(
-                  child: Text(
-                    transfers
-                        ? 'W tym miesiącu nie ma ruchów.'
-                        : 'W tym miesiącu nie ma ruchów poza przelewami '
-                              'własnymi.',
-                    style: theme.textTheme.bodyLarge,
+              : LayoutBuilder(
+                  builder: (context, box) => _body(
+                    box,
+                    ms,
+                    MoneyNames(accounts: as, categories: cs),
+                    transfers: transfers,
                   ),
-                )
-              : _List(movements: ms, accounts: as, categories: cs),
+                ),
         ),
       ],
     );
   }
-}
 
-class _List extends ConsumerWidget {
-  const _List({
-    required this.movements,
-    required this.accounts,
-    required this.categories,
-  });
+  /// The movement another view asked for, chosen once its month is read.
+  void _askedFor(List<MoneyMovement> ms) {
+    final id = ref.read(movementAskedProvider);
+    if (id == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(movementAskedProvider.notifier).state = null;
+      final m = ms.where((m) => m.id == id).firstOrNull;
+      if (m != null && wide) choose(m);
+    });
+  }
 
-  final List<MoneyMovement> movements;
-  final List<MoneyAccount> accounts;
-  final List<MoneyCategory> categories;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
-    final style = theme.textTheme.bodySmall;
-    String account(int? id) {
-      for (final a in accounts) {
-        if (a.id == id) return a.name;
-      }
-      return id == null ? '—' : '#$id';
+  Widget _body(
+    BoxConstraints box,
+    List<MoneyMovement> ms,
+    MoneyNames names, {
+    required bool transfers,
+  }) {
+    wide = box.maxWidth >= SignalColumns.twoFrom;
+    if (wide) {
+      keptNarrow = false;
+    } else if (dirty) {
+      // Stays until it is closed, also when the text is as it was again.
+      keptNarrow = true;
     }
-
-    String category(int? id) {
-      for (final c in categories) {
-        if (c.id == id) return c.name;
-      }
-      return id == null ? '—' : '#$id';
-    }
-
-    final counted = [
-      for (final m in movements)
-        if (m.state != 'duplicate' && m.currency == 'PLN') m,
-    ];
-    final spent = counted
-        .where((m) => m.kind == 'expense')
-        .fold<double>(0, (s, m) => s + m.amount);
-    final earned = counted
-        .where((m) => m.kind == 'income')
-        .fold<double>(0, (s, m) => s + m.amount);
-
-    const flex = [3, 3, 3, 4, 3, 5, 2];
-    Widget cells(List<Widget> c, {bool head = false}) => Row(
+    final list = ms.isEmpty
+        ? Center(
+            child: Text(
+              transfers
+                  ? 'W tym miesiącu nie ma ruchów.'
+                  : 'W tym miesiącu nie ma ruchów poza przelewami '
+                        'własnymi.',
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          )
+        : _list(ms, names);
+    final m = shown;
+    final panel = m == null ? null : _panel(m, ms, names);
+    if (!wide) return keptNarrow && panel != null ? panel : list;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, w) in c.indexed)
-          Expanded(
-            flex: flex[i],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: DefaultTextStyle.merge(
-                style: head
-                    ? const TextStyle(fontWeight: FontWeight.w600)
-                    : null,
-                child: Align(
-                  alignment: i == 2
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: w,
+        Expanded(flex: 3, child: list),
+        Expanded(
+          flex: 2,
+          child:
+              panel ??
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 48, 24, 0),
+                child: Text(
+                  ms.isEmpty
+                      ? ''
+                      : 'Wybierz ruch, kliknięciem albo ↓, żeby go zobaczyć '
+                            'i poprawić.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+        ),
+      ],
+    );
+  }
+
+  Widget _panel(MoneyMovement m, List<MoneyMovement> ms, MoneyNames names) {
+    final theme = Theme.of(context);
+    final sign = m.state == 'duplicate' ? 0.0 : movementSign(m);
+    return KeyedSubtree(
+      key: _panelKey,
+      child: beside(
+        SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(wide ? 0 : 24, 8, 24, 24),
+          child: SignalCard(
+            key: const Key('movement-beside'),
+            color: directionColor(context, sign),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      movementIcon(m),
+                      size: 20,
+                      color: directionColor(context, sign),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        movementTitle(m, names),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('movement-beside-close'),
+                      tooltip: 'Zamknij',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => show(null),
+                      icon: const Icon(Icons.close, size: 20),
+                    ),
+                  ],
+                ),
+                Text(
+                  movementAmount(m),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: directionInk(context, sign),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                MovementPanel(
+                  movement: m,
+                  other: ms.where((o) => o.id == m.pair).firstOrNull,
+                  accounts: names.accounts,
+                  categories: names.categories,
+                  host: context,
+                  compact: true,
+                  formKey: form,
+                  onDirty: setDirty,
+                  onDone: () => finished(m),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _open(MoneyMovement m, List<MoneyMovement> ms, MoneyNames names) =>
+      openMovementDialog(
+        context,
+        ref,
+        movement: m,
+        other: ms.where((o) => o.id == m.pair).firstOrNull,
+        accounts: names.accounts,
+        categories: names.categories,
+      );
+
+  Widget _list(List<MoneyMovement> ms, MoneyNames names) {
+    final repo = ref.read(moneyRepositoryProvider);
+    bool counts(MoneyMovement m) =>
+        m.state != 'duplicate' && m.currency == 'PLN';
+    double sum(Iterable<MoneyMovement> of, String kind) => of
+        .where((m) => counts(m) && m.kind == kind)
+        .fold<double>(0, (s, m) => s + m.amount);
+    String dayOf(MoneyMovement m) =>
+        m.day.isEmpty ? dayKey(m.at.toLocal()) : m.day;
+    final days = <String, List<(int, MoneyMovement)>>{};
+    for (final (i, m) in ms.indexed) {
+      (days[dayOf(m)] ??= []).add((i, m));
+    }
+    String daySum(Iterable<MoneyMovement> of) =>
+        of.any((m) => counts(m) && movementSign(m) != 0)
+        ? signedZl(sum(of, 'income') - sum(of, 'expense'))
+        : '';
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 4, 16, 24),
+      children: [
+        Text(
+          '${movementsCount(ms.length)} · wydatki ${zl(sum(ms, 'expense'))} · '
+          'wpływy ${zl(sum(ms, 'income'))} (bez duplikatów i przelewów)',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        for (final MapEntry(key: day, value: rows) in days.entries) ...[
+          GroupHeading(dayHeading(day), line: daySum(rows.map((r) => r.$2))),
+          for (final (i, m) in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: KeyRow(
+                index: i,
+                id: rowId(m),
+                onOpen: () => wide ? edit(m) : _open(m, ms, names),
+                onEdit: () => wide ? edit(m) : _open(m, ms, names),
+                child: MovementRow(
+                  key: Key('movement-row-${m.id}'),
+                  movement: m,
+                  names: names,
+                  onTap: () => wide ? choose(m) : _open(m, ms, names),
+                  actions: [
+                    if (m.confirmable)
+                      IconButton(
+                        key: Key('movement-confirm-${m.id}'),
+                        tooltip: 'Potwierdź',
+                        onPressed: () => runMoneyWrite(context, () async {
+                          await repo.confirm([m.id]);
+                          return 'Potwierdzone: ${movementAmount(m)}';
+                        }),
+                        icon: const Icon(Icons.check),
+                      ),
+                    IconButton(
+                      key: Key('movement-edit-${m.id}'),
+                      tooltip: 'Popraw (E)',
+                      onPressed: () => wide ? edit(m) : _open(m, ms, names),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-      ],
-    );
-    Text t(String s, {Color? color, bool bold = false}) => Text(
-      s,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style?.copyWith(
-        color: color,
-        fontWeight: bold ? FontWeight.w600 : null,
-      ),
-    );
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 24, 24),
-      children: [
-        Text(
-          '${movementsCount(movements.length)} · wydatki ${zl(spent)} · '
-          'wpływy ${zl(earned)} (bez duplikatów i przelewów)',
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        cells([
-          t('Kiedy', bold: true),
-          t('Rodzaj', bold: true),
-          t('Kwota', bold: true),
-          t('Konto', bold: true),
-          t('Kategoria', bold: true),
-          t('Kontrahent / opis', bold: true),
-          t('Stan', bold: true),
-        ], head: true),
-        const Divider(height: 8),
-        for (final m in movements)
-          InkWell(
-            key: Key('movement-row-${m.id}'),
-            borderRadius: BorderRadius.circular(4),
-            onTap: () => openMovementDialog(
-              context,
-              ref,
-              movement: m,
-              other: movements.where((o) => o.id == m.pair).firstOrNull,
-              accounts: accounts,
-              categories: categories,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: cells([
-                t(dayTime(m.at)),
-                t(kindLabel(m.kind)),
-                t(
-                  movementAmount(m),
-                  color: switch (m.kind) {
-                    'expense' => colors.down,
-                    'income' => colors.up,
-                    _ => null,
-                  },
-                ),
-                t(
-                  m.kind == 'transfer'
-                      ? '${account(m.accountId)} → ${account(m.toAccountId)}'
-                      : account(m.accountId),
-                ),
-                t(m.kind == 'transfer' ? '' : category(m.categoryId)),
-                t(
-                  [
-                    if (m.counterparty.isNotEmpty) m.counterparty,
-                    if (m.note.isNotEmpty) m.note,
-                    if (m.counterparty.isEmpty && m.note.isEmpty) m.method,
-                  ].join(' · '),
-                ),
-                m.clarify.isNotEmpty
-                    ? Tooltip(
-                        message:
-                            'Do ustalenia: ${m.clarify.map(clarifyLabel).join(', ')}',
-                        child: t(
-                          'do ustalenia',
-                          color: theme.colorScheme.tertiary,
-                          bold: true,
-                        ),
-                      )
-                    : t(
-                        stateLabel(m.state),
-                        color: m.state == 'duplicate'
-                            ? theme.colorScheme.outline
-                            : null,
-                      ),
-              ]),
-            ),
-          ),
+        ],
       ],
     );
   }

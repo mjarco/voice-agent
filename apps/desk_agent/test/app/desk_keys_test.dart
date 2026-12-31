@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/core/menu_bar/window_mode.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/core/text_size.dart';
@@ -230,6 +231,22 @@ void main() {
       find.text('Najpierw połącz z personal-agent').hitTestable(),
       findsOneWidget,
     );
+  });
+
+  testWidgets('⌘[ to another section waits for an unsaved edit', (
+    tester,
+  ) async {
+    final tab = activeTabContainer(await pumpApp(tester));
+    DeskSection shown() => tab.read(selectedSectionProvider);
+    await press(tester, LogicalKeyboardKey.digit3, meta: true);
+    expect(shown(), DeskSection.sprawy);
+    tab.read(unsavedEditsProvider.notifier).state = {'f': 'miejsce'};
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.sprawy);
+    expect(find.textContaining('edycję: miejsce'), findsOneWidget);
+    tab.read(unsavedEditsProvider.notifier).state = const {};
+    await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+    expect(shown(), DeskSection.dzis);
   });
 
   testWidgets('Esc stops an answer first, then leaves the field, then goes '

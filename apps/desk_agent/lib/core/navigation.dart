@@ -287,27 +287,31 @@ NavigatorState? currentSectionNavigator(WidgetRef ref) => ref
     .read(sectionNavigatorKeysProvider)[ref.read(selectedSectionProvider)]
     ?.currentState;
 
+/// Whether an unsaved edit keeps the section shown; says so when it does. A
+/// switch drops the section's pages, and the text with them (F5): the macOS
+/// menu takes Ctrl+S (Sprawy) before the editor sees it. So does the section
+/// shown, going back to its first screen (Z8 D3).
+bool _unsavedStays(WidgetRef ref) {
+  final unsaved = ref.read(unsavedEditProvider);
+  if (unsaved == null) return false;
+  ref.read(scaffoldMessengerKeyProvider).currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          'Najpierw zapisz albo zakończ edycję: $unsaved. '
+          'Zmiany przepadłyby przy przejściu do sekcji.',
+        ),
+      ),
+    );
+  return true;
+}
+
 /// Picks [section] in the rail. The section already shown goes back to its
 /// first screen (A18 D1). Used by the rail and by the shortcuts ⌘1…⌘8 and
 /// the Ctrl+letter family (A24).
 void selectSection(WidgetRef ref, DeskSection section) {
-  final unsaved = ref.read(unsavedEditProvider);
-  if (unsaved != null) {
-    // A switch drops the section's pages, and the text with them (F5): the
-    // macOS menu takes Ctrl+S (Sprawy) before the editor sees it. So does
-    // the section shown, going back to its first screen (Z8 D3).
-    ref.read(scaffoldMessengerKeyProvider).currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Najpierw zapisz albo zakończ edycję: $unsaved. '
-            'Zmiany przepadłyby przy przejściu do sekcji.',
-          ),
-        ),
-      );
-    return;
-  }
+  if (_unsavedStays(ref)) return;
   if (section == ref.read(selectedSectionProvider)) {
     currentSectionNavigator(ref)?.popUntil((route) => route.isFirst);
     return;
@@ -384,6 +388,7 @@ bool goBack(WidgetRef ref) {
     });
     return true;
   }
+  if (_unsavedStays(ref)) return true;
   final history = ref.read(sectionHistoryProvider);
   final shown = ref.read(selectedSectionProvider);
   final previous = history._takeBack(shown);
@@ -401,6 +406,7 @@ bool goBack(WidgetRef ref) {
 bool goForward(WidgetRef ref) {
   final forward = ref.read(forwardHistoryProvider);
   if (!forward.canGoForward) return false;
+  if (forward._steps.last is ForwardSection && _unsavedStays(ref)) return true;
   final step = forward._steps.removeLast();
   forward.quietly(() {
     switch (step) {

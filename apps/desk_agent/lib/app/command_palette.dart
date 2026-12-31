@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:desk_agent/app/desk_keys.dart' show openSettings;
+import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/recipes_screen.dart';
@@ -17,12 +21,20 @@ import 'package:desk_agent/features/matters/matters_providers.dart';
 /// and what Enter does.
 @immutable
 class PaletteEntry {
-  const PaletteEntry(this.label, this.kind, this.run);
+  const PaletteEntry(this.label, this.kind, this.run, {this.line = ''});
 
   final String label;
 
-  /// "Tutaj", "Sekcja", "Sprawa", "Przepis", "Rozmowa".
+  /// "Tutaj", "Sekcja", "Sprawa", "Przepis", "Ulubione", "Rozmowa"; its key
+  /// may follow ("Tutaj · ⌘N").
   final String kind;
+
+  /// Under the label; it is not searched.
+  final String line;
+
+  /// [kind] without the key: what the entries are grouped by (Z13).
+  String get group => kind.split(' · ').first;
+  String get keys => kind.contains(' · ') ? kind.split(' · ').last : '';
   final VoidCallback run;
 }
 
@@ -56,6 +68,53 @@ List<PaletteEntry> filterPalette(List<PaletteEntry> all, String query) {
   ];
 }
 
+/// [entries] with those of a group together, the groups by their first hit,
+/// so the best one stays first.
+List<PaletteEntry> groupPalette(List<PaletteEntry> entries) {
+  final groups = <String, List<PaletteEntry>>{};
+  for (final e in entries) {
+    (groups[e.group] ??= []).add(e);
+  }
+  return [for (final g in groups.values) ...g];
+}
+
+/// A group's heading, the colour and the icon of its rows.
+({String title, String kind, IconData icon}) _look(PaletteEntry e) =>
+    switch (e.group) {
+      'Tutaj' => (
+        title: 'Tutaj',
+        kind: '',
+        icon: e.keys == '⌘N' ? Icons.add : Icons.touch_app_outlined,
+      ),
+      'Sekcja' => (
+        title: 'Widoki',
+        kind: '',
+        icon:
+            DeskSection.values
+                .where((s) => s.label == e.label)
+                .firstOrNull
+                ?.icon ??
+            Icons.settings_outlined,
+      ),
+      'Sprawa' => (
+        title: 'Sprawy',
+        kind: 'errand',
+        icon: Icons.topic_outlined,
+      ),
+      'Przepis' => (
+        title: 'Przepisy',
+        kind: 'ongoing',
+        icon: Icons.menu_book_outlined,
+      ),
+      'Ulubione' => (title: 'Ulubione', kind: 'idea', icon: Icons.star_border),
+      'Rozmowa' => (
+        title: 'Rozmowy',
+        kind: 'ongoing',
+        icon: Icons.forum_outlined,
+      ),
+      final other => (title: other, kind: '', icon: Icons.chevron_right),
+    };
+
 /// The buttons of the page shown (A32): the labelled, enabled buttons of
 /// [route]'s page outside the list rows (a row's buttons are Tab's, A28 D4)
 /// and outside an embedded chat box, each once by its label.
@@ -83,7 +142,11 @@ List<PaletteEntry> pageActions(Route<Object?>? route) {
 
   void visit(Element e) {
     final w = e.widget;
-    if (w is KeyRow || w.key == const Key('chat-panel')) return;
+    if (w is KeyRow ||
+        w.key == const Key('chat-panel') ||
+        w.key == const Key('talk-beside')) {
+      return;
+    }
     String? label;
     VoidCallback? press;
     if (w is ButtonStyleButton && w.onPressed != null) {
@@ -131,7 +194,10 @@ class CommandPalette extends ConsumerStatefulWidget {
 }
 
 class _CommandPaletteState extends ConsumerState<CommandPalette> {
-  static const _rowHeight = 44.0;
+  /// Of every row and of a heading, grown with the text; the list scrolls by
+  /// them to the highlight.
+  double _row = 0;
+  double _heading = 0;
   final _scroll = ScrollController();
   String _query = '';
   int _highlight = 0;
@@ -163,6 +229,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                 : '${m.title} — ${m.path.map((p) => p.title).join(' › ')}',
             'Sprawa',
             () => open(MatterPageRequest(m.id)),
+            line: m.waitingFor.isEmpty ? '' : 'czeka na: ${m.waitingFor}',
           ),
       for (final r in recipes)
         PaletteEntry(r.name, 'Przepis', () {
@@ -192,28 +259,51 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           conversationTitle(c),
           'Rozmowa',
           () => open(ConversationPageRequest(c)),
+          line: _day((c.lastEventAt ?? c.createdAt).toLocal()),
         ),
     ];
   }
 
-  void _move(int delta, int count) {
+  String _day(DateTime d) {
+    final now = DateTime.now();
+    return dayTitle(
+      DateTime(d.year, d.month, d.day),
+      DateTime(now.year, now.month, now.day),
+    );
+  }
+
+  static bool _starts(List<PaletteEntry> shown, int i) =>
+      i == 0 || shown[i - 1].group != shown[i].group;
+
+  double _height(List<PaletteEntry> shown, int i) =>
+      _row + (_starts(shown, i) ? _heading : 0);
+
+  void _move(int delta, List<PaletteEntry> shown) {
+    final count = shown.length;
     if (count == 0) return;
     setState(() => _highlight = (_highlight + delta).clamp(0, count - 1));
     // Keep the highlighted row in view.
     if (!_scroll.hasClients) return;
-    final top = _highlight * _rowHeight;
+    var top = 0.0;
+    for (var i = 0; i < _highlight; i++) {
+      top += _height(shown, i);
+    }
+    final bottom = top + _height(shown, _highlight);
     final view = _scroll.position.viewportDimension;
     final offset = _scroll.offset;
     if (top < offset) {
       _scroll.jumpTo(top);
-    } else if (top + _rowHeight > offset + view) {
-      _scroll.jumpTo(top + _rowHeight - view);
+    } else if (bottom > offset + view) {
+      _scroll.jumpTo(bottom - view);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final shown = filterPalette(_all(), _query);
+    final shown = groupPalette(filterPalette(_all(), _query));
+    final text = MediaQuery.textScalerOf(context);
+    _row = 6 + math.max(52, 12 + text.scale(41));
+    _heading = 18 + text.scale(21);
     // A list that filled in under the highlight keeps it on a real row.
     final hi = shown.isEmpty ? 0 : _highlight.clamp(0, shown.length - 1);
     final theme = Theme.of(context);
@@ -223,7 +313,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       alignment: const Alignment(0, -0.6),
       child: SizedBox(
         width: 560,
-        height: 420,
+        height: 480,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -232,9 +322,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
               child: CallbackShortcuts(
                 bindings: {
                   const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                      _move(1, shown.length),
+                      _move(1, shown),
                   const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                      _move(-1, shown.length),
+                      _move(-1, shown),
                   const SingleActivator(LogicalKeyboardKey.enter): () {
                     if (shown.isNotEmpty) pick(shown[hi]);
                   },
@@ -259,25 +349,59 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                   ? const Center(child: Text('Nic nie pasuje.'))
                   : ListView.builder(
                       controller: _scroll,
-                      itemExtent: _rowHeight,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      itemExtentBuilder: (i, _) =>
+                          i < shown.length ? _height(shown, i) : null,
                       itemCount: shown.length,
                       itemBuilder: (_, i) {
                         final e = shown[i];
-                        return ListTile(
-                          key: Key('palette-$i'),
-                          dense: true,
+                        final look = _look(e);
+                        final row = Semantics(
                           selected: i == hi,
-                          selectedTileColor: theme.colorScheme.primaryContainer,
-                          title: Text(
-                            e.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          button: true,
+                          child: Container(
+                            height: _row - 6,
+                            margin: const EdgeInsets.only(bottom: 6),
+                            foregroundDecoration: i == hi
+                                ? BoxDecoration(
+                                    border: Border.all(
+                                      color: theme.colorScheme.primary,
+                                      width: 2,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                  )
+                                : null,
+                            child: SignalRow(
+                              key: Key('palette-$i'),
+                              title: e.label,
+                              titleLines: 1,
+                              kind: look.kind,
+                              icon: look.icon,
+                              subtitle: e.line.isEmpty
+                                  ? null
+                                  : Text(
+                                      e.line,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              when: [
+                                if (e.keys.isNotEmpty) e.keys,
+                                if (i == hi) '↵',
+                              ].join('  '),
+                              onTap: () => pick(e),
+                            ),
                           ),
-                          trailing: Text(
-                            e.kind,
-                            style: theme.textTheme.labelSmall,
-                          ),
-                          onTap: () => pick(e),
+                        );
+                        if (!_starts(shown, i)) return row;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              height: _heading,
+                              child: GroupHeading(look.title),
+                            ),
+                            row,
+                          ],
                         );
                       },
                     ),

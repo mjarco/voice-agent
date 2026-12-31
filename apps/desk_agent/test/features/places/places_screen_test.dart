@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/places/place_search.dart';
 import 'package:desk_agent/features/places/places_providers.dart';
 import 'package:desk_agent/features/places/places_screen.dart';
@@ -137,6 +139,7 @@ final _search = FakePlaceSearch([
 Future<Widget> _host({
   required String? apiBaseUrl,
   required PlacesRepository repo,
+  List<List<String>> toBuy = const [],
 }) async {
   SharedPreferences.setMockInitialValues(
       apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
@@ -151,6 +154,7 @@ Future<Widget> _host({
       placesMapTilesProvider.overrideWithValue(false),
       placesClockProvider.overrideWithValue(() => _now),
       placeSearchProvider.overrideWithValue(_search),
+      placesToBuyProvider.overrideWith((ref) async => toBuy),
     ],
     child: const MaterialApp(home: Scaffold(body: PlacesScreen())),
   );
@@ -424,6 +428,121 @@ void main() {
       expect(find.text('Nowe miejsce'), findsOneWidget);
       expect(_field(t, 'place-lat'), '52.25');
       expect(_field(t, 'place-lon'), '21.1');
+    });
+  });
+
+  group('the list beside the form (Z13)', () {
+    testWidgets('things to buy are counted once at the places that sell them',
+        (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(
+        apiBaseUrl: 'http://host:8898/api/v1',
+        repo: FakePlacesRepository(places: _places, storeTypes: _storeTypes),
+        toBuy: const [
+          ['spozywczy', 'drugstore'],
+          ['spozywczy'],
+          ['drugstore'],
+        ],
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('2 rzeczy na liście'), findsOneWidget);
+      expect(find.byKey(const Key('place-to-buy-p1')), findsNothing);
+    });
+
+    testWidgets('another place opens from the list; typed text is asked about '
+        'first', (t) async {
+      await _open(t);
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      // Nothing typed: no question.
+      await t.tap(find.byKey(const Key('place-row-p2')));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Biedronka obok');
+
+      await t.enterText(find.byKey(const Key('place-name')), 'Nowa nazwa');
+      await t.pump();
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      expect(find.text('Porzucić zmiany?'), findsOneWidget);
+      await t.tap(find.text('Wróć'));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Nowa nazwa');
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('place-leave-confirm')));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Dom');
+    });
+
+    testWidgets('a narrow window shows the form alone and keeps what is typed',
+        (t) async {
+      await _open(t);
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('place-name')), 'Dom letni');
+      t.view.physicalSize = const Size(900, 900);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('place-row-p1')), findsNothing);
+      expect(_field(t, 'place-name'), 'Dom letni');
+    });
+  });
+
+  group('what is typed is asked about before a new place takes the form (D11)',
+      () {
+    Future<void> search(WidgetTester t, String text) async {
+      await t.enterText(find.byKey(const Key('places-search')), text);
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+    }
+
+    final ways = <String, Future<void> Function(WidgetTester)>{
+      'Nowe': (t) => t.tap(find.byKey(const Key('places-new'))),
+      '⌘N': (t) async => t
+          .widgetList<ShortcutScope>(find.byType(ShortcutScope))
+          .firstWhere((s) => s.onNew != null)
+          .onNew!(),
+      'a found store': (t) async {
+        await search(t, 'rossmann');
+        await t.tap(find.byKey(const Key('places-result-0')));
+      },
+      'a link': (t) => search(t, '52.25, 21.1'),
+    };
+    for (final way in ways.entries) {
+      testWidgets(way.key, (t) async {
+        await _open(t);
+        await t.tap(find.byKey(const Key('place-row-p1')));
+        await t.pumpAndSettle();
+        await t.enterText(find.byKey(const Key('place-name')), 'Dom letni');
+        await t.pump();
+        await way.value(t);
+        await t.pumpAndSettle();
+        expect(find.text('Porzucić zmiany?'), findsOneWidget);
+        await t.tap(find.text('Wróć'));
+        await t.pumpAndSettle();
+        expect(_field(t, 'place-name'), 'Dom letni');
+        await way.value(t);
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('place-leave-confirm')));
+        await t.pumpAndSettle();
+        expect(find.text('Nowe miejsce'), findsOneWidget);
+        expect(_field(t, 'place-name'), isNot('Dom letni'));
+      });
+    }
+
+    testWidgets('the section and the tab know of it until it is gone; a found '
+        'name is not typed', (t) async {
+      await _open(t);
+      final c = ProviderScope.containerOf(t.element(find.byType(PlacesScreen)));
+      await search(t, 'rossmann');
+      await t.tap(find.byKey(const Key('places-result-0')));
+      await t.pumpAndSettle();
+      expect(c.read(unsavedEditProvider), isNull);
+      await t.enterText(find.byKey(const Key('place-name')), 'Rossmann duży');
+      await t.pump();
+      expect(c.read(unsavedEditProvider), 'Rossmann duży');
+      await t.tap(find.byKey(const Key('place-save')));
+      await t.pumpAndSettle();
+      expect(c.read(unsavedEditProvider), isNull);
     });
   });
 }

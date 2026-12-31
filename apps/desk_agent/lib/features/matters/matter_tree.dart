@@ -5,6 +5,7 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 
 // Matters inside matters (A27; personal-agent's ADR-CORE-141): the tree built
@@ -222,7 +223,15 @@ class MatterStatusBadge extends StatelessWidget {
 /// with mini matters folds them with its chevron. A closed one starts
 /// folded, so a finished thread does not take the room of open ones.
 class MiniMatterRow extends StatefulWidget {
-  const MiniMatterRow({super.key, required this.node, required this.onOpen});
+  const MiniMatterRow({
+    super.key,
+    required this.node,
+    required this.onOpen,
+    this.signals = false,
+  });
+
+  /// In the look of the list of Sprawy (Z13): on its kind's colour.
+  final bool signals;
 
   final MatterTreeNode node;
   final void Function(String id) onOpen;
@@ -240,79 +249,102 @@ class _MiniMatterRowState extends State<MiniMatterRow> {
     final m = node.matter;
     final theme = Theme.of(context);
     final closed = m.status == MatterStatus.closed;
+    final color = kindColor(context, m.nature?.kind ?? '');
+    Widget ground(Widget row) => !widget.signals
+        ? row
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Material(
+              color: color.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(6),
+              clipBehavior: Clip.antiAlias,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  border: Border(left: BorderSide(color: color, width: 4)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 4),
+                  child: row,
+                ),
+              ),
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          key: Key('matter-tree-row-${m.id}'),
-          onTap: () => widget.onOpen(m.id),
-          borderRadius: BorderRadius.circular(6),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 28,
-                  child: node.children.isEmpty
-                      ? Icon(
-                          Icons.subdirectory_arrow_right,
-                          size: 18,
-                          color: theme.colorScheme.outline,
-                        )
-                      : IconButton(
-                          key: Key('matter-tree-fold-${m.id}'),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 24,
-                            minHeight: 24,
+        ground(
+          InkWell(
+            key: Key('matter-tree-row-${m.id}'),
+            onTap: () => widget.onOpen(m.id),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: node.children.isEmpty
+                        ? Icon(
+                            Icons.subdirectory_arrow_right,
+                            size: 18,
+                            color: theme.colorScheme.outline,
+                          )
+                        : IconButton(
+                            key: Key('matter-tree-fold-${m.id}'),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 24,
+                              minHeight: 24,
+                            ),
+                            iconSize: 20,
+                            tooltip: _open
+                                ? 'Zwiń mini sprawy'
+                                : 'Rozwiń mini sprawy',
+                            icon: Icon(
+                              _open ? Icons.expand_more : Icons.chevron_right,
+                            ),
+                            onPressed: () => setState(() => _open = !_open),
                           ),
-                          iconSize: 20,
-                          tooltip: _open
-                              ? 'Zwiń mini sprawy'
-                              : 'Rozwiń mini sprawy',
-                          icon: Icon(
-                            _open ? Icons.expand_more : Icons.chevron_right,
-                          ),
-                          onPressed: () => setState(() => _open = !_open),
-                        ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        m.title,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: closed ? theme.colorScheme.outline : null,
-                        ),
-                      ),
-                      // Folded here, or below what this list holds (a
-                      // matter's page lists one level): the count says so.
-                      if ((!_open && node.children.isNotEmpty) ||
-                          (node.children.isEmpty && m.children.isNotEmpty))
-                        Text(
-                          miniMattersCount(
-                            node.children.isEmpty
-                                ? m.children.length
-                                : node.children.length,
-                          ),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      if (m.nature != null)
-                        NatureMark(
-                          subject: NatureSubject.matter,
-                          id: m.id,
-                          nature: m.nature,
-                        ),
-                      if (m.moved case final moved?) MovedLine(moved),
-                      MatterProgressView(matter: m, dense: true),
-                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                MatterStatusBadge(status: m.status),
-              ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.title,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: closed ? theme.colorScheme.outline : null,
+                          ),
+                        ),
+                        // Folded here, or below what this list holds (a
+                        // matter's page lists one level): the count says so.
+                        if ((!_open && node.children.isNotEmpty) ||
+                            (node.children.isEmpty && m.children.isNotEmpty))
+                          Text(
+                            miniMattersCount(
+                              node.children.isEmpty
+                                  ? m.children.length
+                                  : node.children.length,
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        if (m.nature != null)
+                          NatureMark(
+                            subject: NatureSubject.matter,
+                            id: m.id,
+                            nature: m.nature,
+                          ),
+                        if (m.moved case final moved?) MovedLine(moved),
+                        MatterProgressView(matter: m, dense: true),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  MatterStatusBadge(status: m.status),
+                ],
+              ),
             ),
           ),
         ),
@@ -322,7 +354,11 @@ class _MiniMatterRowState extends State<MiniMatterRow> {
             child: _TreeRule(
               children: [
                 for (final c in node.children)
-                  MiniMatterRow(node: c, onOpen: widget.onOpen),
+                  MiniMatterRow(
+                    node: c,
+                    onOpen: widget.onOpen,
+                    signals: widget.signals,
+                  ),
               ],
             ),
           ),
@@ -365,7 +401,11 @@ class MiniMatterRows extends StatelessWidget {
     required this.onOpen,
     this.onEdit,
     this.firstKeyIndex,
+    this.signals = false,
   });
+
+  /// As [MiniMatterRow.signals].
+  final bool signals;
 
   final List<MatterTreeNode> nodes;
   final void Function(String id) onOpen;
@@ -385,14 +425,14 @@ class MiniMatterRows extends StatelessWidget {
       children: [
         for (final (i, n) in nodes.indexed)
           if (first == null)
-            MiniMatterRow(node: n, onOpen: onOpen)
+            MiniMatterRow(node: n, onOpen: onOpen, signals: signals)
           else
             KeyRow(
               index: first + i,
               id: 'mini-${n.id}',
               onOpen: () => onOpen(n.id),
               onEdit: onEdit == null ? null : () => onEdit!(n.matter),
-              child: MiniMatterRow(node: n, onOpen: onOpen),
+              child: MiniMatterRow(node: n, onOpen: onOpen, signals: signals),
             ),
       ],
     );

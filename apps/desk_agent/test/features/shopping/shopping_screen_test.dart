@@ -217,10 +217,12 @@ void main() {
       t.getTopLeft(find.text('box: Pomoc w zakupach')).dx,
       greaterThan(t.getTopLeft(find.byKey(const Key('shopping-text'))).dx),
     );
-    final reads = repo.reads.length;
+    // The list itself; what was bought last is read beside it.
+    int reads() => repo.reads.where((r) => r.startsWith('toBuy')).length;
+    final before = reads();
     spec!.onAnswered!();
     await t.pumpAndSettle();
-    expect(repo.reads.length, reads + 1);
+    expect(reads(), before + 1);
     await press(t, LogicalKeyboardKey.keyL, meta: true);
     final field = t.widget<TextField>(find.byKey(const Key('shopping-text')));
     expect(field.focusNode!.hasFocus, isTrue);
@@ -234,11 +236,12 @@ void main() {
       await press(t, LogicalKeyboardKey.arrowDown);
       await press(t, LogicalKeyboardKey.arrowDown);
       await press(t, LogicalKeyboardKey.space);
-      expect(repo.calls, ['bought:2:-']);
-      expect(find.text('Kupione: Mleko'), findsOneWidget);
+      // By shop: Pasta, Mydło (Drogeria), then Mleko (Spożywczy).
+      expect(repo.calls, ['bought:3:-']);
+      expect(find.text('Kupione: Mydło'), findsOneWidget);
       await t.tap(find.text('Cofnij'));
       await t.pumpAndSettle();
-      expect(repo.calls, ['bought:2:-', 'restore:2']);
+      expect(repo.calls, ['bought:3:-', 'restore:3']);
     });
 
     testWidgets('⌘⌫ removes at once, Cofnij adds it again', (t) async {
@@ -269,7 +272,7 @@ void main() {
       // ↓ goes on to the row now in its place.
       await press(t, LogicalKeyboardKey.arrowDown);
       await hold(t, LogicalKeyboardKey.backspace, meta: true);
-      expect(repo.calls, ['bought:1:-', 'remove:2']);
+      expect(repo.calls, ['bought:1:-', 'remove:3']);
     });
 
     testWidgets('Cofnij of a removal lets PA tag a model-tagged item again '
@@ -347,7 +350,7 @@ void main() {
       await press(t, LogicalKeyboardKey.arrowUp);
       await press(t, LogicalKeyboardKey.enter);
       expect(find.text('Popraw'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Mydło'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Mleko'), findsOneWidget);
     });
 
     testWidgets('in the add field Space and ↓ are the field\'s', (t) async {
@@ -394,7 +397,7 @@ void main() {
     expect(find.text('Pasta do zębów'), findsNothing);
   });
 
-  testWidgets('configured renders items with store-type chips', (t) async {
+  testWidgets('configured renders a card per kind of shop', (t) async {
     await t.pumpWidget(
       await _host(
         apiBaseUrl: _url,
@@ -404,7 +407,15 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Pasta do zębów'), findsOneWidget);
     expect(find.text('Mleko'), findsOneWidget);
-    expect(find.text('3 rzeczy'), findsOneWidget);
+    // The counts of the two cards; the whole count is on "Wszystko".
+    Finder inShop(String id, String text) => find.descendant(
+      of: find.byKey(Key('shopping-shop-$id')),
+      matching: find.text(text),
+    );
+    expect(inShop('drogeria', '2'), findsOneWidget);
+    expect(inShop('drogeria', 'Mydło'), findsOneWidget);
+    expect(inShop('spozywczy', '1'), findsOneWidget);
+    expect(inShop('spozywczy', 'Mleko'), findsOneWidget);
     expect(find.text('Wszystko (3)'), findsOneWidget);
     expect(find.text('Drogeria (2)'), findsOneWidget);
   });
@@ -650,4 +661,87 @@ void main() {
       expect(find.text('przypisuję sklep…'), findsOneWidget);
     },
   );
+
+  test('each item stands once: under the filter, its first kind, or other', () {
+    final items = [
+      _item('1', 'a', 'to_buy', ['spozywczy', 'drogeria']),
+      _item('2', 'b', 'to_buy', const []),
+      _item('3', 'c', 'to_buy', ['drogeria']),
+    ];
+    List<(String, String)> shown(String? filter) => [
+      for (final (id, mine) in itemsByShop(items, _catalogue, filter: filter))
+        (id, mine.map((i) => i.text).join()),
+    ];
+    // The catalogue's order; a kind it does not know comes last.
+    expect(shown(null), [('drogeria', 'c'), ('spozywczy', 'a'), ('other', 'b')]);
+    expect(shown('drogeria'), [('drogeria', 'abc')]);
+  });
+
+  testWidgets('two columns read left to right, then down, as ↓ goes; the '
+      'bin of a row asks first', (t) async {
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = FakeShoppingRepository(items: [
+      for (var i = 1; i <= 3; i++) _item('$i', 'rzecz $i', 'to_buy', ['drogeria']),
+    ]);
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    Offset at(int i) => t.getTopLeft(find.text('rzecz $i'));
+    expect(at(2).dy, at(1).dy);
+    expect(at(2).dx, greaterThan(at(1).dx));
+    expect(at(3).dx, at(1).dx);
+    expect(at(3).dy, greaterThan(at(1).dy));
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await t.tap(find.byKey(const Key('shopping-delete-2')));
+    await t.pumpAndSettle();
+    expect(repo.calls, isEmpty);
+    await t.tap(find.byKey(const Key('shopping-remove-confirm')));
+    await t.pumpAndSettle();
+    expect(repo.calls, ['remove:2']);
+  });
+
+  testWidgets('what was bought last stands under the chat and opens Kupione',
+      (t) async {
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = FakeShoppingRepository(items: [
+      ..._items(),
+      _item('9', 'Kawa', 'bought', ['spozywczy']),
+    ]);
+    await t.pumpWidget(await _host(
+      apiBaseUrl: _url,
+      repo: repo,
+      body: ChatPanelHost(
+        build: (s, {key}) => Text('box', key: key),
+        child: const ShoppingScreen(),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Kawa'), findsOneWidget);
+    await t.tap(find.byKey(const Key('shopping-recent')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('shopping-recent')), findsNothing);
+    expect(find.byKey(const Key('shopping-restore-9')), findsOneWidget);
+  });
+
+  testWidgets('Kupione: many kinds of shop fit a narrow row with large text '
+      '(D11)', (t) async {
+    t.view.physicalSize = const Size(620, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final repo = FakeShoppingRepository(items: [
+      _item('9', 'Kawa ziarnista', 'bought', ['spozywczy', 'drogeria', 'other']),
+    ]);
+    await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-view-bought')));
+    await t.pumpAndSettle();
+    expect(find.text('Kawa ziarnista'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

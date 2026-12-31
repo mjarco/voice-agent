@@ -100,8 +100,14 @@ class _TodayBody extends ConsumerWidget {
     final pinned = view.matters.pinned;
     final day = splitDay(view.agenda.items);
     final step = view.nextStep;
-    final waiting = [for (final m in view.matters.items) if (m.waiting) m];
-    final underWay = [for (final m in view.matters.items) if (!m.waiting) m];
+    final waiting = [
+      for (final m in view.matters.items)
+        if (m.waiting) m,
+    ];
+    final underWay = [
+      for (final m in view.matters.items)
+        if (!m.waiting) m,
+    ];
     final moved = ref.watch(recentlyMovedProvider).valueOrNull?.length ?? 0;
     final opened = ref.watch(recentlyOpenedProvider).valueOrNull?.length ?? 0;
     final recentOpen = ref.watch(foldOpenProvider(_recentFold));
@@ -254,45 +260,10 @@ class _TodayBody extends ConsumerWidget {
         ],
       ],
     ];
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-        child: box.maxWidth < 900
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [...left, ...right],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 17,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: left,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    flex: 10,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: right,
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
+    return SignalColumns(left: left, right: right);
   }
 
   static const _recentFold = 'today-recent';
-}
-
-/// The minutes of "15:00"; null for no hour ("cały dzień").
-int? _minutes(String time) {
-  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(time);
-  return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
 }
 
 /// The day's rows as they stand (Z13): the current ones, whole-day meetings
@@ -300,18 +271,23 @@ int? _minutes(String time) {
 ({List<TodayItem> current, List<TodayItem> late}) splitDay(
   List<TodayItem> items,
 ) {
-  int place(TodayItem i) =>
-      _minutes(i.time) ?? (i.isTask ? 24 * 60 : -1);
-  final current = [for (final i in items) if (!i.late.isLate) i].indexed
-      .toList()
-    // In PA's order where the hour does not decide.
-    ..sort((a, b) {
-      final by = place(a.$2).compareTo(place(b.$2));
-      return by != 0 ? by : a.$1.compareTo(b.$1);
-    });
+  int place(TodayItem i) => minutesOf(i.time) ?? (i.isTask ? 24 * 60 : -1);
+  final current =
+      [
+          for (final i in items)
+            if (!i.late.isLate) i,
+        ].indexed.toList()
+        // In PA's order where the hour does not decide.
+        ..sort((a, b) {
+          final by = place(a.$2).compareTo(place(b.$2));
+          return by != 0 ? by : a.$1.compareTo(b.$1);
+        });
   return (
     current: [for (final (_, i) in current) i],
-    late: [for (final i in items) if (i.late.isLate) i],
+    late: [
+      for (final i in items)
+        if (i.late.isLate) i,
+    ],
   );
 }
 
@@ -358,13 +334,7 @@ class _AgendaCardState extends ConsumerState<_AgendaCard> {
   Widget build(BuildContext context) {
     final (:current, :late) = widget.day;
     final now = ref.watch(todayClockProvider)();
-    final minute = now.hour * 60 + now.minute;
-    // Before the first row still to come; after the last hour when all of
-    // them passed. A day of no hours has no line.
-    final hours = [for (final i in current) _minutes(i.time)];
-    var nowAt = hours.indexWhere((h) => h != null && h >= minute);
-    if (nowAt < 0) nowAt = hours.lastIndexWhere((h) => h != null) + 1;
-    final timed = hours.any((h) => h != null);
+    final nowAt = nowPlace([for (final i in current) minutesOf(i.time)], now);
     // Each row by what it is, not by its place: the line of the present hour
     // passing it does not close what is open in it.
     final seen = <String, int>{};
@@ -393,50 +363,15 @@ class _AgendaCardState extends ConsumerState<_AgendaCard> {
       children: [
         const SizedBox(height: 8),
         for (final (i, item) in current.indexed) ...[
-          if (timed && i == nowAt) _NowLine(now),
+          if (i == nowAt) NowLine(now, key: const Key('today-now')),
           tile(i, item),
         ],
-        if (timed && nowAt == current.length) _NowLine(now),
+        if (nowAt == current.length) NowLine(now, key: const Key('today-now')),
         if (late.isNotEmpty) ...[
           LateHeading(late.length, late: gravest(late.map((i) => i.late))),
           for (final (i, item) in late.indexed) tile(current.length + i, item),
         ],
       ],
-    );
-  }
-}
-
-/// The present hour across the day's rows.
-class _NowLine extends StatelessWidget {
-  const _NowLine(this.now);
-
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    String two(int n) => n.toString().padLeft(2, '0');
-    return Container(
-      key: const Key('today-now'),
-      margin: const EdgeInsets.only(top: 2, bottom: 8),
-      alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: scheme.primary, width: 2)),
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-        decoration: BoxDecoration(
-          color: scheme.primary,
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
-        ),
-        child: Text(
-          'teraz ${two(now.hour)}:${two(now.minute)}',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: scheme.onPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
     );
   }
 }

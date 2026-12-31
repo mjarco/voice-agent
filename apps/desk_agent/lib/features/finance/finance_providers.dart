@@ -133,10 +133,24 @@ final budgetProvider = FutureProvider.autoDispose<Budget>((ref) {
       .budget(ref.watch(moneyMonthProvider));
 });
 
+/// The month's movements under no filter, for Budżet's newest ones.
+final monthMovementsProvider = FutureProvider.autoDispose<List<MoneyMovement>>((
+  ref,
+) {
+  watchAreas(ref, [PaArea.finance]);
+  return ref
+      .watch(moneyRepositoryProvider)
+      .movements(MovementsQuery.month(ref.watch(moneyMonthProvider)));
+});
+
+/// The movement Ruchy opens on, asked for by another view; taken once.
+final movementAskedProvider = StateProvider<int?>((ref) => null);
+
 /// After a write to the ledger: everything that shows it reads again.
 void moneyChangedBy(void Function(ProviderOrFamily) invalidate) {
   invalidate(clarifyMovementsProvider);
   invalidate(movementsProvider);
+  invalidate(monthMovementsProvider);
   invalidate(budgetProvider);
   invalidate(moneyAccountsProvider);
   invalidate(moneyCategoriesProvider);

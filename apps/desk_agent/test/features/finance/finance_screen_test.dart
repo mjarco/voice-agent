@@ -177,10 +177,15 @@ void main() {
       find.textContaining('wpłaty w okresie ${zl(1000)}', findRichText: true),
       findsOneWidget,
     );
-    expect(find.text('${pct(4)} · ${signedZl(600)}'), findsOneWidget);
+    expect(find.text('${signedZl(600)} · ${pct(4)}'), findsOneWidget);
     expect(find.text('Jakiś ETF'), findsWidgets);
     expect(find.text('Pozycje od zakupu'), findsOneWidget);
-    expect(find.text(signedZl(928)), findsOneWidget);
+    expect(find.text('${pct(23.2)}\n${signedZl(928)}'), findsOneWidget);
+    expect(
+      find.textContaining('koszt ${zl(4000)} · udział 30,0\u00a0%'),
+      findsOneWidget,
+    );
+    expect(find.text('z 30 gru 2026'), findsOneWidget);
   });
 
   testWidgets('a month: the charts and tiles change, the summaries stay', (
@@ -196,7 +201,7 @@ void main() {
     );
     final p = (1 + 0.01 * 120 / 30) / (1 + 0.01 * 90 / 30);
     expect(
-      find.text('${pct((p - 1) * 100)} · ${signedZl(150)}'),
+      find.text('${signedZl(150)} · ${pct((p - 1) * 100)}'),
       findsOneWidget,
     );
     // Since purchase does not move.

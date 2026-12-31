@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/finance/domain/finance.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/finance/budget_view.dart';
 import 'package:desk_agent/features/finance/clarify_view.dart';
 import 'package:desk_agent/features/finance/finance_cards.dart';
@@ -87,31 +91,7 @@ class FinanceScreen extends ConsumerWidget {
               ],
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SegmentedButton<FinanceView>(
-                key: const Key('finance-view'),
-                showSelectedIcon: false,
-                segments: [
-                  for (final v in FinanceView.values)
-                    ButtonSegment(
-                      value: v,
-                      label: Text(
-                        v == FinanceView.clarify && (open ?? 0) > 0
-                            ? '${v.label} ($open)'
-                            : v.label,
-                      ),
-                    ),
-                ],
-                selected: {view},
-                onSelectionChanged: (s) =>
-                    ref.read(financeViewProvider.notifier).state = s.first,
-              ),
-            ),
-          ),
-          const Divider(height: 1),
+          _ViewTabs(view: view, open: open ?? 0),
           Expanded(
             child: switch (view) {
               FinanceView.investments => const _Investments(),
@@ -121,6 +101,82 @@ class FinanceScreen extends ConsumerWidget {
               FinanceView.budget => const BudgetView(),
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The views as words, the one shown underlined.
+class _ViewTabs extends ConsumerWidget {
+  const _ViewTabs({required this.view, required this.open});
+
+  final FinanceView view;
+
+  /// How many movements wait to be settled.
+  final int open;
+
+  void _go(BuildContext context, WidgetRef ref, FinanceView to) {
+    if (to == view) return;
+    // The view left takes what is typed in it along.
+    if (ref.read(unsavedEditProvider) case final unsaved?) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Najpierw zapisz albo zakończ edycję: $unsaved. '
+              'Zmiany przepadłyby przy przejściu dalej.',
+            ),
+          ),
+        );
+      return;
+    }
+    ref.read(financeViewProvider.notifier).state = to;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 24, 8),
+      child: Wrap(
+        key: const Key('finance-view'),
+        spacing: 6,
+        children: [
+          for (final v in FinanceView.values)
+            Semantics(
+              selected: v == view,
+              button: true,
+              child: InkWell(
+                key: Key('finance-view-${v.name}'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _go(context, ref, v),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: 2,
+                        color: v == view ? scheme.primary : Colors.transparent,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    v == FinanceView.clarify && open > 0
+                        ? '${v.label} $open'
+                        : v.label,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: v == view
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -200,67 +256,102 @@ class _BodyState extends State<_Body> {
     final asset = codes.contains(_asset)
         ? _asset
         : (codes.isEmpty ? null : codes.first);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _RangeLine(period: FinancePeriod.of(_days(null))),
-          if (r.missing.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'PA nie ma jeszcze notowań: ${r.missing.join(', ')}.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.tertiary,
-                ),
+    final whole = FinancePeriod.of(_days(null));
+    final total = r.total;
+    return SignalColumns(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      leftFlex: 3,
+      rightFlex: 2,
+      top: [
+        SignalTiles(
+          tiles: [
+            SignalTile(
+              icon: Icons.account_balance_wallet_outlined,
+              label: [
+                'Razem',
+                r.accounts.map((a) => a.account).join(' + '),
+              ].where((s) => s.isNotEmpty).join(' · '),
+              value: zl(total.valuePln),
+            ),
+            SignalTile(
+              icon: _trend(total.gainPln),
+              label: 'Od zakupu',
+              value: '${signedZl(total.gainPln)} · ${pct(total.gainPct)}',
+              tone: directionTone(total.gainPln),
+            ),
+            SignalTile(
+              icon: _trend(whole?.pln ?? 0),
+              label: 'W tym okresie',
+              value: whole == null
+                  ? 'nie było sesji'
+                  : '${signedZl(whole.pln)} · ${pct(whole.pct)}',
+              tone: directionTone(whole?.pln ?? 0),
+            ),
+            SignalTile(
+              icon: Icons.schedule,
+              label: 'Notowania',
+              value: 'z ${day(r.asOf)}',
+            ),
+          ],
+        ),
+        _RangeLine(period: whole),
+        if (r.missing.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'PA nie ma jeszcze notowań: ${r.missing.join(', ')}.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: toneColors(context, SignalTone.waiting)!.ink,
               ),
             ),
-          const SizedBox(height: 12),
-          FinanceGrid(
-            minWidth: 260,
+          ),
+        const SizedBox(height: 12),
+      ],
+      left: [
+        _valueCard(colors),
+        _changeCard(colors),
+        if (asset != null) _assetsCard(codes, asset, colors),
+      ],
+      right: [
+        FinanceCard(
+          title: 'Pozycje od zakupu',
+          icon: Icons.account_balance_wallet_outlined,
+          about:
+              'Koszt jednostek wobec ostatniego notowania; '
+              'zakres ich nie zmienia.',
+          child: _Positions(report: r),
+        ),
+        FinanceCard(
+          title: 'Konta',
+          icon: Icons.account_balance_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Tile(
-                name: 'Razem',
-                sub: r.accounts.map((a) => a.account).join(' + '),
-                summary: r.total,
-                period: FinancePeriod.of(_days(null)),
-              ),
+              _Account(name: 'Razem', summary: total, whole: true),
               for (final a in r.accounts)
-                _Tile(
+                _Account(
                   name: a.account,
                   summary: a,
                   period: FinancePeriod.of(_days(a.account)),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
-          FinanceGrid(
-            minWidth: 460,
-            children: [_valueCard(colors), _changeCard(colors)],
-          ),
-          const SizedBox(height: 12),
-          if (asset != null) _assetsCard(codes, asset, colors),
-          const SizedBox(height: 12),
-          FinanceCard(
-            title: 'Pozycje od zakupu',
-            about:
-                'Koszt jednostek wobec ostatniego notowania; '
-                'zakres ich nie zmienia.',
-            child: _Positions(report: r),
-          ),
-          const SizedBox(height: 12),
-          _goldCard(colors),
-          const SizedBox(height: 12),
-          Text(
-            'Zakupy, wpłaty i sprzedaże dopisuje się na stronie Finance '
-            'w przeglądarce.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
+        ),
+        _goldCard(colors),
+        Text(
+          'Zakupy, wpłaty i sprzedaże dopisuje się na stronie Finance '
+          'w przeglądarce.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
     );
   }
+
+  static IconData _trend(double v) => switch ((v * 100).round()) {
+    > 0 => Icons.trending_up,
+    < 0 => Icons.trending_down,
+    _ => Icons.trending_flat,
+  };
 
   Widget _valueCard(FinanceColors colors) {
     final accounts = _accounts(r);
@@ -271,6 +362,7 @@ class _BodyState extends State<_Body> {
     final name = accounts[index].$1;
     return FinanceCard(
       title: 'Wartość i wpłaty',
+      icon: Icons.show_chart,
       about:
           'Wartość konta każdego dnia (linia) i co na nie wpłacono '
           '(przerywana); różnica to zysk.',
@@ -330,6 +422,7 @@ class _BodyState extends State<_Body> {
     ];
     return FinanceCard(
       title: 'Zmiana w okresie',
+      icon: Icons.stacked_line_chart,
       about:
           'Każda linia zaczyna od 0 na początku okresu. Ważona czasem: '
           'wpłaty w okresie nie są wzrostem.',
@@ -446,18 +539,25 @@ class _BodyState extends State<_Body> {
     ];
     return FinanceCard(
       title: 'Aktywa',
+      icon: Icons.bar_chart,
       about:
           'Zmiana w złotych każdego aktywa w okresie; kliknij, by zobaczyć '
           'jedno. Wszystkie konta razem.',
-      child: FinanceGrid(
-        minWidth: 300,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FinanceBars(
-            rows: bars,
-            selected: asset,
-            onTap: (c) => setState(() => _asset = c),
+          FinanceGrid(
+            minWidth: 250,
+            children: [
+              FinanceBars(
+                rows: bars,
+                selected: asset,
+                onTap: (c) => setState(() => _asset = c),
+              ),
+              details(),
+            ],
           ),
-          details(),
+          const SizedBox(height: 12),
           FinanceLineChart(
             key: const Key('finance-asset'),
             label: 'Zmiana ceny $asset od początku okresu',
@@ -487,6 +587,7 @@ class _BodyState extends State<_Body> {
     final rows = range.of(r.gold, (g) => g.day);
     return FinanceCard(
       title: 'Złoto: cena 1 g w NBP',
+      icon: Icons.toll_outlined,
       about:
           'Próba 1000, w złotych. Złota fizycznego nie ma jeszcze w '
           'rejestrze.',
@@ -566,23 +667,23 @@ class _RangeLine extends StatelessWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
+/// An account's numbers. Razem says only what the tiles on top leave out.
+class _Account extends StatelessWidget {
+  const _Account({
     required this.name,
     required this.summary,
-    required this.period,
-    this.sub = '',
+    this.period,
+    this.whole = false,
   });
 
   final String name;
-  final String sub;
   final FinanceSummary summary;
   final FinancePeriod? period;
+  final bool whole;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
     final s = summary;
     final p = period;
     Widget kv(String k, String v, [double? sign]) => Padding(
@@ -593,47 +694,51 @@ class _Tile extends StatelessWidget {
           Text(
             v,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: sign == null ? null : colors.of(sign),
+              color: sign == null ? null : directionInk(context, sign),
             ),
           ),
         ],
       ),
     );
-    return FinanceCard(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            sub.isEmpty ? name : '$name · $sub',
-            style: theme.textTheme.bodySmall,
+          Row(
+            children: [
+              Expanded(child: Text(name, style: theme.textTheme.titleSmall)),
+              if (!whole)
+                Text(zl(s.valuePln), style: theme.textTheme.titleSmall),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(zl(s.valuePln), style: theme.textTheme.titleLarge),
-          const SizedBox(height: 4),
           kv('Wpłacono', zl(s.paidInPln)),
-          kv(
-            'Zysk od zakupu',
-            '${signedZl(s.gainPln)} · ${pct(s.gainPct)}',
-            s.gainPln,
-          ),
+          if (!whole)
+            kv(
+              'Zysk od zakupu',
+              '${signedZl(s.gainPln)} · ${pct(s.gainPct)}',
+              s.gainPln,
+            ),
           if (s.payoutTax > 0)
             kv(
               'Po ${number(s.payoutTax * 100, 0)} % podatku przy wypłacie',
               zl(s.valueNetPln),
             ),
           if (s.cashPln != 0) kv('Gotówka', zl(s.cashPln)),
-          const Divider(height: 12),
-          kv(
-            'W okresie',
-            p == null ? '–' : '${pct(p.pct)} · ${signedZl(p.pln)}',
-            p?.pln,
-          ),
+          if (!whole)
+            kv(
+              'W okresie',
+              p == null ? '–' : '${signedZl(p.pln)} · ${pct(p.pct)}',
+              p?.pln,
+            ),
         ],
       ),
     );
   }
 }
 
+/// What is held, by account and value: the gain since purchase at the end,
+/// the price of a unit in złote as a small line before it.
 class _Positions extends StatelessWidget {
   const _Positions({required this.report});
 
@@ -641,59 +746,85 @@ class _Positions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
-    final style = theme.textTheme.bodySmall;
     final ps = [...report.positions]
       ..sort(
         (a, b) => a.account.compareTo(b.account) != 0
             ? a.account.compareTo(b.account)
             : b.valuePln.compareTo(a.valuePln),
       );
-    const flex = [2, 5, 2, 3, 3, 3, 2, 2];
-    Widget line(List<String> cells, {bool bold = false, double? sign}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              for (final (i, c) in cells.indexed)
-                Expanded(
-                  flex: flex[i],
-                  child: Text(
-                    c,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: i < 2 ? TextAlign.start : TextAlign.end,
-                    style: style?.copyWith(
-                      fontWeight: bold ? FontWeight.w600 : null,
-                      color: (i == 5 || i == 6) && sign != null
-                          ? colors.of(sign)
-                          : null,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        line(const [
-          'Konto', 'Instrument', 'Jedn.', 'Koszt', 'Wartość', 'Zysk', //
-          'Zysk %', 'Udział %',
-        ], bold: true),
-        const Divider(height: 1),
         for (final p in ps)
-          line([
-            p.account,
-            report.instrument(p.code).name,
-            units(p.qty),
-            number(p.costPln),
-            number(p.valuePln),
-            signedZl(p.gainPln),
-            pct(p.gainPct),
-            number(p.sharePct, 1),
-          ], sign: p.gainPln),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: SignalRow(
+              title: report.instrument(p.code).name,
+              color: directionColor(context, p.gainPln),
+              icon: Icons.pie_chart_outline,
+              subtitle: Text(
+                '${p.account} · ${units(p.qty)} j. · ${zl(p.valuePln)}\n'
+                'koszt ${zl(p.costPln)} · udział ${number(p.sharePct, 1)}\u00a0%',
+              ),
+              trailing: _Sparkline([
+                for (final h in report.holdingsOf(p.code)) h.price * h.fx,
+              ], color: directionColor(context, p.gainPln)),
+              when: '${pct(p.gainPct)}\n${signedZl(p.gainPln)}',
+              whenColor: directionInk(context, p.gainPln),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// A small line without axes; what it shows is said by the row's numbers.
+class _Sparkline extends StatelessWidget {
+  const _Sparkline(this.values, {required this.color});
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => values.length < 2
+      ? const SizedBox.shrink()
+      : ExcludeSemantics(
+          child: CustomPaint(
+            size: const Size(56, 24),
+            painter: _SparklinePainter(values, color),
+          ),
+        );
+}
+
+class _SparklinePainter extends CustomPainter {
+  const _SparklinePainter(this.values, this.color);
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final low = values.reduce(math.min), high = values.reduce(math.max);
+    final span = high - low;
+    final path = Path();
+    for (final (i, v) in values.indexed) {
+      final x = size.width * i / (values.length - 1);
+      final y = span == 0
+          ? size.height / 2
+          : size.height * (1 - (v - low) / span);
+      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SparklinePainter old) =>
+      old.color != color || old.values != values;
 }

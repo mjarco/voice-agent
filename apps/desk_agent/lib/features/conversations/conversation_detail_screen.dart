@@ -22,6 +22,7 @@ import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/conversations/conversation_chat_controller.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
@@ -40,6 +41,19 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required Conversation this.conversation,
   }) : draft = null,
+       panel = null,
+       onOpen = null,
+       onOpenMatter = null;
+
+  /// The thread beside Rozmowy's list (Z13): a card with the talk's name,
+  /// [onOpen] for its own page and, in a matter, [onOpenMatter]. The field
+  /// waits for a click or ⌘L, so the arrows stay the list's.
+  const ConversationDetailScreen.beside({
+    super.key,
+    required Conversation this.conversation,
+    required VoidCallback this.onOpen,
+    this.onOpenMatter,
+  }) : draft = null,
        panel = null;
 
   /// A new conversation on [draft]'s subject, started by its first message.
@@ -47,7 +61,9 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required ConversationDraft this.draft,
   }) : conversation = null,
-       panel = null;
+       panel = null,
+       onOpen = null,
+       onOpenMatter = null;
 
   /// The thread as a box inside a page (A28 D7): a new conversation on
   /// [panel]'s subject, or the conversation it names to go on with (A34
@@ -60,13 +76,20 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
           : ConversationDraft(
               subject: panel.subject,
               matterTitle: panel.matterTitle,
-            );
+            ),
+      onOpen = null,
+      onOpenMatter = null;
 
   final Conversation? conversation;
   final ConversationDraft? draft;
   final ChatPanelSpec? panel;
 
-  bool get embedded => panel != null;
+  /// Set when the thread stands beside the list.
+  final VoidCallback? onOpen;
+  final VoidCallback? onOpenMatter;
+
+  bool get beside => onOpen != null;
+  bool get embedded => panel != null || beside;
 
   @override
   ConsumerState<ConversationDetailScreen> createState() =>
@@ -75,7 +98,16 @@ class ConversationDetailScreen extends ConsumerStatefulWidget {
 
 class _ConversationDetailScreenState
     extends ConsumerState<ConversationDetailScreen> {
-  final _input = TextEditingController();
+  /// A talk PA holds keeps its unsent text over this widget's life; a box
+  /// of a page and a draft have their own.
+  late final bool _ownText =
+      widget.panel?.text == null &&
+      (widget.conversation == null || widget.panel != null);
+  late final TextEditingController _input =
+      widget.panel?.text ??
+      (_ownText
+          ? TextEditingController()
+          : ref.read(talkTextProvider(widget.conversation!.conversationId)));
   final _scroll = ScrollController();
 
   /// The field keeps the cursor after a send or a stop, so the owner types on
@@ -143,6 +175,7 @@ class _ConversationDetailScreenState
   @override
   void initState() {
     super.initState();
+    _input; // read while the ref is alive, for dispose
     _focus.addListener(_onFieldFocus);
     // A draft may come with its first line written (A23): the cursor after
     // it, so the owner types on.
@@ -153,6 +186,12 @@ class _ConversationDetailScreenState
         selection: TextSelection.collapsed(offset: text.length),
       );
     }
+    // A send that failed while another talk was shown is told now.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final send = ref.read(conversationChatControllerProvider(_key));
+      if (send is ChatSendError) _tellError(send.message);
+    });
     // A box that opens with its first line (A34 D2: a triage's talk) sends
     // it at once, as the owner would.
     final first = widget.panel?.firstMessage;
@@ -168,7 +207,7 @@ class _ConversationDetailScreenState
 
   @override
   void dispose() {
-    _input.dispose();
+    if (_ownText) _input.dispose();
     _scroll.dispose();
     _focus.dispose();
     super.dispose();
@@ -186,10 +225,31 @@ class _ConversationDetailScreenState
     });
   }
 
+  void _tellError(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    // After every view of this talk has heard it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(conversationChatControllerProvider(_key).notifier).errorTold();
+    });
+  }
+
   void _send() {
     final text = _input.text;
     if (text.trim().isEmpty) return;
+    // Nothing goes while an answer is being written: the words stay.
+    if (ref.read(conversationChatControllerProvider(_key)) is ChatSending) {
+      return;
+    }
     _input.clear();
+    // Where the words go when this view is gone: the talk's own text.
+    final conversation = widget.conversation?.conversationId;
+    final kept = conversation == null
+        ? null
+        : ref.read(talkTextProvider(conversation));
+    final pageText = widget.panel?.text;
     // The page's lead-in goes before the first message only (A31).
     final leadIn = _first == null && widget.conversation == null
         ? widget.panel?.leadIn
@@ -201,17 +261,21 @@ class _ConversationDetailScreenState
           sessionId: _sessionId,
           subject: _subject,
           text: leadIn == null ? text : '$leadIn $text',
+          giveBack: (pending) {
+            // The page's lead-in comes off, so a resend does not carry it
+            // twice (A31).
+            final field = _ownText && mounted ? _input : pageText ?? kept;
+            if (field == null) return;
+            giveTextBack(
+              field,
+              leadIn != null && pending.startsWith('$leadIn ')
+                  ? pending.substring(leadIn.length + 1)
+                  : pending,
+            );
+          },
         );
     _focus.requestFocus();
     _scrollToBottom();
-  }
-
-  /// The owner's own words of a message given back: the page's lead-in
-  /// comes off, so a resend does not carry it twice (A31).
-  String _withoutLeadIn(String pending) {
-    final leadIn = widget.panel?.leadIn;
-    if (leadIn == null || !pending.startsWith('$leadIn ')) return pending;
-    return pending.substring(leadIn.length + 1);
   }
 
   void _stop() {
@@ -331,8 +395,8 @@ class _ConversationDetailScreenState
   Widget build(BuildContext context) => OpeningWatch(
     kind: OpenedKind.conversation,
     // As a box in a page it is the page that is open; a new one counts once
-    // PA has it.
-    id: widget.embedded ? null : _id,
+    // PA has it. Beside the list a talk read for a moment is opened too.
+    id: widget.panel != null ? null : _id,
     child: _thread(context),
   );
 
@@ -386,7 +450,6 @@ class _ConversationDetailScreenState
       if (next is ChatStopped) {
         // A draft's stopped first message was never its title.
         if (_id == null) _first = null;
-        _input.text = _withoutLeadIn(next.pending);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
@@ -399,10 +462,7 @@ class _ConversationDetailScreenState
         // A draft's first message that did not go starts it again, lead-in
         // and all (A31).
         if (_id == null) _first = null;
-        _input.text = _withoutLeadIn(next.pending);
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(SnackBar(content: Text(next.message)));
+        _tellError(next.message);
       }
     });
 
@@ -477,6 +537,77 @@ class _ConversationDetailScreenState
         }
       }
       return null;
+    }
+
+    if (widget.beside) {
+      final c = widget.conversation!;
+      return ShortcutScope(
+        stopAnswer: () {
+          if (!sending) return false;
+          _stop();
+          return true;
+        },
+        onFocusField: _focus.requestFocus,
+        lastAnswer: lastAnswer,
+        child: Card(
+          key: const Key('talk-beside'),
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      talkIcon(c),
+                      size: 20,
+                      color: kindColor(context, talkKind(c)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            talkName(c),
+                            key: const Key('talk-beside-name'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            talkLine(c),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.onOpenMatter case final open?)
+                      TextButton.icon(
+                        key: const Key('talk-open-matter'),
+                        onPressed: open,
+                        icon: const Icon(Icons.topic_outlined, size: 18),
+                        label: const Text('Otwórz sprawę'),
+                      ),
+                    IconButton(
+                      key: const Key('talk-open'),
+                      tooltip: 'Na całą stronę (Enter)',
+                      onPressed: widget.onOpen,
+                      icon: const Icon(Icons.open_in_full, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
     }
 
     final panel = widget.panel;

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/features/diet/diet_days.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
 
@@ -170,12 +171,20 @@ void main() {
       repo: FakeDietRepository(value: _day),
     ));
     await t.pumpAndSettle();
-    expect(find.text('Zostało 1130 kcal'), findsOneWidget);
+    expect(find.text('Zostało'), findsOneWidget);
+    expect(find.text('1130 kcal'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Zostało 1130 kcal')), findsOneWidget);
     expect(find.textContaining('Cel: 1800–2200 kcal'), findsOneWidget);
     expect(find.text('Owsianka'), findsOneWidget);
     expect(find.text('420 kcal'), findsOneWidget);
     expect(find.text('Sałatka'), findsOneWidget);
-    expect(find.text('Kolacja · 300 kcal'), findsOneWidget);
+    expect(find.text('zaplanowane · kolacja'), findsOneWidget);
+    expect(find.text('300 kcal'), findsOneWidget);
+    // Eaten, now, planned.
+    double y(Finder f) => t.getTopLeft(f).dy;
+    final now = y(find.byKey(const Key('diet-now')));
+    expect(y(find.text('Kurczak z ryżem')), lessThan(now));
+    expect(y(find.text('Sałatka')), greaterThan(now));
   });
 
   testWidgets('an error shows the message and a retry', (t) async {
@@ -211,6 +220,7 @@ void main() {
 
     testWidgets('Z własnych picks an own meal and offers Cofnij', (t) async {
       await open(t);
+      await t.ensureVisible(find.byKey(const Key('diet-eat-own')));
       await t.tap(find.byKey(const Key('diet-eat-own')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('own-meal-om1')));
@@ -281,6 +291,7 @@ void main() {
 
     testWidgets('Inny posiłek needs a name and kcal, then logs it', (t) async {
       await open(t);
+      await t.ensureVisible(find.byKey(const Key('diet-log-other')));
       await t.tap(find.byKey(const Key('diet-log-other')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('log-meal-save')));
@@ -344,6 +355,93 @@ void main() {
       await t.tap(find.byKey(const Key('diet-eat-p1')));
       await t.pumpAndSettle();
       expect(find.textContaining('Nie zapisano: menu entry p1'), findsOneWidget);
+    });
+  });
+
+  testWidgets('wide: what is left stands beside the meals, with tomorrow from '
+      'the menu, which opens Jadłospis', (t) async {
+    t.view.physicalSize = const Size(1300, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final now = DateTime.now();
+    final tomorrow = dayKey(DateTime(now.year, now.month, now.day + 1));
+    await t.pumpWidget(await _host(
+      apiBaseUrl: 'http://host:8898/api/v1',
+      repo: FakeDietRepository(value: _day, menuEntries: [
+        DietMenuEntry(
+          id: 'e9',
+          day: tomorrow,
+          slot: 'lunch',
+          name: 'Leczo',
+          estimate: const DietEstimate(kcal: 510, low: 510, high: 510),
+          eaten: false,
+        ),
+      ]),
+    ));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.byKey(const Key('diet-line'))).dx,
+        greaterThan(t.getTopRight(find.text('Owsianka')).dx));
+    expect(find.text('obiad · 510 kcal'), findsOneWidget);
+    await t.tap(find.byKey(const Key('diet-tomorrow')));
+    await t.pumpAndSettle();
+    expect(find.text('Jadłospis'), findsWidgets);
+    expect(find.byKey(const Key('menu-entry-e9')), findsOneWidget);
+  });
+
+  group('a meal picked while the window crosses two columns is stored (D11)',
+      () {
+    for (final (from, to) in [(1300.0, 800.0), (800.0, 1300.0)]) {
+      testWidgets('$from to $to', (t) async {
+        t.view.physicalSize = Size(from, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final repo = FakeDietRepository(value: _day, own: [sampleOwnMeal()]);
+        await t.pumpWidget(
+            await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+        await t.pumpAndSettle();
+        Future<void> cross(double width) async {
+          t.view.physicalSize = Size(width, 900);
+          await t.pumpAndSettle();
+        }
+
+        await t.tap(find.byKey(const Key('diet-eat-own')));
+        await t.pumpAndSettle();
+        await cross(to);
+        await t.tap(find.byKey(const Key('own-meal-om1')));
+        await t.pumpAndSettle();
+        expect(repo.calls, ['eatOwnMeal om1']);
+        expect(find.text('Zapisane: Jajecznica · 450 kcal'), findsOneWidget);
+
+        await cross(from);
+        await t.tap(find.byKey(const Key('diet-log-other')));
+        await t.pumpAndSettle();
+        await t.enterText(find.byKey(const Key('log-meal-name')), 'Pączek');
+        await t.enterText(find.byKey(const Key('log-meal-kcal')), '300');
+        await cross(to);
+        await t.tap(find.byKey(const Key('log-meal-save')));
+        await t.pumpAndSettle();
+        expect(repo.calls.last, 'logMeal Pączek 300 -');
+        expect(find.textContaining('Zapisane: Pączek'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a correction whose meal left the list meanwhile', (t) async {
+      final repo = FakeDietRepository(value: _day);
+      await t.pumpWidget(
+          await _host(apiBaseUrl: 'http://host:8898/api/v1', repo: repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('diet-meal-m1')));
+      await t.pumpAndSettle();
+      repo.value = DietDay.fromMap({'day': '2026-12-22'});
+      ProviderScope.containerOf(t.element(find.byType(DietScreen)))
+          .invalidate(dietDayProvider);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('diet-meal-m1')), findsNothing);
+      await t.enterText(find.byKey(const Key('correction-kcal')), '500');
+      await t.tap(find.byKey(const Key('correction-save')));
+      await t.pumpAndSettle();
+      expect(repo.calls, ['editMeal m1']);
+      expect(t.takeException(), isNull);
     });
   });
 }

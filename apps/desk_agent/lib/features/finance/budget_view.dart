@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/finance/finance_cards.dart';
 import 'package:desk_agent/features/finance/finance_chart.dart';
 import 'package:desk_agent/features/finance/finance_providers.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 import 'package:desk_agent/features/finance/money_write.dart';
+import 'package:desk_agent/features/finance/movement_row.dart';
 import 'package:desk_agent/features/finance/movements_view.dart';
 
 /// Budżet: the month's income, expenses and surplus, the categories against
@@ -29,10 +31,9 @@ class BudgetView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 24, 8),
+          padding: EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Align(alignment: Alignment.centerLeft, child: MonthSwitch()),
         ),
-        const Divider(height: 1),
         Expanded(
           child: error != null
               ? SectionError(
@@ -71,75 +72,125 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
     final b = budget;
-    final month = parseMonth(b.month);
-    Widget tile(String name, String value, {Color? color, String sub = ''}) =>
-        FinanceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(name, style: theme.textTheme.bodySmall),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(color: color),
-              ),
-              if (sub.isNotEmpty) Text(sub, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        );
     final open = [
       if (b.uncategorized > 0) 'bez kategorii ${zl(b.uncategorized)}',
       if (b.unknown > 0) 'nieznany rodzaj ${zl(b.unknown)}',
     ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      children: [
-        FinanceGrid(
-          minWidth: 200,
-          children: [
-            tile('Wpływy', zl(b.income)),
-            tile(
-              'Wydatki',
-              zl(b.expenses),
-              sub: b.planned > 0 ? 'plan ${zl(b.planned)}' : '',
+    final over = [
+      for (final c in b.categoriesOf('expense'))
+        if (c.over) c,
+    ]..sort((x, y) => (x.left ?? 0).compareTo(y.left ?? 0));
+    // Its own reading: the month's numbers do not wait for it.
+    final latest = ref.watch(monthMovementsProvider).valueOrNull ?? const [];
+    return SignalColumns(
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+      leftFlex: 1,
+      rightFlex: 1,
+      top: [
+        SignalTiles(
+          tiles: [
+            SignalTile(
+              icon: Icons.south_west,
+              label: 'Wpływy',
+              value: zl(b.income),
+              tone: b.income > 0 ? SignalTone.moved : SignalTone.none,
             ),
-            tile('Nadwyżka', signedZl(b.surplus), color: colors.of(b.surplus)),
+            SignalTile(
+              icon: Icons.north_east,
+              label: b.planned > 0
+                  ? 'Wydatki · plan ${zl(b.planned)}'
+                  : 'Wydatki',
+              value: zl(b.expenses),
+            ),
+            SignalTile(
+              icon: Icons.savings_outlined,
+              label: 'Nadwyżka',
+              value: signedZl(b.surplus),
+              tone: b.surplus < 0 ? SignalTone.overdue : SignalTone.none,
+            ),
+            SignalTile(
+              key: const Key('budget-over'),
+              icon: Icons.warning_amber,
+              label: 'Ponad plan',
+              value: over.isEmpty
+                  ? 'nic'
+                  : '${over.first.name} ${signedZl(-(over.first.left ?? 0))}'
+                        '${over.length > 1 ? ' i ${over.length - 1} więcej' : ''}',
+              tone: over.isEmpty ? SignalTone.none : SignalTone.overdue,
+            ),
+            SignalTile(
+              icon: Icons.help_outline,
+              label: 'Do ustalenia',
+              value: b.clarify == 0 ? 'nic' : movementsCount(b.clarify),
+              tone: b.clarify == 0 ? SignalTone.none : SignalTone.waiting,
+              onTap: b.clarify == 0 ? null : () => _toClarify(ref),
+              action: b.clarify == 0
+                  ? null
+                  : IconButton(
+                      key: const Key('budget-to-clarify'),
+                      tooltip: 'Do doprecyzowania',
+                      onPressed: () => _toClarify(ref),
+                      icon: const Icon(Icons.chevron_right, size: 20),
+                    ),
+            ),
           ],
         ),
-        if (open.isNotEmpty || b.clarify > 0) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  [
-                    if (open.isNotEmpty) 'W wydatkach: ${open.join(', ')}.',
-                    if (b.clarify > 0)
-                      '${movementsCount(b.clarify)} tego miesiąca do '
-                          'doprecyzowania.',
-                  ].join(' '),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.tertiary,
-                  ),
-                ),
+        if (open.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'W wydatkach: ${open.join(', ')}.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: toneColors(context, SignalTone.waiting)!.ink,
               ),
-              if (b.clarify > 0)
-                TextButton(
-                  key: const Key('budget-to-clarify'),
-                  onPressed: () =>
-                      ref.read(financeViewProvider.notifier).state =
-                          FinanceView.clarify,
-                  child: const Text('Do doprecyzowania'),
-                ),
+            ),
+          ),
+      ],
+      left: [
+        FinanceCard(
+          title: 'Plan i wydatki',
+          icon: Icons.donut_small_outlined,
+          about:
+              '${b.planned > 0 ? 'Plan razem ${zl(b.planned)}. ' : ''}'
+              'Wydane wobec planu miesiąca; kliknij plan, żeby go zmienić '
+              '(pusty: tylko śledzenie).',
+          child: _Categories(
+            rows: b.categoriesOf('expense'),
+            categories: categories,
+          ),
+        ),
+        if (b.categoriesOf('income').any((c) => c.spent > 0 || c.plan != null))
+          FinanceCard(
+            title: 'Wpływy według kategorii',
+            icon: Icons.south_west,
+            child: _Categories(
+              rows: b.categoriesOf('income'),
+              categories: categories,
+            ),
+          ),
+        FinanceCard(
+          title: 'Dwanaście miesięcy',
+          icon: Icons.bar_chart,
+          about:
+              'Wpływy i wydatki miesiąc po miesiącu, do wybranego; '
+              'najedź na miesiąc, by zobaczyć kwoty.',
+          child: FinanceMonthBars(
+            key: const Key('budget-months'),
+            selected: parseMonth(b.month),
+            months: [
+              for (final m in b.months)
+                if (parseMonth(m.month) case final d?)
+                  MonthBar(month: d, income: m.income, expenses: m.expenses),
             ],
           ),
-        ],
-        const SizedBox(height: 12),
-        if (b.advice.isNotEmpty) ...[
+        ),
+      ],
+      right: [
+        if (b.advice.isNotEmpty)
           FinanceCard(
             title: 'Co z nadwyżką',
+            icon: Icons.lightbulb_outline,
             about: 'Najpierw poduszka, potem IKE i IKZE.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,7 +207,7 @@ class _Body extends ConsumerWidget {
                               : Icons.arrow_right,
                           size: 18,
                           color: a.kind == 'deficit'
-                              ? colors.down
+                              ? directionInk(context, -1)
                               : theme.colorScheme.primary,
                         ),
                         const SizedBox(width: 6),
@@ -167,112 +218,95 @@ class _Body extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-        ],
-        FinanceCard(
-          title: 'Kategorie',
-          about:
-              'Wydane wobec planu miesiąca; kliknij plan, żeby go zmienić '
-              '(pusty: tylko śledzenie).',
-          child: _Categories(
-            rows: b.categoriesOf('expense'),
-            categories: categories,
-          ),
-        ),
-        if (b
-            .categoriesOf('income')
-            .any((c) => c.spent > 0 || c.plan != null)) ...[
-          const SizedBox(height: 12),
+        if (latest.isNotEmpty)
           FinanceCard(
-            title: 'Wpływy według kategorii',
-            child: _Categories(
-              rows: b.categoriesOf('income'),
-              categories: categories,
-              income: true,
+            key: const Key('budget-latest'),
+            title: 'Ostatnie ruchy',
+            icon: Icons.receipt_long_outlined,
+            trailing: TextButton(
+              onPressed: () => _toMovements(ref, null),
+              child: const Text('Wszystkie'),
             ),
-          ),
-        ],
-        const SizedBox(height: 12),
-        FinanceCard(
-          title: 'Dwanaście miesięcy',
-          about:
-              'Wpływy i wydatki miesiąc po miesiącu, do wybranego; '
-              'najedź na miesiąc, by zobaczyć kwoty.',
-          child: FinanceMonthBars(
-            key: const Key('budget-months'),
-            selected: month,
-            months: [
-              for (final m in b.months)
-                if (parseMonth(m.month) case final d?)
-                  MonthBar(month: d, income: m.income, expenses: m.expenses),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        FinanceGrid(
-          minWidth: 380,
-          children: [
-            FinanceCard(
-              title: 'Poduszka',
-              about: 'Konto oszczędnościowe z celem.',
-              child: b.cushions.isEmpty
-                  ? const Text(
-                      'Żadne konto nie ma celu; cel ustawia się w '
-                      'przeglądarce.',
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final c in b.cushions) _CushionRow(cushion: c),
-                      ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final m in latest.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: MovementRow(
+                      key: Key('budget-movement-${m.id}'),
+                      movement: m,
+                      names: MoneyNames(
+                        accounts: accounts,
+                        categories: categories,
+                      ),
+                      withDay: true,
+                      onTap: () => _toMovements(ref, m.id),
                     ),
+                  ),
+              ],
             ),
-            FinanceCard(
-              title: 'Limity IKE i IKZE',
-              about: 'Wpłaty w tym roku według rejestru inwestycji.',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (b.allowances.isEmpty)
-                    const Text('Brak limitów na ten rok.'),
-                  for (final a in b.allowances)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+          ),
+        FinanceCard(
+          title: 'Poduszka',
+          icon: Icons.savings_outlined,
+          about: 'Konto oszczędnościowe z celem.',
+          child: b.cushions.isEmpty
+              ? const Text(
+                  'Żadne konto nie ma celu; cel ustawia się w '
+                  'przeglądarce.',
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final c in b.cushions) _CushionRow(cushion: c),
+                  ],
+                ),
+        ),
+        FinanceCard(
+          title: 'Limity IKE i IKZE',
+          icon: Icons.event_available_outlined,
+          about: 'Wpłaty w tym roku według rejestru inwestycji.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (b.allowances.isEmpty) const Text('Brak limitów na ten rok.'),
+              for (final a in b.allowances)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  a.account,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                              ),
-                              Text(
-                                'zostało ${zl(a.left)}',
-                                key: Key('allowance-${a.account}'),
-                              ),
-                            ],
+                          Expanded(
+                            child: Text(
+                              a.account,
+                              style: theme.textTheme.titleSmall,
+                            ),
                           ),
-                          const SizedBox(height: 4),
-                          FinanceFill(pct: a.usedPct),
-                          const SizedBox(height: 2),
                           Text(
-                            'wpłacono ${zl(a.paidIn)} z ${zl(a.limit)}',
-                            style: theme.textTheme.bodySmall,
+                            'zostało ${zl(a.left)}',
+                            key: Key('allowance-${a.account}'),
                           ),
                         ],
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+                      const SizedBox(height: 4),
+                      FinanceFill(pct: a.usedPct),
+                      const SizedBox(height: 2),
+                      Text(
+                        'wpłacono ${zl(a.paidIn)} z ${zl(a.limit)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
         FinanceCard(
           title: 'Konta',
+          icon: Icons.account_balance_outlined,
           about:
               'Saldo wpisane i przesunięte o ruchy od tamtej chwili. '
               'Konta dodaje się i zmienia w przeglądarce.',
@@ -281,18 +315,25 @@ class _Body extends ConsumerWidget {
       ],
     );
   }
+
+  static void _toClarify(WidgetRef ref) =>
+      ref.read(financeViewProvider.notifier).state = FinanceView.clarify;
+
+  /// To Ruchy, on [movement]; the filters would hide it.
+  static void _toMovements(WidgetRef ref, int? movement) {
+    ref.read(movementsAccountProvider.notifier).state = null;
+    ref.read(movementsStateProvider.notifier).state = null;
+    ref.read(movementsTransfersProvider.notifier).state = true;
+    ref.read(movementAskedProvider.notifier).state = movement;
+    ref.read(financeViewProvider.notifier).state = FinanceView.movements;
+  }
 }
 
 class _Categories extends ConsumerWidget {
-  const _Categories({
-    required this.rows,
-    required this.categories,
-    this.income = false,
-  });
+  const _Categories({required this.rows, required this.categories});
 
   final List<CategoryMonth> rows;
   final List<MoneyCategory> categories;
-  final bool income;
 
   Future<void> _editPlan(
     BuildContext context,
@@ -328,81 +369,73 @@ class _Categories extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = FinanceColors.of(context);
-    final style = theme.textTheme.bodySmall;
     final sorted = [...rows]
       ..sort((a, b) {
         if (a.over != b.over) return a.over ? -1 : 1;
         return b.spent.compareTo(a.spent);
       });
-    const flex = [4, 3, 3, 3, 5];
-    Widget line(List<Widget> cells) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          for (final (i, c) in cells.indexed)
-            Expanded(
-              flex: flex[i],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Align(
-                  alignment: i == 0 || i == 4
-                      ? Alignment.centerLeft
-                      : Alignment.centerRight,
-                  child: c,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    Text t(String s, {Color? color, bool bold = false}) => Text(
-      s,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style?.copyWith(
-        color: color,
-        fontWeight: bold ? FontWeight.w600 : null,
-      ),
-    );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        line([
-          t('Kategoria', bold: true),
-          t(income ? 'Wpłynęło' : 'Wydano', bold: true),
-          t('Plan', bold: true),
-          t('Zostało', bold: true),
-          t('', bold: true),
-        ]),
-        const Divider(height: 1),
         for (final c in sorted)
-          line([
-            t(
-              c.count > 0 ? '${c.name} (${c.count})' : c.name,
-              color: c.over ? colors.down : null,
-              bold: c.over,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        c.count > 0 ? '${c.name} (${c.count})' : c.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      zl(c.spent),
+                      style: TextStyle(
+                        color: c.over ? directionInk(context, -1) : null,
+                      ),
+                    ),
+                    Text(' / ', style: theme.textTheme.bodySmall),
+                    TextButton(
+                      key: Key('plan-${c.id}'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: const Size(0, 26),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: theme.textTheme.bodyMedium,
+                      ),
+                      onPressed: () => _editPlan(context, ref, c),
+                      child: Text(c.plan == null ? 'ustaw' : zl(c.plan!)),
+                    ),
+                  ],
+                ),
+                if (c.plan != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FinanceFill(pct: c.usedPct, over: c.over),
+                      ),
+                      if (c.left case final left?) ...[
+                        const SizedBox(width: 10),
+                        Tooltip(
+                          message: left < 0 ? 'ponad plan' : 'zostało',
+                          child: Text(
+                            signedZl(left),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: directionInk(context, left),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+              ],
             ),
-            t(zl(c.spent), color: c.over ? colors.down : null),
-            TextButton(
-              key: Key('plan-${c.id}'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                minimumSize: const Size(0, 26),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: style,
-              ),
-              onPressed: () => _editPlan(context, ref, c),
-              child: Text(c.plan == null ? 'ustaw' : zl(c.plan!)),
-            ),
-            t(
-              c.left == null ? '—' : signedZl(c.left!),
-              color: c.left == null ? null : colors.of(c.left!),
-            ),
-            c.plan == null
-                ? const SizedBox.shrink()
-                : FinanceFill(pct: c.usedPct, over: c.over),
-          ]),
+          ),
       ],
     );
   }

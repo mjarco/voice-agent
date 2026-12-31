@@ -4,6 +4,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/diet/diet_days.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
@@ -12,6 +13,8 @@ import 'package:desk_agent/features/diet/meal_dialogs.dart';
 /// Jadłospis — the menu from today for a week, by mealtime (A13 D3, the
 /// phone's menu): Dodaj on a day places an own meal at a mealtime, a click on
 /// an entry not eaten yet takes it off, asked first. Pushed from Jedzenie.
+/// A table of days and mealtimes with a sum per day (Z13); in a narrow window
+/// the days one under the other.
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
 
@@ -23,6 +26,11 @@ class MenuScreen extends ConsumerWidget {
   );
 
   Widget _page(BuildContext context, WidgetRef ref) {
+    // By the page's own context: the part that asked is gone when the window
+    // was narrowed under the question, and the answer still counts.
+    void add(DateTime day, DateTime today, {String slot = 'lunch'}) =>
+        _add(context, ref, day, today, slot: slot);
+    void remove(DietMenuEntry e) => _remove(context, ref, e);
     final menu = ref.watch(dietMenuProvider);
     final n = ref.watch(dietClockProvider)();
     final today = DateTime(n.year, n.month, n.day);
@@ -46,15 +54,316 @@ class MenuScreen extends ConsumerWidget {
           message: '$e',
           onRetry: () => ref.invalidate(dietMenuProvider),
         ),
-        data: (entries) => ListView(
-          key: const Key('menu-list'),
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        data: (entries) => LayoutBuilder(
+          builder: (_, box) => box.maxWidth < SignalColumns.twoFrom
+              ? ListView(
+                  key: const Key('menu-list'),
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                  children: [
+                    for (var i = 0; i < dietMenuDays; i++)
+                      _Day(
+                        day: DateTime(today.year, today.month, today.day + i),
+                        today: today,
+                        entries: entries,
+                        onAdd: add,
+                        onRemove: remove,
+                      ),
+                  ],
+                )
+              : _Table(
+                  today: today,
+                  entries: entries,
+                  onAdd: add,
+                  onRemove: remove,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _AddMeal = void Function(DateTime day, DateTime today, {String slot});
+
+/// Asks for an own meal and puts it on [day], at [slot] unless another
+/// mealtime is picked.
+Future<void> _add(
+  BuildContext context,
+  WidgetRef ref,
+  DateTime day,
+  DateTime today, {
+  String slot = 'lunch',
+}) async {
+  final key = dayKey(day);
+  final picked = await showDialog<(String, DietOwnMeal)>(
+    context: context,
+    builder: (_) => PlanDialog(
+      title: dayLabel(day, today: today),
+      slot: slot,
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  final (at, meal) = picked;
+  await runDietWrite(context, ref, () async {
+    await ref
+        .read(dietRepositoryProvider)
+        .planOwnMeal(day: key, slot: at, ownMealId: meal.id);
+    return 'W jadłospisie: ${meal.name} · ${slotLabel(at)}';
+  });
+}
+
+/// Takes [e] off the menu, asked first.
+Future<void> _remove(
+  BuildContext context,
+  WidgetRef ref,
+  DietMenuEntry e,
+) async {
+  final off = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(e.name),
+      content: const Text('Zdjąć z jadłospisu?'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Nie'),
+        ),
+        FilledButton(
+          key: const Key('menu-remove-confirm'),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Zdejmij'),
+        ),
+      ],
+    ),
+  );
+  if (off != true || !context.mounted) return;
+  await runDietWrite(context, ref, () async {
+    await ref.read(dietRepositoryProvider).unplan(e.id);
+    return 'Zdjęte: ${e.name}';
+  });
+}
+
+/// The week as a table: the days across, the mealtimes down.
+class _Table extends ConsumerWidget {
+  const _Table({
+    required this.today,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final _AddMeal onAdd;
+  final void Function(DietMenuEntry) onRemove;
+
+  final DateTime today;
+  final List<DietMenuEntry> entries;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final targets = ref.watch(dietTargetsProvider).valueOrNull ?? const [];
+    final days = [
+      for (var i = 0; i < dietMenuDays; i++)
+        DateTime(today.year, today.month, today.day + i),
+    ];
+    final keys = [for (final d in days) dayKey(d)];
+    // The mealtimes PA knows, and any other it gives.
+    final slots = <String>[
+      for (final (slot, _) in dietSlots) slot,
+      ...{
+        for (final e in entries)
+          if (keys.contains(e.day) && !dietSlots.any((s) => s.$1 == e.slot))
+            e.slot,
+      },
+    ];
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+
+    Widget sum(String key) {
+      final mine = [
+        for (final e in entries)
+          if (e.day == key) e,
+      ];
+      if (mine.isEmpty) return Text('—', style: quiet);
+      final kcal = mine.fold(0, (n, e) => n + e.estimate.kcal);
+      final target = targetOn(targets, key);
+      final tone = target == null
+          ? SignalTone.none
+          : kcal > target.kcalMax
+          ? SignalTone.overdue
+          : kcal < target.kcalMin
+          ? SignalTone.waiting
+          : SignalTone.moved;
+      return Text(
+        '$kcal kcal',
+        key: Key('menu-sum-$key'),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: toneColors(context, tone)?.ink,
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      key: const Key('menu-table'),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      child: Table(
+        columnWidths: const {0: FixedColumnWidth(96)},
+        // The cells of a mealtime are as high as its fullest one.
+        defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+        children: [
+          TableRow(
+            children: [
+              const SizedBox.shrink(),
+              for (final d in days)
+                Row(
+                  children: [
+                    // As far in as the cells under it, the plus right after.
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        dayLabel(d),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: d == today ? scheme.primary : null,
+                        ),
+                      ),
+                    ),
+                    // Another meal at any mealtime, also one that has some.
+                    IconButton(
+                      key: Key('menu-add-${dayKey(d)}'),
+                      tooltip: 'Dodaj posiłek',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      onPressed: () => onAdd(d, today),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          for (final slot in slots)
+            TableRow(
+              children: [
+                TableCell(
+                  verticalAlignment: TableCellVerticalAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(slotLabel(slot), style: quiet),
+                  ),
+                ),
+                for (final (i, d) in days.indexed)
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: _Cell(
+                      key: Key('menu-cell-${keys[i]}-$slot'),
+                      entries: [
+                        for (final e in entries)
+                          if (e.day == keys[i] && e.slot == slot) e,
+                      ],
+                      onAdd: () => onAdd(d, today, slot: slot),
+                      onRemove: onRemove,
+                    ),
+                  ),
+              ],
+            ),
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('razem', style: quiet),
+              ),
+              for (final key in keys)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                  child: sum(key),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One mealtime of one day: its meals, or a plus.
+class _Cell extends StatelessWidget {
+  const _Cell({
+    super.key,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final void Function(DietMenuEntry) onRemove;
+
+  final List<DietMenuEntry> entries;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = kindColor(context, 'ongoing');
+    const height = BoxConstraints(minHeight: 72);
+    if (entries.isEmpty) {
+      return Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Tooltip(
+          message: 'Dodaj posiłek',
+          child: InkWell(
+            onTap: onAdd,
+            child: ConstrainedBox(
+              constraints: height,
+              child: Center(
+                child: Icon(
+                  Icons.add,
+                  size: 18,
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: const BorderRadius.horizontal(
+        left: Radius.circular(4),
+        right: Radius.circular(8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        constraints: height,
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: color, width: 4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < dietMenuDays; i++)
-              _Day(
-                day: today.add(Duration(days: i)),
-                today: today,
-                entries: entries,
+            for (final e in entries)
+              InkWell(
+                key: Key('menu-entry-${e.id}'),
+                onTap: e.eaten ? null : () => onRemove(e),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 6, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(e.name, style: theme.textTheme.bodyMedium),
+                      Text(
+                        e.eaten ? '✓ zjedzone' : '${e.estimate.kcal} kcal',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: e.eaten
+                              ? toneColors(context, SignalTone.moved)!.ink
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
           ],
         ),
@@ -63,59 +372,30 @@ class MenuScreen extends ConsumerWidget {
   }
 }
 
-class _Day extends ConsumerWidget {
-  const _Day({required this.day, required this.today, required this.entries});
+class _Day extends StatelessWidget {
+  const _Day({
+    required this.day,
+    required this.today,
+    required this.entries,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final _AddMeal onAdd;
+  final void Function(DietMenuEntry) onRemove;
 
   final DateTime day;
   final DateTime today;
   final List<DietMenuEntry> entries;
 
-  Future<void> _add(BuildContext context, WidgetRef ref, String key) async {
-    final picked = await showDialog<(String, DietOwnMeal)>(
-      context: context,
-      builder: (_) => PlanDialog(title: dayLabel(day, today: today)),
-    );
-    if (picked == null || !context.mounted) return;
-    final (slot, meal) = picked;
-    await runDietWrite(context, ref, () async {
-      await ref
-          .read(dietRepositoryProvider)
-          .planOwnMeal(day: key, slot: slot, ownMealId: meal.id);
-      return 'W jadłospisie: ${meal.name} · ${slotLabel(slot)}';
-    });
-  }
-
-  Future<void> _remove(
-      BuildContext context, WidgetRef ref, DietMenuEntry e) async {
-    final off = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(e.name),
-        content: const Text('Zdjąć z jadłospisu?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Nie')),
-          FilledButton(
-              key: const Key('menu-remove-confirm'),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Zdejmij')),
-        ],
-      ),
-    );
-    if (off != true || !context.mounted) return;
-    await runDietWrite(context, ref, () async {
-      await ref.read(dietRepositoryProvider).unplan(e.id);
-      return 'Zdjęte: ${e.name}';
-    });
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final key = dayKey(day);
-    final mine = [for (final e in entries) if (e.day == key) e]
-      ..sort((a, b) => slotOrder(a.slot).compareTo(slotOrder(b.slot)));
+    final mine = [
+      for (final e in entries)
+        if (e.day == key) e,
+    ]..sort((a, b) => slotOrder(a.slot).compareTo(slotOrder(b.slot)));
     return Card(
       margin: const EdgeInsets.only(top: 12),
       child: Padding(
@@ -126,21 +406,26 @@ class _Day extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(dayLabel(day, today: today),
-                      style: theme.textTheme.titleMedium),
+                  child: Text(
+                    dayLabel(day, today: today),
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
                 TextButton.icon(
                   key: Key('menu-add-$key'),
-                  onPressed: () => _add(context, ref, key),
+                  onPressed: () => onAdd(day, today),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Dodaj'),
                 ),
               ],
             ),
             if (mine.isEmpty)
-              Text('nic nie zaplanowane',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.outline)),
+              Text(
+                'nic nie zaplanowane',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
             for (final e in mine)
               ListTile(
                 key: Key('menu-entry-${e.id}'),
@@ -148,8 +433,10 @@ class _Day extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: SizedBox(width: 130, child: Text(slotLabel(e.slot))),
                 title: Text(e.name),
-                trailing: Text(e.eaten ? '✓ zjedzone' : '${e.estimate.kcal} kcal'),
-                onTap: e.eaten ? null : () => _remove(context, ref, e),
+                trailing: Text(
+                  e.eaten ? '✓ zjedzone' : '${e.estimate.kcal} kcal',
+                ),
+                onTap: e.eaten ? null : () => onRemove(e),
               ),
           ],
         ),

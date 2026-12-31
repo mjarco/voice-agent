@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/agenda/domain/agenda_days_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,7 +124,7 @@ class _Days implements AgendaDaysRepository {
 }
 
 Future<Widget> _host(_Agenda repo, _Days days,
-    {DateTime Function()? clock}) async {
+    {DateTime Function()? clock, TriagePort? triages, Triage? triage}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -131,7 +134,9 @@ Future<Widget> _host(_Agenda repo, _Days days,
       agendaRepositoryProvider.overrideWithValue(repo),
       agendaDaysRepositoryProvider.overrideWithValue(days),
       if (clock != null) agendaClockProvider.overrideWithValue(clock),
-      openTriagesProvider.overrideWith((_) async => const {}),
+      openTriagesProvider.overrideWith(
+          (_) async => {?triage?.routineId: ?triage}),
+      if (triages != null) deskTriagePortProvider.overrideWithValue(triages),
     ],
     child: const MaterialApp(
       home: DeskKeys(child: Scaffold(body: AgendaScreen())),
@@ -221,7 +226,15 @@ void main() {
     expect(find.text('Trening'), findsNWidgets(7));
     expect(find.text('Dentysta'), findsNWidgets(7));
     expect(find.text('Leki'), findsNothing);
-    expect(find.text('Codziennie: Leki'), findsNWidgets(7));
+    expect(find.text('Codziennie: Leki'), findsOneWidget);
+    // The days stand beside each other, Monday first.
+    double left(int i) => t
+        .getTopLeft(
+          find.byKey(Key('agenda-day-${todayDate(dayAfter(monday, i))}')),
+        )
+        .dx;
+    expect(left(0), lessThan(left(1)));
+    expect(left(5), lessThan(left(6)));
 
     await press(t, LogicalKeyboardKey.arrowRight);
     final next = todayDate(dayAfter(monday, 7));
@@ -276,4 +289,133 @@ void main() {
     await press(t, LogicalKeyboardKey.arrowLeft);
     expect(note, findsOneWidget);
   });
+
+  testWidgets('the current by the hour with the present one between them, the '
+      'late under them; only today has it (Z13)', (t) async {
+    final repo = _Hours(), days = _Days();
+    t.view.physicalSize = const Size(1200, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      await _host(repo, days, clock: () => DateTime(2026, 12, 21, 12)),
+    );
+    await t.pumpAndSettle();
+    double y(String text) => t.getTopLeft(find.text(text)).dy;
+    final rows = ['Rano', 'teraz 12:00', 'Wieczór', 'Bez godziny', 'Dawne'];
+    for (var i = 1; i < rows.length; i++) {
+      expect(y(rows[i]), greaterThan(y(rows[i - 1])), reason: rows[i]);
+    }
+    expect(find.text('od 19.12'), findsOneWidget);
+    // In one column too.
+    t.view.physicalSize = const Size(700, 900);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(y('Rano'), lessThan(y('Dawne')));
+    await press(t, LogicalKeyboardKey.arrowRight);
+    expect(find.byKey(const Key('agenda-now')), findsNothing);
+    await t.tap(find.text('Tydzień'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('narrowed under 900 px: the triage\'s "Przełóż" is still sent, '
+      'and the words in "Nie dziś" stay (Z13)', (t) async {
+    final port = _Triages();
+    t.view.physicalSize = const Size(1200, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(await _host(
+      _Hours(),
+      _Days(),
+      clock: () => DateTime(2026, 12, 21, 12),
+      triages: port,
+      triage: const Triage(
+        id: 't1',
+        subjectKind: 'task',
+        subjectId: 'bez',
+        title: 'Bez godziny',
+        matterId: '',
+        routineId: 'bez',
+        day: '2026-12-21',
+        slot: '18:00',
+        picked: 'loose_task',
+        stuckSince: '2026-12-10',
+        open: true,
+      ),
+    ));
+    await t.pumpAndSettle();
+    Future<void> width(double w) async {
+      t.view.physicalSize = Size(w, 900);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+
+    await t.tap(find.byKey(const Key('triage-postpone-t1')));
+    await t.pumpAndSettle();
+    await t.tap(
+        find.byKey(Key('triage-reason-${TriageReason.values.first.wire}')));
+    await t.tap(find.byKey(const Key('triage-until-1')));
+    await t.enterText(
+        find.byKey(const Key('triage-postpone-text')), 'po świętach');
+    await width(700);
+    await t.tap(find.byKey(const Key('triage-postpone-send')));
+    await t.pumpAndSettle();
+    expect(port.sent, ['t1 ${TriageReason.values.first.wire} po świętach']);
+    expect(t.takeException(), isNull);
+
+    await width(1200);
+    // "Dawne" is a one-off, so its button asks for the day.
+    await t.tap(find.descendant(
+      of: find.byKey(const ValueKey('row-dawne@2026-12-19')),
+      matching: find.byIcon(Icons.edit_calendar_outlined),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(
+        Key('not-done-reason-${NotDoneReason.other.wire}')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('not-done-text')), 'brak części');
+    for (final w in [700.0, 1200.0]) {
+      await width(w);
+      expect(find.text('brak części'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the header fits 700 px with large letters', (t) async {
+    t.view.physicalSize = const Size(700, 900);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(await _host(_Agenda(), _Days()));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byTooltip('Rutyny'), findsOneWidget);
+    expect(find.byTooltip('Kalendarze'), findsOneWidget);
+  });
+}
+
+class _Triages implements TriagePort {
+  final sent = <String>[];
+
+  @override
+  Future<void> postpone(String id,
+          {required TriageReason reason,
+          required String text,
+          required DateTime until}) async =>
+      sent.add('$id ${reason.wire} $text');
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Hours extends _Agenda {
+  @override
+  Future<AgendaResponse> fetchAgenda(String date) async =>
+      AgendaResponse.fromMap(_day(date, routines: [
+        _routine('dawne', 'Dawne', '2026-12-19', oneOff: true)
+          ..['overdue'] = true,
+        _routine('bez', 'Bez godziny', date),
+        _routine('wieczor', 'Wieczór', date)..['start_time'] = '19:00',
+        _routine('rano', 'Rano', date)..['start_time'] = '08:00',
+      ]));
 }

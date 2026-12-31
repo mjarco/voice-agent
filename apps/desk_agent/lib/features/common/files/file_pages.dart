@@ -11,13 +11,17 @@ import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/files/file_actions.dart';
+import 'package:desk_agent/features/common/files/file_preview.dart';
 import 'package:desk_agent/features/common/files/tree_markdown.dart';
+import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 
 // ── Opening ────────────────────────────────────────────────────────────────
 
@@ -206,6 +210,198 @@ class FileEntryRow extends ConsumerWidget {
   }
 }
 
+/// What a row says of [e] under its name; the day stands at the row's end
+/// when [day] is false.
+String _facts(FileEntry e, {required bool day}) => [
+  ?switch (e.anchor?.kind) {
+    'matter' => 'sprawa',
+    'commitment' => 'zobowiązanie',
+    _ => null,
+  },
+  if (!e.isDir) _size(e.size),
+  if (day && e.modified != null) _when(e.modified),
+].join(' · ');
+
+/// The colour of a file's kind, one of the signals' (Z13).
+String _signal(FileEntry e) {
+  if (e.isDir) return 'idea';
+  if (e.isMarkdown) return 'errand';
+  if (isImageName(e.name)) return 'ongoing';
+  return e.name.toLowerCase().endsWith('.pdf') ? 'deadline' : '';
+}
+
+/// "dziś 12:45", "wczoraj 9:05", else the day.
+String _shortWhen(DateTime? t) {
+  if (t == null) return '';
+  String two(int v) => v.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final hour = '${two(t.hour)}:${two(t.minute)}';
+  if (day == today) return 'dziś $hour';
+  if (day == dayAfter(today, -1)) return 'wczoraj $hour';
+  final date = '${two(t.day)}.${two(t.month)}';
+  return t.year == now.year ? date : '$date.${t.year}';
+}
+
+/// One entry of the folder shown in Pliki (Z13), with the keys of
+/// [FileEntryRow], its colour, and its buttons on the row pointed at.
+class _BrowserRow extends ConsumerWidget {
+  const _BrowserRow({
+    required this.index,
+    required this.folder,
+    required this.entry,
+    required this.writable,
+    required this.onTap,
+  });
+
+  final int index;
+  final String folder;
+  final FileEntry entry;
+  final bool writable;
+
+  /// A click on the row with its path and its opening.
+  final void Function(String path, VoidCallback open) onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = entry;
+    final path = joinTreePath(folder, e.name);
+    final facts = _facts(e, day: false);
+    void open() => openTreePath(context, ref, path, isDir: e.isDir);
+    final saved = ref.watch(
+      fileFavouritesProvider.select((l) => l.any((f) => f.path == path)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: KeyRow(
+        index: index,
+        id: path,
+        onOpen: open,
+        onEdit: writable && e.isMarkdown
+            ? () => openFile(context, ref, path, edit: true)
+            : null,
+        onDelete: writable ? () => deleteEntry(context, ref, folder, e) : null,
+        child: SignalRow(
+          key: Key('files-row-${e.name}'),
+          title: e.name,
+          kind: _signal(e),
+          icon: _icon(e),
+          subtitle: facts.isEmpty ? null : Text(facts),
+          when: _shortWhen(e.modified),
+          onTap: () => onTap(path, open),
+          actions: [
+            IconButton(
+              key: Key('files-star-${e.name}'),
+              tooltip: saved ? 'Usuń z ulubionych' : 'Dodaj do ulubionych',
+              icon: Icon(saved ? Icons.star : Icons.star_border),
+              onPressed: () => ref
+                  .read(fileFavouritesProvider.notifier)
+                  .toggle(path, isDir: e.isDir),
+            ),
+            if (!e.isDir)
+              IconButton(
+                tooltip: 'Otwórz w aplikacji systemu',
+                icon: const Icon(Icons.open_in_new),
+                onPressed: () => openInSystemApp(context, ref, path),
+              ),
+            if (writable)
+              IconButton(
+                tooltip: 'Usuń (⌘⌫)',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => deleteEntry(context, ref, folder, e),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The file or the folder under the cursor, beside the list of Pliki (Z13).
+/// Its text is only read here; "Edytuj" opens the file's page.
+class _BesideFile extends ConsumerWidget {
+  const _BesideFile({
+    required this.path,
+    required this.entry,
+    required this.writable,
+  });
+
+  final String path;
+  final FileEntry entry;
+  final bool writable;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: Alignment.topCenter,
+        child: SignalCard(
+          key: const Key('files-beside'),
+          color: kindColor(context, _signal(entry)),
+          margin: EdgeInsets.zero,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(_icon(entry), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      entry.name,
+                      key: const Key('files-beside-name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _facts(entry, day: true),
+                style: theme.textTheme.bodySmall,
+              ),
+              Wrap(
+                children: [
+                  if (writable && entry.isMarkdown)
+                    TextButton.icon(
+                      key: const Key('files-beside-edit'),
+                      onPressed: () => openFile(context, ref, path, edit: true),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edytuj'),
+                    ),
+                  TextButton.icon(
+                    key: const Key('files-beside-open'),
+                    onPressed: () =>
+                        openTreePath(context, ref, path, isDir: entry.isDir),
+                    icon: const Icon(Icons.open_in_full, size: 18),
+                    label: const Text('Otwórz'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  key: ValueKey(path),
+                  child: FilePreview(
+                    path: path,
+                    entry: entry,
+                    imageHeight: (box.maxHeight - 180).clamp(120, 1200),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Takes files dragged onto it from Finder into [target] (null: the place
 /// is read-only, and a drop says so).
 class FilesDropZone extends ConsumerStatefulWidget {
@@ -266,14 +462,125 @@ class _FilesDropZoneState extends ConsumerState<FilesDropZone> {
 
 /// A folder of the tree: its path, its entries, and in `matters` the new
 /// note, the new folder and the upload (by the dialog or by a drop). At the
-/// top it lists `docs` and `matters` side by side.
-class FolderBrowser extends ConsumerWidget {
+/// top it lists `docs` and `matters` side by side. With room for it, the entry
+/// under the cursor is shown beside the list (Z13); a click on a folder goes
+/// into it, on a file shows it, and a second click opens it.
+class FolderBrowser extends ConsumerStatefulWidget {
   const FolderBrowser({super.key, required this.path});
 
   final String path;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FolderBrowser> createState() => _FolderBrowserState();
+}
+
+class _FolderBrowserState extends ConsumerState<FolderBrowser> {
+  /// The narrowest list with a preview beside it: the favourites and the
+  /// rail take the rest of a window.
+  static const _twoFrom = 700.0;
+
+  final _scopeKey = GlobalKey<ShortcutScopeState>();
+  final _clicks = RowClicks();
+
+  /// The path of the entry shown beside the list.
+  String? _beside;
+  bool _wide = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scopeKey.currentState?.list.addListener(_cursorMoved);
+    });
+  }
+
+  Timer? _rest;
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  /// A held arrow passes many rows: the one it rests on is read.
+  void _cursorMoved() {
+    _rest?.cancel();
+    _rest = Timer(cursorRest, _showCursor);
+  }
+
+  void _showCursor() {
+    _rest?.cancel();
+    if (!mounted) return;
+    final id = _scopeKey.currentState?.list.cursorId;
+    if (id == null || id == _beside) return;
+    setState(() => _beside = id);
+  }
+
+  void _tap(String path, bool isDir, VoidCallback open) {
+    if (!_wide || isDir || _clicks.opens(path)) {
+      open();
+      return;
+    }
+    WindowKeys.take(context);
+    _scopeKey.currentState?.list.select(path);
+    _showCursor();
+  }
+
+  Widget _entries(FolderListing l) {
+    final path = widget.path;
+    return LayoutBuilder(
+      builder: (context, box) {
+        _wide = box.maxWidth >= _twoFrom;
+        final list = ListView(
+          key: const Key('files-list'),
+          padding: EdgeInsets.fromLTRB(24, 0, _wide ? 16 : 24, 24),
+          children: [
+            for (final (i, e) in l.entries.indexed)
+              _BrowserRow(
+                index: i,
+                folder: path,
+                entry: e,
+                writable: l.writable,
+                onTap: (p, open) => _tap(p, e.isDir, open),
+              ),
+          ],
+        );
+        if (!_wide) return list;
+        final shown = l.entries
+            .where((e) => joinTreePath(path, e.name) == _beside)
+            .firstOrNull;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 12, child: list),
+            Expanded(
+              flex: 10,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 0, 24, 24),
+                child: shown == null
+                    ? const Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 16),
+                          child: Text('Wybierz plik, żeby go tu zobaczyć.'),
+                        ),
+                      )
+                    : _BesideFile(
+                        path: joinTreePath(path, shown.name),
+                        entry: shown,
+                        writable: l.writable,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = widget.path;
     final listing = ref.watch(folderListingProvider(path));
     final writable = listing.valueOrNull?.writable ?? false;
     final target = writable ? FolderTarget(path) : null;
@@ -283,7 +590,14 @@ class FolderBrowser extends ConsumerWidget {
     }
 
     return ShortcutScope(
-      onRefresh: () => ref.invalidate(folderListingProvider(path)),
+      key: _scopeKey,
+      onRefresh: () {
+        ref.invalidate(folderListingProvider(path));
+        if (_beside case final shown?) {
+          ref.invalidate(fileContentProvider(shown));
+          ref.invalidate(folderListingProvider(shown));
+        }
+      },
       onNew: writable ? note : null,
       newLabel: 'Nowa notatka',
       onFavourite: path.isEmpty
@@ -299,57 +613,75 @@ class FolderBrowser extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 16, 8),
-              child: Row(
-                children: [
-                  if (path.isNotEmpty)
-                    IconButton(
-                      key: const Key('files-up'),
-                      tooltip: 'Wyżej',
-                      icon: const Icon(Icons.arrow_upward),
-                      onPressed: () => openTreePath(
-                        context,
-                        ref,
-                        parentTreePath(path),
-                        isDir: true,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final buttons = [
+                    if (writable) ...[
+                      TextButton.icon(
+                        key: const Key('files-new-note'),
+                        onPressed: note,
+                        icon: const Icon(Icons.note_add_outlined, size: 18),
+                        label: const Text('Nowa notatka'),
                       ),
-                    ),
-                  Expanded(
-                    child: SelectableText(
-                      '/$path',
-                      key: const Key('files-path'),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                  if (path.isNotEmpty) FavouriteStar(path: path, isDir: true),
-                  if (writable) ...[
-                    TextButton.icon(
-                      key: const Key('files-new-note'),
-                      onPressed: note,
-                      icon: const Icon(Icons.note_add_outlined, size: 18),
-                      label: const Text('Nowa notatka'),
-                    ),
-                    TextButton.icon(
-                      key: const Key('files-new-folder'),
-                      onPressed: () => newFolder(context, ref, path),
-                      icon: const Icon(
-                        Icons.create_new_folder_outlined,
-                        size: 18,
+                      TextButton.icon(
+                        key: const Key('files-new-folder'),
+                        onPressed: () => newFolder(context, ref, path),
+                        icon: const Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Nowy folder'),
                       ),
-                      label: const Text('Nowy folder'),
-                    ),
-                    TextButton.icon(
-                      key: const Key('files-upload'),
-                      onPressed: () =>
-                          pickAndUpload(context, ref, FolderTarget(path)),
-                      icon: const Icon(Icons.upload_file_outlined, size: 18),
-                      label: const Text('Wgraj…'),
-                    ),
-                  ] else if (path.isNotEmpty)
-                    Text(
-                      'tylko do odczytu',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                ],
+                      TextButton.icon(
+                        key: const Key('files-upload'),
+                        onPressed: () =>
+                            pickAndUpload(context, ref, FolderTarget(path)),
+                        icon: const Icon(Icons.upload_file_outlined, size: 18),
+                        label: const Text('Wgraj…'),
+                      ),
+                    ] else if (path.isNotEmpty)
+                      Text(
+                        'tylko do odczytu',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ];
+                  // Under the path where they do not fit beside it.
+                  final under =
+                      writable &&
+                      box.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(_twoFrom);
+                  final where = Row(
+                    children: [
+                      if (path.isNotEmpty)
+                        IconButton(
+                          key: const Key('files-up'),
+                          tooltip: 'Wyżej',
+                          icon: const Icon(Icons.arrow_upward),
+                          onPressed: () => openTreePath(
+                            context,
+                            ref,
+                            parentTreePath(path),
+                            isDir: true,
+                          ),
+                        ),
+                      Expanded(
+                        child: SelectableText(
+                          '/$path',
+                          key: const Key('files-path'),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      if (path.isNotEmpty)
+                        FavouriteStar(path: path, isDir: true),
+                      if (!under) ...buttons,
+                    ],
+                  );
+                  if (!under) return where;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [where, Wrap(children: buttons)],
+                  );
+                },
               ),
             ),
             Expanded(
@@ -380,19 +712,7 @@ class FolderBrowser extends ConsumerWidget {
                               : 'Pusty folder.',
                         ),
                       )
-                    : ListView(
-                        key: const Key('files-list'),
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        children: [
-                          for (final (i, e) in l.entries.indexed)
-                            FileEntryRow(
-                              index: i,
-                              folder: path,
-                              entry: e,
-                              writable: l.writable,
-                            ),
-                        ],
-                      ),
+                    : _entries(l),
               ),
             ),
           ],

@@ -1,21 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/today.dart';
 
 import 'package:desk_agent/core/conversation_request.dart';
+import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/diet_writes.dart';
 import 'package:desk_agent/core/menu_bar/menu_bar_presence.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
 import 'package:desk_agent/features/common/message_text.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/menu_bar/quick_ask_controller.dart';
 import 'package:desk_agent/features/today/today_providers.dart';
 
 /// The small window under the menu-bar icon (A4): the day's status at the top,
-/// a quick question to personal-agent with its reply, and a way into the full
-/// window. The mic button is a placeholder until voice lands (A5).
+/// what comes next and small signs of what is late, eaten and to buy (Z13), a
+/// quick question to personal-agent with its reply, and a way into the full
+/// window. A question and its answer take the place of what comes next. The mic button is a placeholder until voice lands (A5).
 class MenuBarPopover extends ConsumerStatefulWidget {
   const MenuBarPopover({super.key});
 
@@ -27,9 +32,15 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
   final _field = TextEditingController();
   final _focus = FocusNode();
 
+  /// "za 50 min" goes on while the window stands open.
+  late final Timer _minute;
+
   @override
   void initState() {
     super.initState();
+    _minute = Timer.periodic(const Duration(seconds: 30), (_) {
+      setState(() {});
+    });
     // The field takes the cursor each time the popover opens. `autofocus`
     // alone does not: the full window, kept alive behind it (A15 D6), may
     // still hold the focus (A15 D7).
@@ -40,6 +51,7 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
 
   @override
   void dispose() {
+    _minute.cancel();
     _field.dispose();
     _focus.dispose();
     super.dispose();
@@ -73,6 +85,8 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
     ref.read(quickAskControllerProvider.notifier).reset();
   }
 
+  void _openFull() => ref.read(menuBarPresenceProvider).openFull();
+
   @override
   Widget build(BuildContext context) {
     final day = ref.watch(todayProvider);
@@ -98,11 +112,45 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Header(attention: attention),
+              _Header(attention: attention, day: day.asData?.value),
               const SizedBox(height: 8),
               _StatusLine(day: day, attention: attention),
-              const Divider(height: 20),
-              Expanded(child: _Answer(state: ask, onContinue: _continue)),
+              const SizedBox(height: 10),
+              Expanded(
+                child: switch (ask) {
+                  // Scrolls where a large text needs more than there is.
+                  QuickIdle() => SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (day.asData?.value case final view?) ...[
+                          _Next(
+                            view: view,
+                            now: ref.watch(todayClockProvider)(),
+                            onOpen: _openFull,
+                          ),
+                          _Signs(view: view),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: _Answer(state: ask, onContinue: _continue),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _ => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (day.asData?.value case final view?)
+                        _Signs(view: view),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: _Answer(state: ask, onContinue: _continue),
+                      ),
+                    ],
+                  ),
+                },
+              ),
               const SizedBox(height: 8),
               _Composer(
                 field: _field,
@@ -112,14 +160,6 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
                 onStop: () =>
                     ref.read(quickAskControllerProvider.notifier).stop(),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => ref.read(menuBarPresenceProvider).openFull(),
-                  icon: const Icon(Icons.open_in_full, size: 16),
-                  label: const Text('Otwórz pełny widok'),
-                ),
-              ),
             ],
           ),
         ),
@@ -128,13 +168,18 @@ class _MenuBarPopoverState extends ConsumerState<MenuBarPopover> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.attention});
+class _Header extends ConsumerWidget {
+  const _Header({required this.attention, required this.day});
 
   final TodayAttention attention;
 
+  /// Null until it is read.
+  final TodayView? day;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final at = DateTime.tryParse(day?.day ?? '');
+    final now = ref.watch(todayClockProvider)();
     final theme = Theme.of(context);
     return Row(
       children: [
@@ -146,7 +191,24 @@ class _Header extends StatelessWidget {
               : theme.colorScheme.outline,
         ),
         const SizedBox(width: 8),
-        Text('desk-agent', style: theme.textTheme.titleMedium),
+        Expanded(
+          child: Text(
+            at == null
+                ? 'desk-agent'
+                : capitalised(
+                    dayTitle(at, DateTime(now.year, now.month, now.day)),
+                  ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Otwórz pełny widok',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => ref.read(menuBarPresenceProvider).openFull(),
+          icon: const Icon(Icons.open_in_full, size: 18),
+        ),
       ],
     );
   }
@@ -178,6 +240,115 @@ class _StatusLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The next two things of the day: those with an hour still to come, then
+/// those of the whole day. A click opens the full window.
+class _Next extends StatelessWidget {
+  const _Next({required this.view, required this.now, required this.onOpen});
+
+  final TodayView view;
+  final DateTime now;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final minute = now.hour * 60 + now.minute;
+    final timed = [
+      for (final i in view.agenda.items)
+        if (!i.overdue && (minutesOf(i.time) ?? -1) >= minute) i,
+    ]..sort((a, b) => minutesOf(a.time)!.compareTo(minutesOf(b.time)!));
+    final next = [
+      ...timed,
+      for (final i in view.agenda.items)
+        if (!i.overdue && minutesOf(i.time) == null) i,
+    ].take(2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final i in next)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: SignalRow(
+              title: i.title,
+              titleLines: 1,
+              kind: i.nature?.kind ?? '',
+              icon: i.isTask ? null : Icons.schedule,
+              subtitle: switch (i.isTask
+                  ? i.nature?.kindLabel ?? ''
+                  : 'Kalendarz') {
+                '' => null,
+                final word => Text(word),
+              },
+              when: _when(i, minute),
+              onTap: onOpen,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// "za 50 min" within the hour, else the time as PA writes it.
+  String _when(TodayItem i, int minute) {
+    final at = minutesOf(i.time);
+    if (at == null || at - minute > 60) return i.time;
+    return at == minute ? 'teraz' : 'za ${at - minute} min';
+  }
+}
+
+/// What is late, the calories left and the shopping, as small signs.
+class _Signs extends StatelessWidget {
+  const _Signs({required this.view});
+
+  final TodayView view;
+
+  @override
+  Widget build(BuildContext context) {
+    final late = view.agenda.tasksOverdue;
+    final food = view.food;
+    final left = food.leftKcal;
+    final toBuy = view.shopping.toBuy;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        if (late > 0)
+          SignalChip(
+            '$late ${_few(late) ? 'zaległe' : 'zaległych'}',
+            key: const Key('sign-late'),
+            icon: Icons.warning_amber,
+            tone: SignalTone.overdue,
+          ),
+        if (food.hasTarget && left != null)
+          Tooltip(
+            message: food.line,
+            child: SignalChip(
+              '$left kcal',
+              key: const Key('sign-kcal'),
+              icon: Icons.restaurant_outlined,
+              tone: switch (food.warning) {
+                FoodWarning.none => SignalTone.moved,
+                FoodWarning.low => SignalTone.late,
+                FoodWarning.over => SignalTone.overdue,
+              },
+            ),
+          ),
+        if (toBuy > 0)
+          Tooltip(
+            message: 'Do kupienia: $toBuy',
+            child: SignalChip(
+              '$toBuy',
+              key: const Key('sign-shopping'),
+              icon: Icons.shopping_cart_outlined,
+            ),
+          ),
+      ],
+    );
+  }
+
+  static bool _few(int n) =>
+      n == 1 ||
+      (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14));
 }
 
 class _Answer extends StatelessWidget {

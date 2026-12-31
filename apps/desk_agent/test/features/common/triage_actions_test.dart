@@ -197,4 +197,41 @@ void main() {
     expect(p.$4, DateTime(now.year, now.month, now.day + 7));
     expect(find.textContaining('Przełożone na'), findsOneWidget);
   });
+
+  testWidgets('"Przełóż" is sent though its row is gone by the answer', (
+    t,
+  ) async {
+    final port = _Port();
+    final c = ProviderContainer(
+      overrides: [deskTriagePortProvider.overrideWithValue(port)],
+    );
+    addTearDown(c.dispose);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, on, _) =>
+                  on ? TriageButtons(triage: _loose()) : const SizedBox(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('triage-postpone-t1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('triage-reason-${TriageReason.values.first.wire}')));
+    await t.tap(find.byKey(const Key('triage-until-1')));
+    shown.value = false;
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('triage-postpone-send')));
+    await t.pumpAndSettle();
+    expect(port.postponed, hasLength(1));
+    expect(t.takeException(), isNull);
+  });
 }

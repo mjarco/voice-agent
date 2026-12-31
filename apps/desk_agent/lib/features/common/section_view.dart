@@ -99,19 +99,29 @@ class NotConnected extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.settings_ethernet,
-              size: 48, color: theme.colorScheme.primary),
+          Icon(
+            Icons.settings_ethernet,
+            size: 48,
+            color: theme.colorScheme.primary,
+          ),
           const SizedBox(height: 12),
-          Text('Najpierw połącz z personal-agent',
-              style: theme.textTheme.titleMedium),
+          Text(
+            'Najpierw połącz z personal-agent',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: 4),
-          Text('Podaj adres serwera w Ustawieniach.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.outline)),
+          Text(
+            'Podaj adres serwera w Ustawieniach.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.outline,
+            ),
+          ),
           if (onOpenSettings != null) ...[
             const SizedBox(height: 16),
             FilledButton(
-                onPressed: onOpenSettings, child: const Text('Ustawienia')),
+              onPressed: onOpenSettings,
+              child: const Text('Ustawienia'),
+            ),
           ],
         ],
       ),
@@ -141,6 +151,8 @@ class SectionCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.line = '',
+    this.count,
+    this.trailing,
     this.children = const [],
     this.onOpen,
     this.ink,
@@ -150,6 +162,12 @@ class SectionCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String line;
+
+  /// Beside the title, quieter.
+  final int? count;
+
+  /// At the end of the title's line (a button).
+  final Widget? trailing;
   final List<Widget> children;
 
   /// What a click on the card opens (Z3 D2); null for a card that only
@@ -180,12 +198,28 @@ class SectionCard extends StatelessWidget {
                 children: [
                   Icon(icon, size: 20, color: ink ?? theme.colorScheme.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(color: ink),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                        if (count != null) ...[
+                          const SizedBox(width: 8),
+                          Text('$count', style: theme.textTheme.bodySmall),
+                        ],
+                      ],
+                    ),
                   ),
+                  ?trailing,
                   if (onOpen != null) ...[
-                    const Spacer(),
                     Icon(
                       Icons.chevron_right,
                       size: 20,

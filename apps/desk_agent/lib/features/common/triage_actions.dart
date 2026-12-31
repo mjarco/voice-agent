@@ -50,13 +50,16 @@ Future<bool> postponeTriage(
   Triage triage,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final port = ref.read(deskTriagePortProvider);
+  // The row may be gone when the answer comes back.
+  final container = ProviderScope.containerOf(context, listen: false);
   final answer = await showDialog<TriagePostponement>(
     context: context,
     builder: (_) => TriagePostponeDialog(title: triage.title),
   );
   if (answer == null) return false;
   try {
-    await ref.read(deskTriagePortProvider).postpone(
+    await port.postpone(
           triage.id,
           reason: answer.reason,
           text: answer.text,
@@ -65,11 +68,11 @@ Future<bool> postponeTriage(
     messenger?.showSnackBar(SnackBar(
         content:
             Text('Przełożone na ${dayLabel(answer.until)}: ${triage.title}')));
-    ref.invalidate(openTriagesProvider);
+    container.invalidate(openTriagesProvider);
     return true;
   } on Object catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(_triageError(e))));
-    ref.invalidate(openTriagesProvider);
+    container.invalidate(openTriagesProvider);
     return false;
   }
 }

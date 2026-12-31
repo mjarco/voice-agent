@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +149,9 @@ class FakeMoney implements MoneyRepository {
   List<MoneyMovement> clarifyList = [fuel, income];
   List<MoneyMovement> all = [fuel, income, groceries, transfer];
   final queries = <MovementsQuery>[];
+
+  /// Set, a write to a movement waits for it.
+  Completer<void>? hold;
   final corrected = <(int, Map<String, dynamic>)>[];
   final added = <Map<String, dynamic>>[];
   final removed = <int>[];
@@ -181,6 +186,7 @@ class FakeMoney implements MoneyRepository {
   @override
   Future<MoneyMovement> correct(MoneyMovement was, MovementEdit edit) async {
     corrected.add((was.id, edit.toPatch(was)));
+    await hold?.future;
     clarifyList = [
       for (final m in clarifyList)
         if (m.id != was.id) m,
@@ -189,18 +195,25 @@ class FakeMoney implements MoneyRepository {
   }
 
   @override
-  Future<void> remove(int id) async => removed.add(id);
+  Future<void> remove(int id) async {
+    removed.add(id);
+    await hold?.future;
+  }
 
   final joined = <String>[];
 
   @override
   Future<MoneyMovement> join(int id, int other) async {
     joined.add('$id+$other');
+    await hold?.future;
     return MoneyMovement(id: id, at: DateTime(2026), amount: 1);
   }
 
   @override
-  Future<void> split(int id) async => joined.add('split $id');
+  Future<void> split(int id) async {
+    joined.add('split $id');
+    await hold?.future;
+  }
 
   @override
   Future<int> confirm(List<int> ids) async {

@@ -45,40 +45,82 @@ class _OwnTransferOfferState extends ConsumerState<OwnTransferOffer> {
     final m = widget.movement;
     final o = widget.other;
     final (from, to) = m.kind == 'income' ? (o, m) : (m, o);
-    final where = o == null
-        ? 'Druga połowa jest na innym koncie.'
-        : '${_name(from!.accountId)} → ${_name(to!.accountId)}; '
-              'druga połowa: ${dayTime(o.at)}.';
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+    final small = theme.textTheme.bodySmall;
+    Widget half(MoneyMovement h, String sign) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
+        color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.swap_horiz),
-          const SizedBox(width: 10),
-          Expanded(child: Text('To może być przelew własny. $where')),
-          const SizedBox(width: 8),
-          FilledButton.tonal(
-            key: Key('movement-join-${m.id}'),
-            onPressed: _busy ? null : () async {
-              setState(() => _busy = true);
-              final repo = ref.read(moneyRepositoryProvider);
-              late MoneyMovement made;
-              final ok = await runMoneyWrite(context, () async {
-                made = await repo.join(m.id, m.pair!);
-                return 'Przelew własny: ${movementAmount(made)}';
-              }, undo: () => repo.split(made.id));
-              if (mounted && !ok) setState(() => _busy = false);
-              if (ok) widget.onDone?.call();
-            },
-            child: const Text('Połącz'),
+          Text(_name(h.accountId)),
+          Text(
+            '$sign${amountOf(h)}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(dayTime(h.at), style: small),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            o == null
+                ? 'To może być przelew własny. Druga połowa jest na innym '
+                      'koncie.'
+                : 'To może być przelew własny:',
+          ),
+          if (from != null && to != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                half(from, '−'),
+                const Icon(Icons.arrow_forward, size: 20),
+                half(to, '+'),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: Key('movement-join-${m.id}'),
+              onPressed: _busy ? null : _join,
+              icon: const Icon(Icons.link, size: 20),
+              label: const Text('Połącz'),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Połączone nie liczą się do wydatków ani wpływów; można je '
+            'rozłączyć w Ruchach.',
+            style: small,
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _join() async {
+    setState(() => _busy = true);
+    final m = widget.movement;
+    // Another question may stand here once the write is done.
+    final onDone = widget.onDone;
+    final repo = ref.read(moneyRepositoryProvider);
+    late MoneyMovement made;
+    final ok = await runMoneyWrite(context, () async {
+      made = await repo.join(m.id, m.pair!);
+      return 'Przelew własny: ${movementAmount(made)}';
+    }, undo: () => repo.split(made.id));
+    if (mounted && !ok) setState(() => _busy = false);
+    if (ok) onDone?.call();
   }
 }

@@ -261,3 +261,22 @@ final shoppingControllerProvider =
         ref.watch(deskShoppingProposalsProvider),
       );
     });
+
+/// What was bought in the last 7 days, newest first, for the line under the
+/// chat (Z13); read again with each read of the list.
+final recentlyBoughtProvider =
+    FutureProvider.autoDispose<List<ShoppingItem>>((ref) async {
+  ref.watch(
+    shoppingControllerProvider.select(
+      (s) => s is ShoppingLoaded ? s.items : null,
+    ),
+  );
+  final items = await ref
+      .watch(shoppingRepositoryProvider)
+      .fetchItems(ShoppingView.bought);
+  return [...items]..sort((a, b) {
+    final x = a.boughtAt, y = b.boughtAt;
+    if (x == null || y == null) return x == y ? 0 : (x == null ? 1 : -1);
+    return y.compareTo(x);
+  });
+});
