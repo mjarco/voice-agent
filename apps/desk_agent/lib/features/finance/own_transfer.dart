@@ -112,6 +112,8 @@ class _OwnTransferOfferState extends ConsumerState<OwnTransferOffer> {
   Future<void> _join() async {
     setState(() => _busy = true);
     final m = widget.movement;
+    // Another question may stand here once the write is done.
+    final onDone = widget.onDone;
     final repo = ref.read(moneyRepositoryProvider);
     late MoneyMovement made;
     final ok = await runMoneyWrite(context, () async {
@@ -119,6 +121,6 @@ class _OwnTransferOfferState extends ConsumerState<OwnTransferOffer> {
       return 'Przelew własny: ${movementAmount(made)}';
     }, undo: () => repo.split(made.id));
     if (mounted && !ok) setState(() => _busy = false);
-    if (ok) widget.onDone?.call();
+    if (ok) onDone?.call();
   }
 }

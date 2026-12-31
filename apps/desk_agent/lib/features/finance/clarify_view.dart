@@ -64,7 +64,11 @@ class _ClarifyViewState extends ConsumerState<ClarifyView> with MovementBeside {
 
   void _done(MoneyMovement m) {
     _settled.addAll([m.id, ?m.pair]);
-    replace(null);
+    if (shown?.id == m.id) {
+      replace(null);
+    } else {
+      _cardDirty(m.id, false);
+    }
   }
 
   /// The question shown: the one chosen, else the next in its place.
@@ -256,13 +260,7 @@ class _ClarifyViewState extends ConsumerState<ClarifyView> with MovementBeside {
                   onDirty: m.id == kept?.id
                       ? setDirty
                       : (now) => _cardDirty(m.id, now),
-                  onDone: () {
-                    if (m.id == kept?.id) {
-                      _done(m);
-                    } else {
-                      _cardDirty(m.id, false);
-                    }
-                  },
+                  onDone: () => _done(m),
                 ),
               ),
             ),
@@ -396,6 +394,7 @@ class _Details extends ConsumerWidget {
           ),
         if (m.pair != null)
           OwnTransferOffer(
+            key: ValueKey('offer-${m.id}'),
             movement: m,
             other: other,
             accounts: names.accounts,

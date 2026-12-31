@@ -253,31 +253,49 @@ class _Signal extends StatelessWidget {
         s.pick != against!.pick;
     final highlight = preview && (s.changed || differs);
     final style = theme.textTheme.bodySmall;
-    Widget row(GemReturn r, String role, {bool bold = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '${r.name.isEmpty ? settings.nameOf(r.symbol) : r.name} (${r.symbol})',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style?.copyWith(fontWeight: bold ? FontWeight.w700 : null),
+    // Larger text leaves no place for the role beside the name.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    Widget row(GemReturn r, String role, {bool bold = false}) {
+      final said = Text(role, style: style?.copyWith(color: colors.label));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${r.name.isEmpty ? settings.nameOf(r.symbol) : r.name} (${r.symbol})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style?.copyWith(
+                      fontWeight: bold ? FontWeight.w700 : null,
+                    ),
+                  ),
+                  if (large) said,
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(role, style: style?.copyWith(color: colors.label)),
-          SizedBox(
-            width: 80,
-            child: Text(
-              pct(r.returnPct),
-              textAlign: TextAlign.end,
-              style: style?.copyWith(color: colors.of(r.returnPct)),
+            const SizedBox(width: 8),
+            if (!large)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: said,
+              ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 80),
+              child: Text(
+                pct(r.returnPct),
+                textAlign: TextAlign.end,
+                style: style?.copyWith(color: colors.of(r.returnPct)),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    }
+
     final tested = s.testedReturn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

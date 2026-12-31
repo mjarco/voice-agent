@@ -85,7 +85,8 @@ class MovementPanel extends ConsumerWidget {
         ],
         if (m?.pair != null) ...[
           OwnTransferOffer(
-            movement: m!,
+            key: ValueKey('offer-${m!.id}'),
+            movement: m,
             other: other,
             accounts: accounts,
             onDone: onDone,
@@ -229,6 +230,8 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (id == null) return;
     final now = listed.where((m) => m.id == id).firstOrNull;
     if (now != null || !dirty) shown = now;
+    // The next one has a form of its own.
+    if (shown == null) form = GlobalKey();
   }
 
   /// Puts the cursor on the row of [m], and the form with it.
@@ -286,6 +289,12 @@ mixin MovementBeside<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       keptNarrow = false;
     });
     setDirty(false);
+  }
+
+  /// A write on [m] went through: it goes from beside the list. When it took
+  /// a while another may stand there by now, with something typed.
+  void finished(MoneyMovement m) {
+    if (shown?.id == m.id) replace(null);
   }
 
   void setDirty(bool now) {

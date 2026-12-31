@@ -31,7 +31,7 @@ class BudgetView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 24, 4),
+          padding: EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Align(alignment: Alignment.centerLeft, child: MonthSwitch()),
         ),
         Expanded(
@@ -152,6 +152,7 @@ class _Body extends ConsumerWidget {
           title: 'Plan i wydatki',
           icon: Icons.donut_small_outlined,
           about:
+              '${b.planned > 0 ? 'Plan razem ${zl(b.planned)}. ' : ''}'
               'Wydane wobec planu miesiąca; kliknij plan, żeby go zmienić '
               '(pusty: tylko śledzenie).',
           child: _Categories(

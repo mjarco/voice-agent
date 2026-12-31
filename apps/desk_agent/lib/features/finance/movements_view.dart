@@ -64,6 +64,9 @@ Future<void> openMovementDialog(
   required List<MoneyAccount> accounts,
   required List<MoneyCategory> categories,
 }) {
+  // Read again while the dialog is open; the last one known when it left the
+  // list.
+  var current = movement;
   return showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
@@ -73,14 +76,22 @@ Future<void> openMovementDialog(
       content: SizedBox(
         width: 820,
         child: SingleChildScrollView(
-          child: MovementPanel(
-            movement: movement,
-            other: other,
-            accounts: accounts,
-            categories: categories,
-            host: context,
-            onDone: () {
-              if (c.mounted) Navigator.pop(c);
+          child: Consumer(
+            builder: (_, ref, _) {
+              final read = ref.watch(movementsProvider).valueOrNull;
+              current =
+                  read?.where((m) => m.id == movement?.id).firstOrNull ??
+                  current;
+              return MovementPanel(
+                movement: current,
+                other: other,
+                accounts: accounts,
+                categories: categories,
+                host: context,
+                onDone: () {
+                  if (c.mounted) Navigator.pop(c);
+                },
+              );
             },
           ),
         ),
@@ -135,7 +146,7 @@ class _MovementsViewState extends ConsumerState<MovementsView>
     final repo = ref.read(moneyRepositoryProvider);
 
     final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 24, 8),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
       child: Wrap(
         spacing: 12,
         runSpacing: 8,
@@ -360,7 +371,7 @@ class _MovementsViewState extends ConsumerState<MovementsView>
                   compact: true,
                   formKey: form,
                   onDirty: setDirty,
-                  onDone: () => replace(null),
+                  onDone: () => finished(m),
                 ),
               ],
             ),

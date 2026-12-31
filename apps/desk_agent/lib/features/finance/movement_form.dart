@@ -49,6 +49,19 @@ class MovementForm extends StatefulWidget {
   State<MovementForm> createState() => MovementFormState();
 }
 
+typedef _Fields = ({
+  String? kind,
+  int? account,
+  int? toAccount,
+  int? category,
+  bool remember,
+  bool rememberAccount,
+  String counterparty,
+  String note,
+  String amount,
+  String day,
+});
+
 /// No category, in the category list.
 const _none = -1;
 
@@ -71,38 +84,103 @@ class MovementFormState extends State<MovementForm> {
   @override
   void initState() {
     super.initState();
-    final m = _m;
-    _kind = m == null
-        ? 'expense'
-        : (movementKinds.contains(m.kind) ? m.kind : null);
-    _account = m == null ? _defaultAccount() : m.accountId;
-    _toAccount = m?.toAccountId;
-    _category = m?.categoryOrSuggested;
-    _counterparty = TextEditingController(text: m?.counterparty ?? '')
+    final f = _stored = _fieldsOf(_m);
+    _kind = f.kind;
+    _account = f.account;
+    _toAccount = f.toAccount;
+    _category = f.category;
+    _counterparty = TextEditingController(text: f.counterparty)
       ..addListener(_changed);
-    _note = TextEditingController(text: m?.note ?? '')..addListener(_changed);
-    _amount = TextEditingController(text: amountField(m?.amount))
-      ..addListener(_changed);
-    _day = TextEditingController(
-      text: m == null || m.day.isEmpty ? dayKey(DateTime.now()) : m.day,
-    )..addListener(_changed);
-    _stored = _now;
+    _note = TextEditingController(text: f.note)..addListener(_changed);
+    _amount = TextEditingController(text: f.amount)..addListener(_changed);
+    _day = TextEditingController(text: f.day)..addListener(_changed);
   }
 
-  /// What the form says now, and what it said when it opened or was saved.
-  Object get _now => (
-    _kind,
-    _account,
-    _toAccount,
-    _category,
-    _remember,
-    _rememberAccount,
-    _counterparty.text,
-    _note.text,
-    _amount.text,
-    _day.text,
+  /// The movement read again: a field the owner left alone says what the
+  /// movement says now, one they changed keeps their words. Zapisz sends the
+  /// whole form, so an old value left here would undo the newer one.
+  @override
+  void didUpdateWidget(MovementForm old) {
+    super.didUpdateWidget(old);
+    final m = _m;
+    if (m == null || identical(m, old.movement)) return;
+    final was = _stored;
+    final now = _now;
+    final to = _fieldsOf(m);
+    // Ticks are the owner's, and Zapisz has saved them or not.
+    _stored = (
+      kind: to.kind,
+      account: to.account,
+      toAccount: to.toAccount,
+      category: to.category,
+      remember: was.remember,
+      rememberAccount: was.rememberAccount,
+      counterparty: to.counterparty,
+      note: to.note,
+      amount: to.amount,
+      day: to.day,
+    );
+    _reading = true;
+    if (now.kind == was.kind) _kind = to.kind;
+    if (now.account == was.account) _account = to.account;
+    if (now.toAccount == was.toAccount) _toAccount = to.toAccount;
+    if (now.category == was.category) _category = to.category;
+    if (_category != null && !_categories.any((c) => c.id == _category)) {
+      _category = null;
+    }
+    void text(TextEditingController field, String was, String to) {
+      if (field.text == was && was != to) field.text = to;
+    }
+
+    text(_counterparty, was.counterparty, to.counterparty);
+    text(_note, was.note, to.note);
+    text(_amount, was.amount, to.amount);
+    text(_day, was.day, to.day);
+    _reading = false;
+    // The rule was ticked for the category that stood here.
+    if (_category != now.category) _remember = false;
+    if ((_account, _toAccount, _category) !=
+        (now.account, now.toAccount, now.category)) {
+      _sides++;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tell();
+    });
+  }
+
+  /// The fields are being filled from a reading, not typed in.
+  bool _reading = false;
+
+  /// What the form says of [m] before anything is changed.
+  _Fields _fieldsOf(MoneyMovement? m) => (
+    kind: m == null
+        ? 'expense'
+        : (movementKinds.contains(m.kind) ? m.kind : null),
+    account: m == null ? _defaultAccount() : m.accountId,
+    toAccount: m?.toAccountId,
+    category: m?.categoryOrSuggested,
+    remember: false,
+    rememberAccount: true,
+    counterparty: m?.counterparty ?? '',
+    note: m?.note ?? '',
+    amount: amountField(m?.amount),
+    day: m == null || m.day.isEmpty ? dayKey(DateTime.now()) : m.day,
   );
-  late Object _stored;
+
+  /// What the form says now, and what the movement says.
+  _Fields get _now => (
+    kind: _kind,
+    account: _account,
+    toAccount: _toAccount,
+    category: _category,
+    remember: _remember,
+    rememberAccount: _rememberAccount,
+    counterparty: _counterparty.text,
+    note: _note.text,
+    amount: _amount.text,
+    day: _day.text,
+  );
+  late _Fields _stored;
   bool _told = false;
 
   /// Whether something here is not saved.
@@ -111,6 +189,10 @@ class MovementFormState extends State<MovementForm> {
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
+    _tell();
+  }
+
+  void _tell() {
     final now = dirty;
     if (now == _told) return;
     _told = now;
@@ -163,7 +245,9 @@ class MovementFormState extends State<MovementForm> {
     return choice ? save() : true;
   }
 
-  void _changed() => setState(() {});
+  void _changed() {
+    if (!_reading) setState(() {});
+  }
 
   int? _defaultAccount() {
     final open = widget.accounts.where((a) => !a.archived && a.own);
@@ -305,11 +389,13 @@ class MovementFormState extends State<MovementForm> {
       _busy = true;
       _error = null;
     });
+    final sent = _now;
     final ok = await widget.onSave(edit);
     if (mounted) {
       setState(() {
         _busy = false;
-        if (ok) _stored = _now;
+        // What was typed since is not saved.
+        if (ok) _stored = sent;
       });
     }
     return ok;
@@ -409,30 +495,33 @@ class MovementFormState extends State<MovementForm> {
           onPick: (v) => _toAccount = v,
         )
       else
-        DropdownMenu<int>(
-          key: Key('movement-category-$id-$_categoryKind'),
-          width: compact ? null : 240,
-          expandedInsets: compact ? EdgeInsets.zero : null,
-          label: const Text('Kategoria'),
-          requestFocusOnTap: true,
-          enableFilter: true,
-          initialSelection: _category ?? _none,
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(),
+        KeyedSubtree(
+          key: ValueKey('category-$_sides'),
+          child: DropdownMenu<int>(
+            key: Key('movement-category-$id-$_categoryKind'),
+            width: compact ? null : 240,
+            expandedInsets: compact ? EdgeInsets.zero : null,
+            label: const Text('Kategoria'),
+            requestFocusOnTap: true,
+            enableFilter: true,
+            initialSelection: _category ?? _none,
+            inputDecorationTheme: const InputDecorationTheme(
+              border: OutlineInputBorder(),
+            ),
+            dropdownMenuEntries: [
+              const DropdownMenuEntry(value: _none, label: '— bez kategorii —'),
+              for (final c in categories)
+                DropdownMenuEntry(
+                  value: c.id,
+                  label: c.name,
+                  trailingIcon: c.id == suggested
+                      ? const Icon(Icons.place_outlined, size: 16)
+                      : null,
+                ),
+            ],
+            onSelected: (v) =>
+                setState(() => _category = v == null || v == _none ? null : v),
           ),
-          dropdownMenuEntries: [
-            const DropdownMenuEntry(value: _none, label: '— bez kategorii —'),
-            for (final c in categories)
-              DropdownMenuEntry(
-                value: c.id,
-                label: c.name,
-                trailingIcon: c.id == suggested
-                    ? const Icon(Icons.place_outlined, size: 16)
-                    : null,
-              ),
-          ],
-          onSelected: (v) =>
-              setState(() => _category = v == null || v == _none ? null : v),
         ),
       sized(
         220,
@@ -643,21 +732,22 @@ class MovementFormState extends State<MovementForm> {
                 children: buttons.reversed.toList(),
               ),
             ] else
-              Row(
+              // With larger text or a long error, more than one line.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   if (remember != null)
-                    Flexible(child: remember)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      child: remember,
+                    )
                   else
-                    const Spacer(),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: error,
-                    ),
-                  for (final (i, b) in buttons.indexed) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    b,
-                  ],
+                    const SizedBox.shrink(),
+                  ?error,
+                  Wrap(spacing: 8, runSpacing: 6, children: buttons),
                 ],
               ),
           ],
