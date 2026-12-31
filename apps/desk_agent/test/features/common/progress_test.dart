@@ -247,6 +247,27 @@ void main() {
       expect(find.byKey(const Key('progress-p1')), findsNothing);
     });
 
+    testWidgets('typed and not sent, it is there after the page is left', (
+      t,
+    ) async {
+      final shown = ValueNotifier(true);
+      await _pump(
+        t,
+        FakeProgress(),
+        ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, on, _) => on ? page : const SizedBox(),
+        ),
+        routines(),
+      );
+      await t.enterText(find.byKey(const Key('progress-text')), 'dzwoni');
+      shown.value = false;
+      await t.pumpAndSettle();
+      shown.value = true;
+      await t.pumpAndSettle();
+      expect(find.text('dzwoni'), findsOneWidget);
+    });
+
     testWidgets('a refused sentence stays in the field', (t) async {
       final progress = FakeProgress();
       await _pump(t, progress, page, routines());

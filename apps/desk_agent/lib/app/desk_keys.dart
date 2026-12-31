@@ -126,8 +126,10 @@ class DeskCommands {
       // it, the cursor to the first row (A29). On a row without reactions
       // Tab does nothing: it never wanders off into the header or the rail.
       DeskCommand.nextReaction =>
-        _reactions.isNotEmpty || _rowUnderCursor || _tabEntersList,
-      DeskCommand.previousReaction => _reactions.isNotEmpty || _rowUnderCursor,
+        !_aside &&
+            (_reactions.isNotEmpty || _rowUnderCursor || _tabEntersList),
+      DeskCommand.previousReaction =>
+        !_aside && (_reactions.isNotEmpty || _rowUnderCursor),
       DeskCommand.textBigger ||
       DeskCommand.textSmaller ||
       DeskCommand.textNormal => true,
@@ -145,6 +147,12 @@ class DeskCommands {
     if (focus == null || focus is FocusScopeNode) return false;
     if (_ref.read(deskSelectionProvider).idle(focus)) return false;
     return !identical(focus, _window);
+  }
+
+  /// The focus is in a part beside the list (the preview of a matter's page).
+  bool get _aside {
+    final at = FocusManager.instance.primaryFocus?.context;
+    return at != null && at.mounted && KeyListScope.isAside(at);
   }
 
   /// A row of the list is under the cursor.

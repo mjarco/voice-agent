@@ -30,6 +30,7 @@ class RoutineEditor extends ConsumerStatefulWidget {
     this.fromMatterId,
     this.edit = false,
     this.onStored,
+    this.onDirtyChanged,
   });
 
   final String routineId;
@@ -45,6 +46,9 @@ class RoutineEditor extends ConsumerStatefulWidget {
   /// Something of it was stored: a list showing it is read again.
   final VoidCallback? onStored;
 
+  /// It has unsaved text now, or no more.
+  final VoidCallback? onDirtyChanged;
+
   @override
   ConsumerState<RoutineEditor> createState() => RoutineEditorState();
 }
@@ -55,7 +59,10 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
   final _progressFocus = FocusNode(debugLabel: 'progress');
   late final StateController<Map<Object, String>> _unsaved;
   bool _told = false;
-  late bool _toName = widget.edit;
+  bool _toName = false;
+
+  /// The save on its way.
+  Future<bool>? _saving;
 
   /// The term's fields are open under its line.
   bool _termOpen = false;
@@ -74,6 +81,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
   @override
   void initState() {
     super.initState();
+    _toName = widget.edit;
     _unsaved = ref.read(unsavedEditsProvider.notifier);
     var ready = false;
     ref.listenManual(routineDetailProvider(routineId), (_, next) {
@@ -107,7 +115,11 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
     _told = dirty;
     final name = _draft.base?.name;
     // Not during a build or a dispose: a provider is not changed there.
-    Future.microtask(() => markUnsaved(_unsaved, this, dirty ? name : null));
+    final told = widget.onDirtyChanged;
+    Future.microtask(() {
+      markUnsaved(_unsaved, this, dirty ? name : null);
+      told?.call();
+    });
   }
 
   void _changed() => setState(() {
@@ -143,7 +155,14 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
   }
 
   /// Saves what changed; true once it is stored.
-  Future<bool> _save() async {
+  Future<bool> _save() {
+    final save = _saving = _store();
+    return save.whenComplete(() {
+      if (identical(_saving, save)) _saving = null;
+    });
+  }
+
+  Future<bool> _store() async {
     final base = _draft.base;
     if (base == null ||
         ref.read(routineFormControllerProvider(routineId)).saving) {
@@ -158,11 +177,20 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
     setState(() => _problem = null);
     final sent = _draft.sending;
     final controller = _controller;
+    // The lists are read again also when the page was left meanwhile.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final stored = widget.onStored;
     final saved = await saveAskingForOwedDay(
       context,
       controller,
       () => controller.save(input, old: base),
     );
+    if (saved != null) {
+      container
+        ..invalidate(routineDetailProvider(routineId))
+        ..invalidate(routinesProvider);
+      stored?.call();
+    }
     if (!mounted) return false;
     if (saved == null) {
       _refused(controller.current.error, controller.current.errorField);
@@ -175,9 +203,6 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Zapisano')));
-    ref.invalidate(routineDetailProvider(routineId));
-    ref.invalidate(routinesProvider);
-    widget.onStored?.call();
     return true;
   }
 
@@ -201,9 +226,13 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
   /// Asks what to do with unsaved changes before the page is left or the
   /// commitment closed; true when nothing unsaved is left.
   Future<bool> settled() async {
+    // A save on its way may leave nothing to ask about.
+    await _saving;
     if (!mounted || !_draft.dirty) return true;
     final choice = await showDialog<bool>(
       context: context,
+      // The second click of a double click is no answer.
+      barrierDismissible: false,
       builder: (c) => AlertDialog(
         key: const Key('routine-unsaved'),
         title: const Text('Niezapisane zmiany'),
@@ -292,11 +321,14 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
   /// a routine for its owed or today's day.
   Future<void> _resolve(Routine r, OccurrenceStatus status) {
     final day = r.isRecurring ? r.nextDue : null;
+    final other = day != null && day != formatRoutineDay(_today)
+        ? ' ($day)'
+        : '';
     return _act(
       (repo) => repo.resolve(routineId, status, scheduledFor: day),
       status == OccurrenceStatus.done
-          ? 'Zrobione: ${r.name}'
-          : 'Pominięte: ${r.name}',
+          ? 'Zrobione: ${r.name}$other'
+          : 'Pominięte: ${r.name}$other',
       closes: !r.isRecurring,
       undo: (repo) => repo.unresolve(routineId, scheduledFor: day),
     );

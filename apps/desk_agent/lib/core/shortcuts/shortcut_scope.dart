@@ -322,6 +322,13 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
   const KeyListScope.none({super.key, required super.child})
     : super(notifier: null);
 
+  /// Whether [context] is in such a part: Tab there goes on through it, not
+  /// to the row under the page's cursor.
+  static bool isAside(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<KeyListScope>();
+    return scope != null && scope.notifier == null;
+  }
+
   static KeyListController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<KeyListScope>()?.notifier;
 }
@@ -522,7 +529,8 @@ class KeyRowState extends State<KeyRow> {
       focusNode: _node,
       skipTraversal: true,
       canRequestFocus: false,
-      descendantsAreTraversable: current,
+      // Of no list, its controls are the page's, as any other.
+      descendantsAreTraversable: current || _list == null,
       child: Semantics(
         selected: current,
         child: Container(

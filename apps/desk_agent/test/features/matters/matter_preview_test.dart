@@ -365,6 +365,94 @@ void main() {
     expect(routines.calls.where((c) => c.startsWith('edit')), isEmpty);
   });
 
+  testWidgets('unsaved text outlives a failed read and a scroll in a narrow '
+      'window; the row\'s ✓ asks about it', (t) async {
+    await open(t);
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    await t.enterText(shown(key('routine-description')), 'inny adres');
+    final detail = repo.details.remove('m1')!;
+    container.invalidate(matterDetailProvider('m1'));
+    await t.pumpAndSettle();
+    expect(shown(find.text('inny adres')), findsOneWidget);
+    repo.details['m1'] = detail;
+    t.view.physicalSize = const Size(800, 500);
+    await t.pumpAndSettle();
+    final list = find.byKey(const Key('matter-page-list'));
+    await t.drag(list, const Offset(0, -2000));
+    await t.pumpAndSettle();
+    await t.drag(list, const Offset(0, 4000));
+    await t.pumpAndSettle();
+    expect(shown(find.text('inny adres')), findsOneWidget);
+    t.view.physicalSize = const Size(1400, 1000);
+    await t.pumpAndSettle();
+    await t.tap(key('matter-task-done-r1'));
+    await t.pumpAndSettle();
+    expect(key('routine-unsaved'), findsOneWidget);
+    // Nothing but an answer closes it: a double click's second click.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(key('routine-unsaved'), findsOneWidget);
+    await t.tap(find.text('Wróć'));
+    await t.pumpAndSettle();
+    expect(repo.calls.where((c) => c.contains('resolve')), isEmpty);
+    // Dropped where it no longer has a reason to be: gone at once.
+    t.view.physicalSize = const Size(800, 1000);
+    await t.pumpAndSettle();
+    await t.tap(shown(key('routine-discard')));
+    await t.pumpAndSettle();
+    expect(key('matter-preview'), findsNothing);
+  });
+
+  testWidgets('Tab goes on through the preview, its steps too', (t) async {
+    await open(t);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.keyE);
+    final preview = t.element(key('matter-preview'));
+    var steps = false;
+    for (var i = 0; i < 9; i++) {
+      await press(t, LogicalKeyboardKey.tab);
+      final at = FocusManager.instance.primaryFocus!.context!;
+      var inside = false;
+      at.visitAncestorElements((e) {
+        inside = inside || identical(e, preview);
+        steps = steps || e.widget.key == const Key('step-tick-0');
+        return !inside;
+      });
+      expect(inside, isTrue, reason: 'Tab ${i + 1}');
+    }
+    for (var i = 0; i < 6 && !steps; i++) {
+      await press(t, LogicalKeyboardKey.tab);
+      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
+        steps = steps || e.widget.key == const Key('step-tick-0');
+        return !steps;
+      });
+    }
+    expect(steps, isTrue);
+  });
+
+  testWidgets('E on another row, saved first: the cursor is in its name', (
+    t,
+  ) async {
+    await open(t);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await press(t, LogicalKeyboardKey.keyE);
+    t.testTextInput.enterText('Hydraulik Nowak');
+    await t.pump();
+    routines.saveAnswers.add(_task('r1', 'Hydraulik Nowak'));
+    routines.detailsById['r1'] = _task('r1', 'Hydraulik Nowak');
+    await press(t, LogicalKeyboardKey.escape);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    await t.tap(key('routine-unsaved-save'));
+    await t.pumpAndSettle();
+    expect(title(t), 'Malarz');
+    await press(t, LogicalKeyboardKey.keyE);
+    expect(
+      t.widget<TextField>(shown(key('routine-name'))).focusNode!.hasFocus,
+      isTrue,
+    );
+  });
+
   testWidgets('Zrobione in the preview, taken back with Cofnij', (t) async {
     await open(t);
     await t.tap(key('matter-task-r1'));

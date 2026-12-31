@@ -270,10 +270,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         onStored: () {
           if (mounted) _reload();
         },
+        onDirtyChanged: () {
+          if (mounted) setState(() {});
+        },
         builder: (context, editor) => ShortcutScope(
           onSave: editor.save,
           // Its steps are no rows of the page's list.
           child: KeyListScope.none(
+            // Tab goes through it whole, not over to the left column.
+            child: FocusTraversalGroup(
             child: MatterPreview(
               id: id,
               title: editor.nameField(
@@ -289,6 +294,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               onOpen: () => _openRoutine(routineId),
               onClose: close,
               child: editor.body(context, whole: false),
+            ),
             ),
           ),
         ),
@@ -504,6 +510,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           body: detail.when(
             // Read again after a word on a row, the page stays.
             skipLoadingOnReload: true,
+            // Nor does it go with unsaved text in the preview when a read
+            // fails.
+            skipError: _unsaved,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(message: '$e', onRetry: _reload),
             data: _body,
@@ -594,7 +603,8 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             padding: const EdgeInsets.all(24),
             // A preview with unsaved text stays when the window narrows.
             children: [
-              if (_unsaved) ?preview,
+              if (_unsaved && preview != null)
+                _KeptAlive(key: const ValueKey('preview'), child: preview),
               ...left,
               ...right(previews: false),
             ],
@@ -949,9 +959,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Future<void> _openRoutine(String routineId, {bool edit = false}) async {
     // Not two editors of one task with different text.
-    if (_unsaved && _previewId == 'task-$routineId') {
-      if (!await _editor.currentState!.settled() || !mounted) return;
-    }
+    if (!await _settledFor(routineId)) return;
     requestPage(
       ref,
       RoutinePageRequest(
@@ -1061,7 +1069,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     );
   }
 
+  /// Unsaved text of the task [routineId] in the preview is settled first;
+  /// false when the owner goes back to it.
+  Future<bool> _settledFor(String routineId) async {
+    if (!_unsaved || _previewId != 'task-$routineId') return true;
+    return await _editor.currentState!.settled() && mounted;
+  }
+
   Future<void> _done(MatterTask t) async {
+    if (!await _settledFor(t.id) || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(mattersRepositoryProvider);
     final ok = await _run(
@@ -1094,6 +1110,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// Off the agenda: archived, which personal-agent never takes back, so it
   /// is asked first (A11 D1).
   Future<void> _archive(MatterTask t) async {
+    if (!await _settledFor(t.id) || !mounted) return;
     final yes = await confirmMatterAction(
       context,
       key: const Key('matter-task-archive-dialog'),

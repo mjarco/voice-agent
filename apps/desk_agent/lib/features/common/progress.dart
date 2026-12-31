@@ -50,7 +50,19 @@ class MovedLine extends StatelessWidget {
 /// kept with Enter or ⌘↩. The words stay in the field when they could not be
 /// kept.
 class ProgressField extends StatefulWidget {
-  const ProgressField({super.key, required this.onSay, this.focusNode});
+  const ProgressField({
+    super.key,
+    required this.onSay,
+    this.focusNode,
+    this.initial = '',
+    this.onTyped,
+  });
+
+  /// Typed before and not sent yet.
+  final String initial;
+
+  /// Told of every change of the text.
+  final ValueChanged<String>? onTyped;
 
   final FocusNode? focusNode;
 
@@ -62,7 +74,9 @@ class ProgressField extends StatefulWidget {
 }
 
 class _ProgressFieldState extends State<ProgressField> {
-  final _text = TextEditingController();
+  late final TextEditingController _text =
+      TextEditingController(text: widget.initial)
+    ..addListener(() => widget.onTyped?.call(_text.text));
   bool _busy = false;
 
   @override
@@ -77,8 +91,12 @@ class _ProgressFieldState extends State<ProgressField> {
     setState(() => _busy = true);
     // Emptied at once: what is typed while PA answers is the next sentence.
     _text.clear();
+    final typed = widget.onTyped;
     final kept = await widget.onSay(text);
-    if (!mounted) return;
+    if (!mounted) {
+      if (!kept) typed?.call(text);
+      return;
+    }
     setState(() => _busy = false);
     if (!kept) {
       final next = _text.text.trim();
@@ -309,6 +327,10 @@ Future<void> undoProgress(
   container.read(progressChangesProvider.notifier).state++;
 }
 
+/// Sentences typed on a commitment and not sent, by its id: going on to
+/// another task and back does not lose them (Z10 D2).
+final _unsentProvider = Provider<Map<String, String>>((_) => {});
+
 /// "Co się ruszyło?" of the commitment [routineId]; nothing on an older
 /// personal-agent.
 class CommitmentProgressField extends ConsumerWidget {
@@ -328,10 +350,15 @@ class CommitmentProgressField extends ConsumerWidget {
     if (ref.watch(commitmentProgressProvider(routineId)).valueOrNull == null) {
       return const SizedBox.shrink();
     }
+    final unsent = ref.read(_unsentProvider);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: ProgressField(
         focusNode: focusNode,
+        initial: unsent[routineId] ?? '',
+        onTyped: (text) => text.isEmpty
+            ? unsent.remove(routineId)
+            : unsent[routineId] = text,
         onSay: (text) => sayOnCommitment(context, ref, routineId, text),
       ),
     );
