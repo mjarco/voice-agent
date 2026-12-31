@@ -3,7 +3,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
-import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart';
+import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
 
 DateTime _clock() => DateTime(2026, 12, 22, 10);
 

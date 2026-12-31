@@ -7,6 +7,7 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -102,6 +103,7 @@ Future<(ProviderContainer, _Chat)> _app(
   });
   final container = ProviderContainer(
     overrides: [
+      foldOpenProvider('matter-history').overrideWith((_) => true),
       chatRepositoryProvider.overrideWithValue(chat),
       matterDetailProvider.overrideWith(
         (ref, id) async => MatterDetail(
@@ -207,7 +209,10 @@ void main() {
     expect(chat.sent, hasLength(1));
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pump();
-    // The right column, its box at the top and the long history under it.
+    // In a narrow window the box and the long history share one list.
+    t.view.physicalSize = const Size(900, 900);
+    await t.pumpAndSettle();
+    expect(chat.sent, hasLength(1));
     final column = t.state<ScrollableState>(
       find
           .ancestor(
@@ -247,5 +252,23 @@ void main() {
       isNotNull,
     );
     expect(list?.cursorId, isNot(anyOf('e0', 'e1')));
+  });
+
+  testWidgets('what is typed in the box stays as the window narrows and '
+      'widens again', (t) async {
+    final (container, _) = await _app(t, moreLinks: 40);
+    activeTabContainer(container).read(pageRequestProvider.notifier).state =
+        const MatterPageRequest('m1');
+    await t.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('chat-panel')),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(field, 'nie wysłane');
+    for (final width in [900.0, 1400.0]) {
+      t.view.physicalSize = Size(width, 500);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller!.text, 'nie wysłane');
+    }
   });
 }

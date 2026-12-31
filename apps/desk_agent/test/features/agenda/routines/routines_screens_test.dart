@@ -13,7 +13,7 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 

@@ -50,7 +50,7 @@ const movementKinds = ['expense', 'income', 'transfer'];
 String kindLabel(String kind) => switch (kind) {
   'expense' => 'Wydatek',
   'income' => 'Wpływ',
-  'transfer' => 'Przelew',
+  'transfer' => 'Przelew własny',
   'unknown' => 'Nieznany',
   _ => kind,
 };
@@ -76,13 +76,14 @@ String movementAmount(MoneyMovement m) {
 
 /// What a movement leaves open, as the owner settles it.
 String clarifyLabel(String key) {
+  if (key.startsWith('unknown_card:')) {
+    return 'nieznana karta ••${key.substring(13)}';
+  }
   if (key.startsWith('unknown_account:')) {
-    return 'nieznane konto „${key.substring(16)}” (dodaj je albo alias '
-        'w przeglądarce)';
+    return 'nieznane konto „${key.substring(16)}”';
   }
   if (key.startsWith('unknown_to_account:')) {
-    return 'nieznane konto docelowe „${key.substring(19)}” (dodaj je albo '
-        'alias w przeglądarce)';
+    return 'nieznane konto docelowe „${key.substring(19)}”';
   }
   return switch (key) {
     'kind' => 'rodzaj ruchu',

@@ -364,8 +364,8 @@ void main() {
     expect(keys.toSet().length, keys.length);
     // The sections' digits and letters, then the rest (⌘⇧N among them); the
     // tabs' five (Z2 D7), ⌘] (D8), ← → of Agenda (Z4), C and E (Z7), and
-    // ⌘S (Z8).
-    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2 + 2 + 1);
+    // ⌘S (Z8) and P (Z11).
+    expect(deskShortcuts.length, 9 + 12 + 24 + 5 + 1 + 2 + 2 + 1 + 1);
     for (final s in deskShortcuts) {
       final list = s.group == DeskShortcutGroup.list;
       expect(s.intent.yieldsToText, list, reason: s.keys);
@@ -382,6 +382,7 @@ void main() {
         DeskCommand.closeTab,
         DeskCommand.reopenTab,
         DeskCommand.edit,
+        DeskCommand.notDone,
       }.contains(s.intent.command) || s.intent.byLetter;
       expect(s.activator.includeRepeats, !once, reason: s.keys);
     }

@@ -1,5 +1,6 @@
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/nature.dart';
+import 'package:pa_core/core/models/routine.dart' show RoutineKind;
 
 /// The owner's day as personal-agent composes it (`GET /api/v1/today?v=1`,
 /// ADR-API-124 of personal-agent). The words come composed, in Polish; the
@@ -285,6 +286,9 @@ class TodayItem {
     this.time = '',
     this.key = '',
     this.routineId = '',
+    this.routineKind,
+    this.isTriage = false,
+    this.scheduledFor,
     this.overdue = false,
     this.note = '',
     this.done,
@@ -301,6 +305,15 @@ class TodayItem {
   final String time;
   final String key;
   final String routineId;
+
+  /// Recurring or a one-off; null from an older server.
+  final RoutineKind? routineKind;
+
+  /// PA's own triage, put off as a triage (ADR-CORE-165).
+  final bool isTriage;
+
+  /// The day it was due, `YYYY-MM-DD`.
+  final String? scheduledFor;
   final bool overdue;
   final String note;
   final TodayAction? done;
@@ -332,6 +345,13 @@ class TodayItem {
         time: m['time'] as String? ?? '',
         key: m['key'] as String? ?? '',
         routineId: m['routine_id'] as String? ?? '',
+        isTriage: m['triage'] == true,
+        routineKind: switch (m['routine_kind']) {
+          'recurring' => RoutineKind.recurring,
+          'one_off' => RoutineKind.oneOff,
+          _ => null,
+        },
+        scheduledFor: m['scheduled_for'] as String?,
         overdue: m['overdue'] == true,
         note: m['note'] as String? ?? '',
         done: TodayAction.maybe(m['done']),
@@ -400,6 +420,7 @@ class TodayMatter {
     required this.id,
     required this.title,
     required this.line,
+    this.waiting = false,
     this.moved,
     this.nature,
     this.lineAt,
@@ -408,6 +429,9 @@ class TodayMatter {
   final String id;
   final String title;
   final String line;
+
+  /// It waits for somebody or something ([line] says for what).
+  final bool waiting;
 
   /// When a pinned matter's line of state was written; null for a line taken
   /// from its history.
@@ -424,6 +448,7 @@ class TodayMatter {
         id: m['id'] as String? ?? '',
         title: m['title'] as String? ?? '',
         line: m['line'] as String? ?? '',
+        waiting: m['status'] == 'waiting',
         moved: Moved.tryFromMap(m['moved']),
         nature: Nature.tryFromMap(m['nature']),
         lineAt: DateTime.tryParse(m['line_at'] as String? ?? '')?.toLocal(),

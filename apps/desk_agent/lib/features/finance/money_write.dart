@@ -8,15 +8,37 @@ import 'package:desk_agent/features/finance/money_words.dart';
 /// reads the ledger again. True when the write went through.
 Future<bool> runMoneyWrite(
   BuildContext context,
-  Future<String> Function() write,
-) async {
+  Future<String> Function() write, {
+  Future<void> Function()? undo,
+}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final container = ProviderScope.containerOf(context, listen: false);
   try {
     final said = await write();
     messenger
       ?..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(said)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(said),
+          persist: false,
+          action: undo == null
+              ? null
+              : SnackBarAction(
+                  key: const Key('money-undo'),
+                  label: 'Cofnij',
+                  onPressed: () async {
+                    try {
+                      await undo();
+                    } on Object catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Nie cofnięto: $e')),
+                      );
+                    }
+                    moneyChangedBy(container.invalidate);
+                  },
+                ),
+        ),
+      );
     return true;
   } on Object catch (e) {
     messenger

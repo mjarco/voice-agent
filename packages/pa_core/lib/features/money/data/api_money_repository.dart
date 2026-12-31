@@ -110,6 +110,20 @@ class ApiMoneyRepository implements MoneyRepository {
       _data(await _api.delete('/money/movements/$id'));
 
   @override
+  Future<MoneyMovement> join(int id, int other) async => MoneyMovement.fromMap(
+    _map(
+      _data(
+        await _api.postJson('/money/movements/$id/join', data: {'with': other}),
+      ),
+      'przelewu',
+    ),
+  );
+
+  @override
+  Future<void> split(int id) async =>
+      _data(await _api.delete('/money/movements/$id/join'));
+
+  @override
   Future<int> confirm(List<int> ids) async {
     if (ids.isEmpty) return 0;
     var n = 0;

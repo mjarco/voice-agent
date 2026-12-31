@@ -46,6 +46,7 @@ void main() {
       // It would take ⌘S from the pages with their own (Z8 D3).
       if (s.intent.byLetter ||
           s.intent.command == DeskCommand.edit ||
+          s.intent.command == DeskCommand.notDone ||
           s.intent.command == DeskCommand.save) {
         expect(items.where((e) => e.$2.shortcut == s.activator), isEmpty);
         continue;

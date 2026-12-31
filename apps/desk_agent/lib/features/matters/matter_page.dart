@@ -11,6 +11,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
@@ -24,7 +25,10 @@ import 'package:desk_agent/features/common/files/file_preview.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
+import 'package:desk_agent/features/common/routines/routine_editor.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
 import 'package:desk_agent/features/matters/matter_preview.dart';
@@ -105,6 +109,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// the cursor goes on to Historia.
   String? _previewId;
 
+  /// The task edited in the preview (Z10), a new key for each.
+  var _editor = GlobalKey<RoutineEditorState>(debugLabel: 'task preview');
+
+  /// The row whose preview opens with the cursor in the name (E).
+  String? _editNext;
+
+  /// The question about unsaved text is on the screen.
+  bool _settling = false;
+
+  bool get _unsaved => _editor.currentState?.dirty ?? false;
+
   /// The page has two columns, so a click previews; in one it opens.
   bool _twoColumns = false;
 
@@ -118,8 +133,56 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final id = _scopeKey.currentState?.list.cursorId;
     if (!mounted || id == null || id == _previewId) return;
     if (!id.startsWith('task-') && _file(id) == null) return;
-    setState(() => _previewId = id);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showPreview());
+    if (_unsaved) {
+      _leavePreview(id);
+      return;
+    }
+    _setPreview(id);
+  }
+
+  void _setPreview(String? id) {
+    setState(() {
+      _previewId = id;
+      _editor = GlobalKey(debugLabel: 'task preview');
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _editNext = null;
+      _showPreview();
+    });
+  }
+
+  /// On to the row [id] (null: the preview is closed) once the unsaved text
+  /// is saved or dropped; else the cursor goes back to its row.
+  Future<void> _leavePreview(String? id) async {
+    if (_settling) return;
+    _settling = true;
+    final settled = await (_editor.currentState?.settled() ?? Future.value(true));
+    _settling = false;
+    if (!mounted) return;
+    final list = _scopeKey.currentState?.list;
+    if (!settled) {
+      _editNext = null;
+      if (_previewId case final back?) list?.select(back);
+      return;
+    }
+    _setPreview(id);
+    if (id == null) list?.clearCursor();
+  }
+
+  /// E on a task's row: its name in the preview, or on its page where there
+  /// is no preview.
+  void _editTask(MatterTask t) {
+    if (!_twoColumns) {
+      _openTask(t, edit: true);
+      return;
+    }
+    final id = 'task-${t.id}';
+    if (_previewId == id) {
+      _editor.currentState?.edit();
+      return;
+    }
+    _editNext = id;
+    _scopeKey.currentState?.list.select(id);
   }
 
   /// The file or the folder of the matter at [path].
@@ -160,8 +223,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   }
 
   /// The right column's top padding and the chat with its margin.
-  static const double _columnTop = 24;
-  static const double _chatHeight = 420;
+  static const double _columnTop = 8;
+
+  /// Lower beside a preview, so both fit the window with the chat's field in
+  /// sight (Z13).
+  double get _chatHeight => _previewShown && _twoColumns
+      ? MediaQuery.textScalerOf(context).scale(280).clamp(280, 420)
+      : 420;
+  bool _previewShown = false;
+
+  /// What is typed in the history stays as the columns come and go.
+  final _historyKey = GlobalKey();
   static const double _gap = 16;
 
   /// Scrolls the right column when the preview is out of sight. Its place is
@@ -190,10 +262,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget? _preview() {
     final id = _previewId;
     if (id == null) return null;
-    void close() {
-      setState(() => _previewId = null);
-      _scopeKey.currentState?.list.clearCursor();
-    }
+    void close() => _leavePreview(null);
 
     if (id.startsWith('task-')) {
       final task = ref
@@ -201,13 +270,45 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           .valueOrNull
           ?.where((t) => 'task-${t.id}' == id)
           .firstOrNull;
-      if (task == null) return null;
-      return MatterPreview(
-        id: id,
-        title: task.routine.name,
-        onOpen: () => _openTask(task),
-        onClose: close,
-        child: TaskPreview(task: task),
+      // One that left the agenda stays while it holds unsaved text.
+      if (task == null && !_unsaved) return null;
+      final routineId = id.substring('task-'.length);
+      return RoutineEditor(
+        key: _editor,
+        routineId: routineId,
+        fromMatterId: _id,
+        edit: _editNext == id,
+        onStored: () {
+          if (mounted) _reload();
+        },
+        onDirtyChanged: () {
+          if (mounted) setState(() {});
+        },
+        builder: (context, editor) => ShortcutScope(
+          onSave: editor.save,
+          // Its steps are no rows of the page's list.
+          child: KeyListScope.none(
+            // Tab goes through it whole, not over to the left column.
+            child: FocusTraversalGroup(
+            child: MatterPreview(
+              id: id,
+              title: editor.nameField(
+                context,
+                until: task?.routine.name ?? '',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              actions: editor.saveButtons(compact: true),
+              notice: editor.problemLine(
+                context,
+                const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              ),
+              onOpen: () => _openRoutine(routineId),
+              onClose: close,
+              child: editor.body(context, whole: false),
+            ),
+            ),
+          ),
+        ),
       );
     }
     ref.watch(ownerFolderProvider(MatterFilesOwner(_id)));
@@ -215,7 +316,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (entry == null) return null;
     return MatterPreview(
       id: id,
-      title: entry.name,
+      title: Text(
+        entry.name,
+        key: const Key('matter-preview-title'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
       onOpen: () => openTreePath(context, ref, id, isDir: entry.isDir),
       onClose: close,
       child: FilePreview(
@@ -243,6 +350,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   void _reload() {
     ref.invalidate(matterDetailProvider(_id));
     ref.invalidate(matterTasksProvider(_id));
+    ref.invalidate(routineDetailProvider);
     ref.invalidate(mattersProvider);
     ref.invalidate(linkCandidatesProvider);
     // An open row asks again: the conversation may have gone on.
@@ -317,6 +425,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         policy: OrderedTraversalPolicy(),
         child: Scaffold(
           appBar: AppBar(
+            // The tiles stand under it; no tint when a column scrolls.
+            scrolledUnderElevation: 0,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             title: Row(
               children: [
                 Flexible(
@@ -413,6 +524,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           body: detail.when(
             // Read again after a word on a row, the page stays.
             skipLoadingOnReload: true,
+            // Nor does it go with unsaved text in the preview when a read
+            // fails.
+            skipError: _unsaved,
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => SectionError(message: '$e', onRetry: _reload),
             data: _body,
@@ -451,12 +565,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (panel == null) return null;
     return Padding(
       padding: const EdgeInsets.only(bottom: _gap),
-      child: SizedBox(height: _chatHeight, child: panel),
+      // Its height is read where the columns are known.
+      child: Builder(
+        builder: (context) => SizedBox(height: _chatHeight, child: panel),
+      ),
     );
   }
 
   Widget _body(MatterDetail d) {
     final proposed = d.matter.status == MatterStatus.proposed;
+    // Under the files, folded (Z13; the owner's "może zwinięta gdzieś").
+    final hasBox = _chatBoxGiven(d);
     final left = <Widget>[
       // A mini matter: the matters above it, each a link (A27).
       MatterPathBar(path: d.matter.path, onOpen: _openMatter),
@@ -469,42 +588,56 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             onDrop: _drop,
           ),
         ),
-      _stateCard(d),
+      if (proposed) _stateCard(d),
       if (!proposed) ...[
-        _miniMatters(d),
         _agenda(d),
+        _miniMatters(d),
         _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.
         OwnerFilesCard(owner: MatterFilesOwner(_id), onTap: _tap),
+        _stateCard(d),
         _offAgenda(d),
       ],
     ];
+    // It keeps what is typed in it when it is scrolled away.
+    final history = _KeptAlive(
+      key: _historyKey,
+      child: _history(d, talkHere: hasBox),
+    );
+    final preview = _preview();
+    _previewShown = preview != null;
     final chat = _chat(d);
     _hasChat = chat != null;
-    final preview = _preview();
     List<Widget> right({required bool previews}) => [
       // Kept while scrolled away, so a talk in progress stays (A34 D2).
       if (chat != null) _KeptAlive(key: const ValueKey('chat'), child: chat),
       if (previews && preview != null)
-        KeyedSubtree(key: const ValueKey('preview'), child: preview),
-      // It keeps what is typed in it as the preview comes and goes, and when
-      // the preview pushes it out of sight.
-      _KeptAlive(
-        key: const ValueKey('history'),
-        child: _history(d, talkHere: chat != null),
-      ),
+        _KeptAlive(key: const ValueKey('preview'), child: preview),
     ];
     return LayoutBuilder(
       builder: (context, box) {
         _twoColumns = box.maxWidth >= 900;
         if (!_twoColumns) {
-          return ListView(
+          // Built whole: a lazy list would drop the chat below the fold,
+          // with what is typed in it, when the window narrows.
+          return SingleChildScrollView(
             key: const Key('matter-page-list'),
             padding: const EdgeInsets.all(24),
-            children: [...left, ...right(previews: false)],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!proposed) _tiles(d, columns: 2),
+                // A preview with unsaved text stays when the window narrows.
+                if (_unsaved && preview != null)
+                  _KeptAlive(key: const ValueKey('preview'), child: preview),
+                ...left,
+                ...right(previews: false),
+                history,
+              ],
+            ),
           );
         }
-        return Row(
+        final columns = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
@@ -512,10 +645,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               // files by when the blocks above them fill the window.
               child: SingleChildScrollView(
                 key: const Key('matter-page-list'),
-                padding: const EdgeInsets.fromLTRB(24, 24, 12, 24),
+                padding: const EdgeInsets.fromLTRB(24, _columnTop, 12, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: left,
+                  children: [...left, history],
                 ),
               ),
             ),
@@ -528,8 +661,143 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             ),
           ],
         );
+        if (proposed) return columns;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              child: _tiles(d, columns: 4),
+            ),
+            Expanded(child: columns),
+          ],
+        );
       },
     );
+  }
+
+  bool _chatBoxGiven(MatterDetail d) =>
+      d.matter.status != MatterStatus.proposed && ChatPanelHost.given(context);
+
+  // ── The tiles (Z13) ──────────────────────────────────────────────────────
+
+  /// What the matter waits for, its next step, what is late and what moved,
+  /// seen from afar over the columns.
+  Widget _tiles(MatterDetail d, {required int columns}) {
+    final m = d.matter;
+    final p = m.progress;
+    final moved = m.moved;
+    final waits = m.waitingFor.isNotEmpty;
+    final tiles = <Widget>[
+      _factTile(
+        'waiting-for',
+        'Czeka na',
+        m.waitingFor,
+        Icons.hourglass_empty,
+        (r, v) => r.editMatter(_id, waitingFor: v),
+        tone: waits ? SignalTone.waiting : SignalTone.none,
+      ),
+      _factTile(
+        'next-step',
+        'Następny krok',
+        m.nextStep,
+        Icons.arrow_forward,
+        (r, v) => r.editMatter(_id, nextStep: v),
+      ),
+      SignalTile(
+        key: const Key('matter-tile-late'),
+        icon: Icons.warning_amber,
+        label: 'Zaległe',
+        value: p.overdue == 0 ? 'nic' : _tasks(p.overdue),
+        tone: p.overdue == 0 ? SignalTone.none : lateTone(p.late),
+      ),
+      SignalTile(
+        key: const Key('matter-tile-moved'),
+        icon: Icons.trending_up,
+        label: 'Ruszone',
+        value: moved == null ? 'nie w tym tygodniu' : _movedWords(moved.line),
+        tone: moved == null ? SignalTone.none : SignalTone.moved,
+      ),
+    ];
+    Widget row(List<Widget> some) => SizedBox(
+      // Two lines of text and the edges.
+      height: 20 + MediaQuery.textScalerOf(context).scale(44),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, t) in some.indexed) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: t),
+          ],
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: columns == 4
+          ? row(tiles)
+          : Column(
+              children: [
+                row(tiles.sublist(0, 2)),
+                const SizedBox(height: 12),
+                row(tiles.sublist(2)),
+                const SizedBox(height: 8),
+              ],
+            ),
+    );
+  }
+
+  static String _tasks(int n) {
+    if (n == 1) return '1 zadanie';
+    final few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+    return '$n ${few ? 'zadania' : 'zadań'}';
+  }
+
+  /// PA's "ruszone wczoraj: …" under the tile's own "Ruszone".
+  static String _movedWords(String line) =>
+      line.startsWith('ruszone ') ? line.substring('ruszone '.length) : line;
+
+  /// A tile the owner may write in, by a click or its pencil.
+  Widget _factTile(
+    String key,
+    String title,
+    String value,
+    IconData icon,
+    Future<void> Function(MattersRepository r, String v) save, {
+    SignalTone tone = SignalTone.none,
+  }) {
+    void edit() => _editField(title, value, save, PaLimits.matterText);
+    return SignalTile(
+      key: Key('matter-field-$key'),
+      icon: icon,
+      label: title,
+      value: value.isEmpty ? '—' : value,
+      tone: tone,
+      onTap: edit,
+      action: IconButton(
+        key: Key('matter-edit-$key'),
+        icon: const Icon(Icons.edit_outlined, size: 18),
+        tooltip: 'Zmień',
+        visualDensity: VisualDensity.compact,
+        onPressed: edit,
+      ),
+    );
+  }
+
+  Future<void> _editField(
+    String title,
+    String value,
+    Future<void> Function(MattersRepository r, String v) save,
+    int? maxLength,
+  ) async {
+    final text = await askMatterText(
+      context,
+      title: title,
+      initial: value,
+      maxLength: maxLength,
+    );
+    if (text == null || text == value) return;
+    await _run('zapisać', (r) => save(r, text));
   }
 
   // ── The state ────────────────────────────────────────────────────────────
@@ -543,7 +811,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         children: [
           ListTile(
             title: Text(statusLine(m, _now()), key: const Key('matter-status')),
-            subtitle: m.moved == null ? null : MovedLine(m.moved!),
+            subtitle: !proposed || m.moved == null
+                ? null
+                : MovedLine(m.moved!),
             trailing: proposed
                 ? null
                 : PopupMenuButton<MatterStatus>(
@@ -605,20 +875,23 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               // PA's limit of the line (ADR-CORE-158).
               maxLength: 120,
             ),
-          _field(
-            'next-step',
-            'Następny krok',
-            m.nextStep,
-            (r, v) => r.editMatter(_id, nextStep: v),
-            maxLength: PaLimits.matterText,
-          ),
-          _field(
-            'waiting-for',
-            'Czeka na',
-            m.waitingFor,
-            (r, v) => r.editMatter(_id, waitingFor: v),
-            maxLength: PaLimits.matterText,
-          ),
+          // Of the others the tiles tell these two.
+          if (proposed) ...[
+            _field(
+              'next-step',
+              'Następny krok',
+              m.nextStep,
+              (r, v) => r.editMatter(_id, nextStep: v),
+              maxLength: PaLimits.matterText,
+            ),
+            _field(
+              'waiting-for',
+              'Czeka na',
+              m.waitingFor,
+              (r, v) => r.editMatter(_id, waitingFor: v),
+              maxLength: PaLimits.matterText,
+            ),
+          ],
           _field(
             'keywords',
             'Słowa kluczowe',
@@ -647,16 +920,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         key: Key('matter-edit-$key'),
         icon: const Icon(Icons.edit_outlined),
         tooltip: 'Zmień',
-        onPressed: () async {
-          final text = await askMatterText(
-            context,
-            title: title,
-            initial: value,
-            maxLength: maxLength,
-          );
-          if (text == null || text == value) return;
-          await _run('zapisać', (r) => save(r, text));
-        },
+        onPressed: () => _editField(title, value, save, maxLength),
       ),
     );
   }
@@ -731,19 +995,16 @@ class _MatterPageState extends ConsumerState<MatterPage> {
               nodes: [for (final c in d.miniMatters) MatterTreeNode(c)],
               onOpen: _openMatter,
               onEdit: _edit,
-              firstKeyIndex: 0,
+              firstKeyIndex: _taskKeyRows,
             ),
           ),
       ],
     );
   }
 
-  /// How many rows of the key list the mini matters' block takes, before
-  /// the tasks.
-  int _miniKeyRows(MatterDetail d) =>
-      d.matter.status != MatterStatus.proposed && d.matter.hasTree
-      ? d.miniMatters.length
-      : 0;
+  /// How many rows of the key list the tasks take, before the mini matters.
+  int get _taskKeyRows =>
+      ref.watch(matterTasksProvider(_id)).valueOrNull?.length ?? 0;
 
   /// "Przenieś do sprawy…": under another matter, or to the top.
   Future<void> _move(MatterSummary m) async {
@@ -781,12 +1042,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Widget _agenda(MatterDetail d) {
     final tasks = ref.watch(matterTasksProvider(_id));
+    final all = tasks.valueOrNull ?? const <MatterTask>[];
+    final current = [for (final t in all) if (!t.late.isLate) t];
+    final late = [for (final t in all) if (t.late.isLate) t];
+    final ordered = [...current, ...late];
     final routineLinks = {
       for (final l in d.links)
         if (l.kind == MatterLinkKind.routine) l.targetId: l,
     };
     return _Block(
-      title: 'Agenda sprawy',
+      title: 'Zadania',
+      count: _countOf(d.matter.progress),
       actions: [
         TextButton.icon(
           key: const Key('matter-add-task'),
@@ -828,58 +1094,82 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 // Rows of the key list after the mini matters (A29): ↓
                 // reaches them, Space ticks, Enter opens the task's page,
                 // Tab goes round its buttons.
-                for (final (i, t) in list.indexed)
-                  KeyRow(
-                    index: _miniKeyRows(d) + i,
-                    id: 'task-${t.id}',
-                    onOpen: () => _openTask(t),
-                    onEdit: () => _openTask(t, edit: true),
-                    onDone: t.canTick ? () => _done(t) : null,
-                    child: _taskRow(
-                      t,
-                      routineLinks[t.id],
-                      matterTitle: d.matter.title,
+                // The late ones under the current (Z13).
+                for (final (i, t) in ordered.indexed) ...[
+                  if (i == current.length)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: LateHeading(
+                        late.length,
+                        late: gravest(late.map((t) => t.late)),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                    child: KeyRow(
+                      index: i,
+                      id: 'task-${t.id}',
+                      onOpen: () => _openTask(t),
+                      onEdit: () => _editTask(t),
+                      onDone: t.canTick ? () => _done(t) : null,
+                      child: _taskRow(
+                        t,
+                        routineLinks[t.id],
+                        matterTitle: d.matter.title,
+                      ),
                     ),
                   ),
+                ],
               ],
       ),
     );
   }
 
+  /// "2 z 5" of the whole tree; nothing where nothing is counted.
+  static String _countOf(MatterProgress p) {
+    final total = p.done + p.open;
+    return total == 0 ? '' : '${p.done} z $total';
+  }
+
   /// The task's own page beside the rail, by Enter or a click (A34 D3);
   /// back here, the task stays chosen.
-  void _openTask(MatterTask t, {bool edit = false}) => requestPage(
-    ref,
-    RoutinePageRequest(
-      t.routine.id,
-      fromMatterId: _id,
-      edit: edit,
-      onClosed: () {
-        if (!mounted) return;
-        _reload();
-        _choose(t.routine.id);
-      },
-    ),
-  );
+  void _openTask(MatterTask t, {bool edit = false}) =>
+      _openRoutine(t.routine.id, edit: edit);
+
+  Future<void> _openRoutine(String routineId, {bool edit = false}) async {
+    // Not two editors of one task with different text.
+    // Waits only when there is something to ask: ⌘ with a click is heard
+    // only by a page opened at once.
+    if (_unsaved && !await _settledFor(routineId)) return;
+    requestPage(
+      ref,
+      RoutinePageRequest(
+        routineId,
+        fromMatterId: _id,
+        edit: edit,
+        onClosed: () {
+          if (!mounted) return;
+          _reload();
+          _choose(routineId);
+        },
+      ),
+    );
+  }
 
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
-    return ListTile(
+    return SignalRow(
       key: Key('matter-task-${t.id}'),
-      dense: true,
+      title: t.routine.name,
+      kind: t.routine.nature?.kind ?? '',
+      when: t.when,
+      late: t.late,
+      steps: t.routine.steps.isEmpty
+          ? null
+          : (
+              done: t.routine.steps.where((s) => s.done).length,
+              total: t.routine.steps.length,
+            ),
       onTap: () => _tap('task-${t.id}', () => _openTask(t)),
-      leading: SizedBox(
-        width: 110,
-        child: Text(
-          t.late.isLate ? '! ${t.when}' : t.when,
-          style: t.late.isLate
-              ? TextStyle(
-                  color: lateColor(context, t.late),
-                  fontWeight: FontWeight.bold,
-                )
-              : null,
-        ),
-      ),
-      title: Text(t.routine.name),
       subtitle: CommitmentSubtitle.maybe(
         moved: t.routine.moved,
         mark: t.routine.nature == null
@@ -890,15 +1180,25 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                 nature: t.routine.nature,
               ),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      actions: [
           if (t.canTick)
             IconButton(
               key: Key('matter-task-done-${t.id}'),
               tooltip: 'Zrobione',
               icon: const Icon(Icons.check),
               onPressed: () => _done(t),
+            ),
+          if (t.canTick && !t.routine.isTriage)
+            NotDoneButton(
+              key: Key('matter-task-skip-${t.id}'),
+              routineId: t.id,
+              name: t.routine.name,
+              kind: t.routine.kind,
+              scheduledFor: t.scheduledFor ?? t.routine.dueOn,
+              before: () => _settledFor(t.id),
+              onStored: () {
+                if (mounted) _reload();
+              },
             ),
           // A27: a task becomes a mini matter in a talk of this matter.
           if (!t.routine.isRecurring)
@@ -921,8 +1221,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             icon: const Icon(Icons.delete_outline),
             onPressed: () => _archive(t),
           ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -956,7 +1255,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     );
   }
 
+  /// Unsaved text of the task [routineId] in the preview is settled first;
+  /// false when the owner goes back to it.
+  Future<bool> _settledFor(String routineId) async {
+    if (!_unsaved || _previewId != 'task-$routineId') return true;
+    return await _editor.currentState!.settled() && mounted;
+  }
+
   Future<void> _done(MatterTask t) async {
+    if (!await _settledFor(t.id) || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(mattersRepositoryProvider);
     final ok = await _run(
@@ -989,6 +1296,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// Off the agenda: archived, which personal-agent never takes back, so it
   /// is asked first (A11 D1).
   Future<void> _archive(MatterTask t) async {
+    if (!await _settledFor(t.id) || !mounted) return;
     final yes = await confirmMatterAction(
       context,
       key: const Key('matter-task-archive-dialog'),
@@ -1101,7 +1409,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final story = _story(d);
     // The conversations' places in the key list, top to bottom, after the
     // left column's: the mini matters (A27), the tasks (A29), the files.
-    const first = 2 * OwnerFilesCard.firstKeyIndex;
+    // The row that folds them stands first.
+    const fold = 2 * OwnerFilesCard.firstKeyIndex;
+    const first = fold + 1;
+    final open = ref.watch(foldOpenProvider('matter-history'));
+    final last = story.firstOrNull;
     final index = <_StoryLine, int>{};
     for (final s in story) {
       if (s.conversation != null) index[s] = first + index.length;
@@ -1131,15 +1443,32 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
-        for (final (i, s) in story.indexed)
-          _storyRow(
-            s,
-            position: i,
-            conversationIndex: index[s],
-            talkHere: talkHere,
+        if (last != null)
+          FoldRow(
+            fold: 'matter-history',
+            index: fold,
+            icon: Icons.history,
+            title: '${story.length} ${_entries(story.length)}',
+            line: open
+                ? ''
+                : '${relativeDay(last.at, last.day, _now())}: ${last.text}',
           ),
+        if (open)
+          for (final (i, s) in story.indexed)
+            _storyRow(
+              s,
+              position: i,
+              conversationIndex: index[s],
+              talkHere: talkHere,
+            ),
       ],
     );
+  }
+
+  static String _entries(int n) {
+    if (n == 1) return 'wpis';
+    final few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+    return few ? 'wpisy' : 'wpisów';
   }
 
   List<_StoryLine> _story(MatterDetail d) {
@@ -1460,11 +1789,15 @@ class _StoryLine {
 class _Block extends StatelessWidget {
   const _Block({
     required this.title,
+    this.count = '',
     this.actions = const [],
     required this.children,
   });
 
   final String title;
+
+  /// Beside the title, quieter.
+  final String count;
   final List<Widget> actions;
   final List<Widget> children;
 
@@ -1483,7 +1816,22 @@ class _Block extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(title, style: theme.textTheme.titleMedium),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        if (count.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Text(count, style: theme.textTheme.bodySmall),
+                        ],
+                      ],
+                    ),
                   ),
                   ...actions,
                 ],

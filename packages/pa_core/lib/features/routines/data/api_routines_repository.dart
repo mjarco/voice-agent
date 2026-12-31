@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
@@ -48,15 +49,41 @@ class ApiRoutinesRepository implements RoutinesRepository {
     String routineId,
     OccurrenceStatus status, {
     String? scheduledFor,
+    NotDoneWhy why = NotDoneWhy.none,
   }) async {
     final result = await _apiClient.postJson(
       '/routines/$routineId/resolve',
       data: {
         'scheduled_for': ?scheduledFor,
         'status': status.toJson(),
+        if (status == OccurrenceStatus.skipped) ...why.toMap(),
       },
     );
     _throwOnFailure(result);
+  }
+
+  @override
+  Future<void> postpone(
+    String routineId,
+    String to, {
+    NotDoneWhy why = NotDoneWhy.none,
+  }) async => _throwOnFailure(
+    await _apiClient.postJson(
+      '/routines/$routineId/postpone',
+      data: {'to': to, ...why.toMap()},
+    ),
+  );
+
+  @override
+  Future<void> undoPostpone(String routineId) async => _throwOnFailure(
+    await _apiClient.delete('/routines/$routineId/postpone'),
+  );
+
+  @override
+  Future<List<Postponement>> fetchPostponements(String id) async {
+    final result = await _apiClient.get('/routines/$id/postponements');
+    if (result case ApiPermanentFailure(statusCode: 404)) return const [];
+    return _parseList(result, Postponement.fromMap);
   }
 
   @override

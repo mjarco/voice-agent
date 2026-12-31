@@ -95,7 +95,11 @@ class ShortcutScope extends ConsumerStatefulWidget {
   ConsumerState<ShortcutScope> createState() => ShortcutScopeState();
 }
 
-class ShortcutScopeState extends ConsumerState<ShortcutScope> {
+class ShortcutScopeState extends ConsumerState<ShortcutScope>
+    implements NotDoneHost {
+  @override
+  VoidCallback? askNotDone;
+
   final KeyListController list = KeyListController();
   late final ShortcutTargets _targets;
   ModalRoute<Object?>? _route;
@@ -309,6 +313,27 @@ class WindowKeys extends InheritedWidget {
   bool updateShouldNotify(WindowKeys old) => old.node != node;
 }
 
+/// Where a "not done" button puts what P opens (Z11): the row it is in, else
+/// the page's scope.
+abstract interface class NotDoneHost {
+  abstract VoidCallback? askNotDone;
+
+  /// Closes the panel open now, which Esc does before anything else; null
+  /// when none is.
+  static VoidCallback? closePanel;
+
+  static NotDoneHost? of(BuildContext context) {
+    NotDoneHost? host;
+    context.visitAncestorElements((e) {
+      if (e is StatefulElement && e.state is NotDoneHost) {
+        host = e.state as NotDoneHost;
+      }
+      return host == null;
+    });
+    return host;
+  }
+}
+
 /// Gives the rows under it their scope's [KeyListController].
 class KeyListScope extends InheritedNotifier<KeyListController> {
   const KeyListScope({
@@ -316,6 +341,18 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
     required KeyListController controller,
     required super.child,
   }) : super(notifier: controller);
+
+  /// The rows under it are no rows of the page's list (a task's steps in the
+  /// preview beside that list, Z10).
+  const KeyListScope.none({super.key, required super.child})
+    : super(notifier: null);
+
+  /// Whether [context] is in such a part: Tab there goes on through it, not
+  /// to the row under the page's cursor.
+  static bool isAside(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<KeyListScope>();
+    return scope != null && scope.notifier == null;
+  }
 
   static KeyListController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<KeyListScope>()?.notifier;
@@ -377,7 +414,10 @@ class KeyRow extends StatefulWidget {
   State<KeyRow> createState() => KeyRowState();
 }
 
-class KeyRowState extends State<KeyRow> {
+class KeyRowState extends State<KeyRow> implements NotDoneHost {
+  @override
+  VoidCallback? askNotDone;
+
   KeyListController? _list;
   bool _wasCurrent = false;
 
@@ -517,7 +557,8 @@ class KeyRowState extends State<KeyRow> {
       focusNode: _node,
       skipTraversal: true,
       canRequestFocus: false,
-      descendantsAreTraversable: current,
+      // Of no list, its controls are the page's, as any other.
+      descendantsAreTraversable: current || _list == null,
       child: Semantics(
         selected: current,
         child: Container(

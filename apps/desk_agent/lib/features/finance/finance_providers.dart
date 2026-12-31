@@ -104,6 +104,9 @@ final moneyMonthProvider = StateProvider<DateTime>((ref) {
   return DateTime(now.year, now.month);
 });
 
+/// Whether Ruchy shows the own transfers.
+final movementsTransfersProvider = StateProvider<bool>((ref) => true);
+
 /// Ruchy's filters: an account's id and a state, null for all.
 final movementsAccountProvider = StateProvider<int?>((ref) => null);
 final movementsStateProvider = StateProvider<String?>((ref) => null);

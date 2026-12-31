@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:pa_core/core/models/agenda.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -100,7 +102,7 @@ final _sample = AgendaResponse.fromMap({
   ],
 });
 
-Future<Widget> _host(_Agenda repo) async {
+Future<Widget> _host(_Agenda repo, {FakeRoutinesRepository? routines}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -108,6 +110,8 @@ Future<Widget> _host(_Agenda repo) async {
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       agendaRepositoryProvider.overrideWithValue(repo),
+      if (routines != null)
+        routinesRepositoryProvider.overrideWithValue(routines),
       openTriagesProvider.overrideWith((_) async => const {}),
     ],
     child: const MaterialApp(
@@ -183,13 +187,20 @@ void main() {
     expect(repo.calls, ['resolve r1 done 2026-12-22']);
   });
 
-  testWidgets('a one-off is skipped without a day', (t) async {
+  testWidgets('a one-off not done asks for its new day', (t) async {
     final repo = _Agenda();
-    await t.pumpWidget(await _host(repo));
+    final routines = FakeRoutinesRepository();
+    await t.pumpWidget(await _host(repo, routines: routines));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('agenda-skip-r2')));
     await t.pumpAndSettle();
-    expect(repo.calls, ['resolve r2 skipped null']);
+    expect(routines.calls, isEmpty);
+    await t.ensureVisible(find.byKey(const Key('not-done-skip')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('not-done-skip')));
+    await t.pumpAndSettle();
+    expect(routines.calls, ['resolve r2 null skipped']);
+    expect(find.text('Cofnij'), findsWidgets);
   });
 
   testWidgets('Cofnij on a tick sends its day', (t) async {

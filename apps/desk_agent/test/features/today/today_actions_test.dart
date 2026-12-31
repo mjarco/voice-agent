@@ -195,11 +195,12 @@ void main() {
   testWidgets('a task with steps says how far it is (Z5)', (t) async {
     await t.pumpWidget(await _host(_Today(_view), _Story()));
     await t.pumpAndSettle();
-    expect(find.text('kroki 2 z 5'), findsOneWidget);
-    expect(find.textContaining('kroki'), findsOneWidget);
+    expect(find.text('2 z 5'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('kroki 2 z 5')), findsOneWidget);
   });
 
-  testWidgets('done and skip send the calls the day view carries', (t) async {
+  testWidgets('done sends the call the day view carries; a task with an open '
+      'triage has no skip of its own', (t) async {
     final today = _Today(_view);
     await t.pumpWidget(await _host(today, _Story()));
     await t.pumpAndSettle();
@@ -210,9 +211,7 @@ void main() {
     expect(today.runs.single.body, {'status': 'done'});
     expect(today.fetches, 2, reason: 'the day is read again');
 
-    await t.tap(find.byKey(const Key('today-skip-r1')));
-    await t.pumpAndSettle();
-    expect(today.runs.last.body, {'status': 'skipped'});
+    expect(find.byKey(const Key('today-skip-r1')), findsNothing);
   });
 
   testWidgets('Cofnij in the snackbar sends the view\'s undo', (t) async {
@@ -280,7 +279,6 @@ void main() {
     }
     expect(seen, containsAll(const [
       Key('today-done-r1'),
-      Key('today-skip-r1'),
       Key('triage-talk-t1'),
       Key('triage-postpone-t1'),
     ]));

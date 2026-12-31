@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
@@ -422,6 +423,60 @@ void main() {
         throwsA(isA<RoutineConflictException>()
             .having((e) => e.message, 'message', 'no tick that day')),
       );
+    });
+  });
+
+  group('why not done (ADR-CORE-165)', () {
+    late _StubApiClient client;
+    late ApiRoutinesRepository repo;
+    const why = NotDoneWhy(NotDoneReason.other, 'pada');
+
+    setUp(() {
+      client = _StubApiClient();
+      repo = ApiRoutinesRepository(client);
+    });
+
+    test('a skip carries the reason, a tick never does', () async {
+      await repo.resolve('r1', OccurrenceStatus.skipped, why: why);
+      expect(client.lastPostData, containsPair('reason', 'other'));
+      expect(client.lastPostData, containsPair('reason_text', 'pada'));
+      await repo.resolve('r1', OccurrenceStatus.done, why: why);
+      expect(client.lastPostData, isNot(contains('reason')));
+    });
+
+    test('a one-off goes to another day and back', () async {
+      await repo.postpone(
+        'r1',
+        '2027-01-02',
+        why: const NotDoneWhy(NotDoneReason.noTime),
+      );
+      expect(client.lastPostPath, '/routines/r1/postpone');
+      expect(client.lastPostData, {'to': '2027-01-02', 'reason': 'no_time'});
+      await repo.undoPostpone('r1');
+      expect(client.lastDeletePath, '/routines/r1/postpone');
+    });
+
+    test('its moves are read; an older server has none', () async {
+      client.nextGetResult = ApiSuccess(
+        body: jsonEncode({
+          'data': [
+            {
+              'id': 'p1',
+              'from': '2026-12-31',
+              'to': '2027-01-02',
+              'reason': 'too_big',
+              'reason_text': '',
+            },
+          ],
+        }),
+      );
+      final p = (await repo.fetchPostponements('r1')).single;
+      expect((p.from, p.to, p.why.line), ('2026-12-31', '2027-01-02', 'za duże'));
+      client.nextGetResult = const ApiPermanentFailure(
+        statusCode: 404,
+        message: 'no',
+      );
+      expect(await repo.fetchPostponements('r1'), isEmpty);
     });
   });
 }

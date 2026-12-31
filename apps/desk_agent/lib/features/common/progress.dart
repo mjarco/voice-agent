@@ -36,9 +36,8 @@ class MovedLine extends StatelessWidget {
               moved.line,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: color),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: color),
             ),
           ),
         ],
@@ -51,7 +50,19 @@ class MovedLine extends StatelessWidget {
 /// kept with Enter or ⌘↩. The words stay in the field when they could not be
 /// kept.
 class ProgressField extends StatefulWidget {
-  const ProgressField({super.key, required this.onSay, this.focusNode});
+  const ProgressField({
+    super.key,
+    required this.onSay,
+    this.focusNode,
+    this.initial = '',
+    this.onTyped,
+  });
+
+  /// Typed before and not sent yet.
+  final String initial;
+
+  /// Told of every change of the text.
+  final ValueChanged<String>? onTyped;
 
   final FocusNode? focusNode;
 
@@ -63,7 +74,9 @@ class ProgressField extends StatefulWidget {
 }
 
 class _ProgressFieldState extends State<ProgressField> {
-  final _text = TextEditingController();
+  late final TextEditingController _text =
+      TextEditingController(text: widget.initial)
+    ..addListener(() => widget.onTyped?.call(_text.text));
   bool _busy = false;
 
   @override
@@ -78,8 +91,12 @@ class _ProgressFieldState extends State<ProgressField> {
     setState(() => _busy = true);
     // Emptied at once: what is typed while PA answers is the next sentence.
     _text.clear();
+    final typed = widget.onTyped;
     final kept = await widget.onSay(text);
-    if (!mounted) return;
+    if (!mounted) {
+      if (!kept) typed?.call(text);
+      return;
+    }
     setState(() => _busy = false);
     if (!kept) {
       final next = _text.text.trim();
@@ -310,10 +327,14 @@ Future<void> undoProgress(
   container.read(progressChangesProvider.notifier).state++;
 }
 
-/// "Co się ruszyło" on a commitment's page: the field, and what was said and
-/// saved before, each with its Usuń. Nothing on an older personal-agent.
-class CommitmentProgress extends ConsumerWidget {
-  const CommitmentProgress({
+/// Sentences typed on a commitment and not sent, by its id: going on to
+/// another task and back does not lose them (Z10 D2).
+final _unsentProvider = Provider<Map<String, String>>((_) => {});
+
+/// "Co się ruszyło?" of the commitment [routineId]; nothing on an older
+/// personal-agent.
+class CommitmentProgressField extends ConsumerWidget {
+  const CommitmentProgressField({
     super.key,
     required this.routineId,
     this.focusNode,
@@ -326,43 +347,61 @@ class CommitmentProgress extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref
-        .watch(commitmentProgressProvider(routineId))
-        .valueOrNull;
-    if (entries == null) return const SizedBox.shrink();
-    final port = ref.read(deskProgressPortProvider);
+    if (ref.watch(commitmentProgressProvider(routineId)).valueOrNull == null) {
+      return const SizedBox.shrink();
+    }
+    final unsent = ref.read(_unsentProvider);
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ProgressField(
-            focusNode: focusNode,
-            onSay: (text) => sayOnCommitment(context, ref, routineId, text),
-          ),
-          for (final e in entries.take(30))
-            ListTile(
-              key: Key('progress-${e.id}'),
-              dense: true,
-              leading: Icon(
-                e.isFile ? Icons.description_outlined : Icons.trending_up,
-                color: movedColor(context),
-              ),
-              title: Text(e.text),
-              subtitle: e.createdAt == null ? null : Text(_when(e.createdAt!)),
-              trailing: IconButton(
-                key: Key('progress-remove-${e.id}'),
-                tooltip: 'Usuń',
-                icon: const Icon(Icons.close),
-                onPressed: () => undoProgress(
-                  ScaffoldMessenger.maybeOf(context),
-                  ProviderScope.containerOf(context, listen: false),
-                  () => port.undoOnCommitment(routineId, e.id),
-                ),
+      padding: const EdgeInsets.only(top: 12),
+      child: ProgressField(
+        focusNode: focusNode,
+        initial: unsent[routineId] ?? '',
+        onTyped: (text) => text.isEmpty
+            ? unsent.remove(routineId)
+            : unsent[routineId] = text,
+        onSay: (text) => sayOnCommitment(context, ref, routineId, text),
+      ),
+    );
+  }
+}
+
+/// What moved on the commitment [routineId], the newest first.
+class CommitmentProgressEntries extends ConsumerWidget {
+  const CommitmentProgressEntries({super.key, required this.routineId});
+
+  final String routineId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries =
+        ref.watch(commitmentProgressProvider(routineId)).valueOrNull ??
+        const [];
+    final port = ref.read(deskProgressPortProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final e in entries.take(30))
+          ListTile(
+            key: Key('progress-${e.id}'),
+            dense: true,
+            leading: Icon(
+              e.isFile ? Icons.description_outlined : Icons.trending_up,
+              color: movedColor(context),
+            ),
+            title: Text(e.text),
+            subtitle: e.createdAt == null ? null : Text(_when(e.createdAt!)),
+            trailing: IconButton(
+              key: Key('progress-remove-${e.id}'),
+              tooltip: 'Usuń',
+              icon: const Icon(Icons.close),
+              onPressed: () => undoProgress(
+                ScaffoldMessenger.maybeOf(context),
+                ProviderScope.containerOf(context, listen: false),
+                () => port.undoOnCommitment(routineId, e.id),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

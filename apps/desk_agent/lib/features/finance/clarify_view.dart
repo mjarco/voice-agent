@@ -8,6 +8,7 @@ import 'package:desk_agent/features/finance/finance_providers.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 import 'package:desk_agent/features/finance/money_write.dart';
 import 'package:desk_agent/features/finance/movement_form.dart';
+import 'package:desk_agent/features/finance/own_transfer.dart';
 
 /// "Do doprecyzowania": the movements read from the bank's notifications
 /// that leave something open, newest first, each with what it said and the
@@ -52,6 +53,7 @@ class ClarifyView extends ConsumerWidget {
           ClarifyCard(
             key: ValueKey('clarify-${m.id}'),
             movement: m,
+            other: ms.where((o) => o.id == m.pair).firstOrNull,
             accounts: accs,
             categories: cs,
           ),
@@ -65,11 +67,15 @@ class ClarifyCard extends ConsumerWidget {
   const ClarifyCard({
     super.key,
     required this.movement,
+    this.other,
     required this.accounts,
     required this.categories,
   });
 
   final MoneyMovement movement;
+
+  /// The other half of an own transfer, when it is in the list too.
+  final MoneyMovement? other;
   final List<MoneyAccount> accounts;
   final List<MoneyCategory> categories;
 
@@ -125,6 +131,8 @@ class ClarifyCard extends ConsumerWidget {
                 ),
                 child: SelectableText(m.raw, style: theme.textTheme.bodySmall),
               ),
+            if (m.pair != null)
+              OwnTransferOffer(movement: m, other: other, accounts: accounts),
             const SizedBox(height: 8),
             Text.rich(
               TextSpan(

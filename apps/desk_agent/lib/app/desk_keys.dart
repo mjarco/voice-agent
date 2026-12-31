@@ -98,6 +98,7 @@ class DeskCommands {
       DeskCommand.newOther =>
         _targets.resolve((s) => s.scope.onNewOther) != null,
       DeskCommand.edit => _edit != null,
+      DeskCommand.notDone => _notDone != null,
       DeskCommand.save => _targets.resolve((s) => s.scope.onSave) != null,
       DeskCommand.focusField =>
         _targets.resolve((s) => s.scope.onFocusField) != null ||
@@ -126,8 +127,10 @@ class DeskCommands {
       // it, the cursor to the first row (A29). On a row without reactions
       // Tab does nothing: it never wanders off into the header or the rail.
       DeskCommand.nextReaction =>
-        _reactions.isNotEmpty || _rowUnderCursor || _tabEntersList,
-      DeskCommand.previousReaction => _reactions.isNotEmpty || _rowUnderCursor,
+        !_aside &&
+            (_reactions.isNotEmpty || _rowUnderCursor || _tabEntersList),
+      DeskCommand.previousReaction =>
+        !_aside && (_reactions.isNotEmpty || _rowUnderCursor),
       DeskCommand.textBigger ||
       DeskCommand.textSmaller ||
       DeskCommand.textNormal => true,
@@ -145,6 +148,12 @@ class DeskCommands {
     if (focus == null || focus is FocusScopeNode) return false;
     if (_ref.read(deskSelectionProvider).idle(focus)) return false;
     return !identical(focus, _window);
+  }
+
+  /// The focus is in a part beside the list (the preview of a matter's page).
+  bool get _aside {
+    final at = FocusManager.instance.primaryFocus?.context;
+    return at != null && at.mounted && KeyListScope.isAside(at);
   }
 
   /// A row of the list is under the cursor.
@@ -165,6 +174,14 @@ class DeskCommands {
   VoidCallback? get _edit {
     final row = _targets.list?.current?.row;
     return row != null ? row.onEdit : _targets.resolve((s) => s.scope.onEdit);
+  }
+
+  /// What P asks about (Z11): as E, the row under the cursor first.
+  VoidCallback? get _notDone {
+    final row = _targets.list?.current;
+    return row != null
+        ? row.askNotDone
+        : _targets.resolve((s) => s.askNotDone);
   }
 
   /// The text fields of the page shown, in reading order (A29).
@@ -347,6 +364,8 @@ class DeskCommands {
         _cycleReaction(-1);
       case DeskCommand.open:
         _targets.list?.current?.row.onOpen?.call();
+      case DeskCommand.notDone:
+        _notDone?.call();
       case DeskCommand.done:
         final list = _targets.list;
         list?.act(list.current?.row.onDone);
@@ -503,6 +522,10 @@ class DeskCommands {
   /// with text being typed (a thread's draft, Settings) is left only by a
   /// second Esc, so one press never throws the text away (A24 D9).
   void _escape() {
+    if (NotDoneHost.closePanel case final close?) {
+      close();
+      return;
+    }
     if (_targets.resolve(
           (s) => s.scope.stopAnswer?.call() == true ? true : null,
         ) ??

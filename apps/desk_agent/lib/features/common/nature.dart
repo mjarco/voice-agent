@@ -44,13 +44,7 @@ Future<bool> sayNature(
   try {
     await container
         .read(deskNaturePortProvider)
-        .say(
-          subject,
-          id,
-          kind: kind,
-          importance: importance,
-          details: details,
-        );
+        .say(subject, id, kind: kind, importance: importance, details: details);
   } on NatureException catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
     return false;
@@ -149,15 +143,14 @@ class NatureMark extends ConsumerWidget {
           ? 'PA zgaduje: potwierdź albo popraw'
           : 'Rodzaj i ważność',
       padding: EdgeInsets.zero,
-      onSelected: (v) =>
-          sayNature(
-            ProviderScope.containerOf(context, listen: false),
-            ScaffoldMessenger.maybeOf(context),
-            subject,
-            id,
-            kind: v.$1,
-            importance: v.$2,
-          ),
+      onSelected: (v) => sayNature(
+        ProviderScope.containerOf(context, listen: false),
+        ScaffoldMessenger.maybeOf(context),
+        subject,
+        id,
+        kind: v.$1,
+        importance: v.$2,
+      ),
       itemBuilder: (_) => [
         for (final k in words.kinds)
           item(
@@ -200,6 +193,7 @@ class NatureEditor extends StatelessWidget {
   final Nature? nature;
   final ValueChanged<String> onKind;
   final ValueChanged<String> onImportance;
+
   /// True when it was kept; else the same words go out again later.
   final Future<bool> Function(String key, String text) onAnswer;
 
@@ -211,47 +205,90 @@ class NatureEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = nature ?? const Nature();
     final theme = Theme.of(context);
-    Widget choice(
-      String value,
+    // One line each, as the owner asked (Z10): a guess has a "?" and is
+    // confirmed by picking the same again.
+    Widget select(
+      String key,
       String label,
-      bool chosen,
+      List<(String, String)> choices,
+      String chosen,
       bool guessed,
       ValueChanged<String> onChosen,
-    ) => ChoiceChip(
-      key: Key('nature-choice-$value'),
-      label: Text(chosen && guessed ? '$label ?' : label),
-      tooltip: chosen && guessed ? 'PA zgaduje: kliknij, żeby potwierdzić' : null,
-      selected: chosen && !guessed,
-      side: chosen && guessed
-          ? BorderSide(color: theme.colorScheme.primary)
-          : null,
-      visualDensity: VisualDensity.compact,
-      onSelected: (_) => onChosen(value),
-    );
+    ) {
+      final shown = choices.where((c) => c.$1 == chosen).firstOrNull?.$2;
+      return SizedBox(
+        width: 200,
+        child: MergeSemantics(
+          child: Semantics(
+            button: true,
+            value: shown ?? 'nie wybrano',
+            child: PopupMenuButton<String>(
+              key: Key('nature-select-$key'),
+              tooltip: guessed
+                  ? 'PA zgaduje: wybierz, żeby potwierdzić'
+                  : label,
+              initialValue: chosen.isEmpty ? null : chosen,
+              position: PopupMenuPosition.under,
+              onSelected: onChosen,
+              itemBuilder: (_) => [
+                for (final (value, name) in choices)
+                  CheckedPopupMenuItem(
+                    key: Key('nature-choice-$value'),
+                    value: value,
+                    checked: value == chosen,
+                    child: Text(value == chosen && guessed ? '$name ?' : name),
+                  ),
+              ],
+              child: InputDecorator(
+                isEmpty: shown == null,
+                decoration: InputDecoration(
+                  labelText: label,
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: const Icon(Icons.arrow_drop_down),
+                  suffixIconConstraints: const BoxConstraints(minWidth: 32),
+                ),
+                child: Text(
+                  shown == null ? '' : (guessed ? '$shown ?' : shown),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: guessed
+                      ? TextStyle(
+                          fontStyle: FontStyle.italic,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 12,
+          runSpacing: 12,
           children: [
-            for (final k in words.kinds)
-              choice(k.kind, k.label, n.kind == k.kind, n.kindGuessed, onKind),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (value, label) in words.importances)
-              choice(
-                value,
-                label,
-                n.importance == value,
-                n.importanceGuessed,
-                onImportance,
-              ),
+            select(
+              'kind',
+              'Rodzaj',
+              [for (final k in words.kinds) (k.kind, k.label)],
+              n.kind,
+              n.kindGuessed,
+              onKind,
+            ),
+            select(
+              'importance',
+              'Ważność',
+              words.importances,
+              n.importance,
+              n.importanceGuessed,
+              onImportance,
+            ),
           ],
         ),
         if (n.needsDate)
@@ -385,13 +422,7 @@ class NatureSection extends ConsumerWidget {
         onImportance: (v) =>
             sayNature(container, messenger, subject, id, importance: v),
         onAnswer: (key, text) =>
-            sayNature(
-              container,
-              messenger,
-              subject,
-              id,
-              details: {key: text},
-            ),
+            sayNature(container, messenger, subject, id, details: {key: text}),
       ),
     );
   }

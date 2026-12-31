@@ -50,6 +50,7 @@ class _MovementFormState extends State<MovementForm> {
   int? _toAccount;
   int? _category;
   bool _remember = false;
+  bool _rememberAccount = true;
   bool _busy = false;
   String? _error;
   late final TextEditingController _counterparty;
@@ -109,9 +110,27 @@ class _MovementFormState extends State<MovementForm> {
       if (!a.archived || a.id == _account || a.id == _toAccount) a,
   ];
 
+  /// Counts the accounts' changes of side: a menu keeps the text it showed,
+  /// so each change gives new menus.
+  int _sides = 0;
+
   void _setKind(String kind) => setState(() {
+    final was = _kind;
     _kind = kind;
     _error = null;
+    // What came in, came into the transfer's other side; back from a
+    // transfer it is on its own account again, whatever source was picked.
+    if (_m?.kind == 'income' && kind != was) {
+      if (kind == 'transfer' && _toAccount == null) {
+        _toAccount = _account;
+        _account = null;
+        _sides++;
+      } else if (was == 'transfer' && _toAccount != null) {
+        _account = _toAccount;
+        _toAccount = null;
+        _sides++;
+      }
+    }
     // A category of the other kind does not carry over.
     if (_category != null && !_categories.any((c) => c.id == _category)) {
       _category = null;
@@ -124,6 +143,24 @@ class _MovementFormState extends State<MovementForm> {
     final place = _m?.suggestion?.place ?? '';
     if (place.isNotEmpty) return 'dla miejsca „$place”';
     return null;
+  }
+
+  /// "kartę ••1234", "nazwę „Konto”": what the account picked would learn;
+  /// empty when nothing.
+  String get _taught {
+    final transfer = _kind == 'transfer';
+    // The account the notification spoke of.
+    final side = transfer && _m?.kind == 'income' ? _toAccount : _account;
+    return [
+      for (final c in _m?.clarify ?? const <String>[])
+        if (c.startsWith('unknown_card:') && side != null)
+          'kartę ••${c.substring(13)}'
+        else if (c.startsWith('unknown_account:') && side != null ||
+            c.startsWith('unknown_to_account:') &&
+                transfer &&
+                _toAccount != null)
+          'nazwę „${c.substring(c.indexOf(':') + 1)}”',
+    ].join(' i ');
   }
 
   Future<void> _save() async {
@@ -177,6 +214,7 @@ class _MovementFormState extends State<MovementForm> {
       counterparty: _counterparty.text.trim(),
       note: _note.text.trim(),
       remember: _remember && !transfer && _category != null,
+      rememberAccount: _taught.isNotEmpty && _rememberAccount,
     );
     setState(() {
       _busy = true;
@@ -219,28 +257,31 @@ class _MovementFormState extends State<MovementForm> {
       required String label,
       required int? value,
       required void Function(int?) onPick,
-    }) => DropdownMenu<int>(
-      key: Key('movement-$key-$id'),
-      width: 240,
-      label: Text(label),
-      requestFocusOnTap: true,
-      enableFilter: true,
-      initialSelection: value,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-      dropdownMenuEntries: [
-        for (final a in _accounts)
-          DropdownMenuEntry(
-            value: a.id,
-            label: a.name,
-            labelWidget: Text(
-              '${a.name} · ${bankLabel(a.bank)}',
-              overflow: TextOverflow.ellipsis,
+    }) => KeyedSubtree(
+      key: ValueKey('$key-$_sides'),
+      child: DropdownMenu<int>(
+        key: Key('movement-$key-$id'),
+        width: 240,
+        label: Text(label),
+        requestFocusOnTap: true,
+        enableFilter: true,
+        initialSelection: value,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+        dropdownMenuEntries: [
+          for (final a in _accounts)
+            DropdownMenuEntry(
+              value: a.id,
+              label: a.name,
+              labelWidget: Text(
+                '${a.name} · ${bankLabel(a.bank)}',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-      ],
-      onSelected: (v) => setState(() => onPick(v)),
+        ],
+        onSelected: (v) => setState(() => onPick(v)),
+      ),
     );
 
     final categories = _categories;
@@ -386,6 +427,19 @@ class _MovementFormState extends State<MovementForm> {
                       ),
                     ),
                   ],
+                ),
+              ),
+            if (_taught.isNotEmpty)
+              CheckboxListTile(
+                key: Key('movement-remember-account-$id'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _rememberAccount,
+                onChanged: (v) => setState(() => _rememberAccount = v ?? false),
+                title: Text(
+                  'Zapamiętaj $_taught przy wybranym koncie',
+                  style: theme.textTheme.bodySmall,
                 ),
               ),
             const SizedBox(height: 6),

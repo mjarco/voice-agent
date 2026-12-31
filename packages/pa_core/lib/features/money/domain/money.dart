@@ -192,6 +192,8 @@ class MoneyMovement {
     this.doubts = const [],
     this.suggestion,
     this.clarify = const [],
+    this.pair,
+    this.joinedTo,
   });
 
   factory MoneyMovement.fromMap(Map<String, dynamic> m) => MoneyMovement(
@@ -215,6 +217,8 @@ class MoneyMovement {
         ? MoneySuggestion.fromMap(m['suggestion'] as Map<String, dynamic>)
         : null,
     clarify: _strings(m['clarify']),
+    pair: _intOrNull(m['pair']),
+    joinedTo: _intOrNull(m['joined_to']),
   );
 
   final int id;
@@ -253,8 +257,14 @@ class MoneyMovement {
 
   /// What the owner has to settle: `kind`, `category`, `account`,
   /// `to_account`, `format`, `unknown_account:<name>`,
-  /// `unknown_to_account:<name>`.
+  /// `unknown_to_account:<name>`, `unknown_card:<four digits>`.
   final List<String> clarify;
+
+  /// The other half this one may be an own transfer with (ADR-API-166).
+  final int? pair;
+
+  /// The own transfer this half was joined to.
+  final int? joinedTo;
 
   bool get isNew => state == 'new';
 
@@ -286,6 +296,7 @@ class MovementEdit {
     this.note,
     this.duplicate = false,
     this.remember = false,
+    this.rememberAccount = false,
   });
 
   final DateTime? at;
@@ -303,6 +314,9 @@ class MovementEdit {
   /// Make a rule of its category: for the counterparty, or without one for
   /// the place of its suggestion.
   final bool remember;
+
+  /// Give the picked account the card or the name its notification said.
+  final bool rememberAccount;
 
   /// The body of `PATCH /money/movements/{id}` for [was].
   Map<String, dynamic> toPatch(MoneyMovement was) {
@@ -329,6 +343,7 @@ class MovementEdit {
       'note': ?note,
       if (duplicate) 'state': 'duplicate',
       if (remember && categoryId != null && !transfer) 'remember': true,
+      if (rememberAccount) 'remember_account': true,
       if (clear.isNotEmpty) 'clear': clear,
     };
   }
@@ -620,6 +635,11 @@ abstract class MoneyRepository {
   Future<MoneyMovement> add(MovementEdit edit);
   Future<MoneyMovement> correct(MoneyMovement was, MovementEdit edit);
   Future<void> remove(int id);
+
+  /// Makes one own transfer of [id] and its other half (ADR-API-166); gives
+  /// the transfer, which [split] takes apart again.
+  Future<MoneyMovement> join(int id, int other);
+  Future<void> split(int id);
 
   /// Confirms the new ones as they are; how many were.
   Future<int> confirm(List<int> ids);

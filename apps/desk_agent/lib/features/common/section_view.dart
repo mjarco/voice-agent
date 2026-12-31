@@ -9,9 +9,13 @@ class SectionHeader extends StatelessWidget {
     this.onRefresh,
     this.busy = false,
     this.actions = const [],
+    this.line = '',
   });
 
   final String title;
+
+  /// Beside the title, quieter (Dziś's day).
+  final String line;
   final VoidCallback? onRefresh;
   final bool busy;
 
@@ -25,7 +29,19 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         children: [
           Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          const Spacer(),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
           ...actions,
           if (onRefresh != null)
             IconButton(
@@ -127,6 +143,8 @@ class SectionCard extends StatelessWidget {
     this.line = '',
     this.children = const [],
     this.onOpen,
+    this.ink,
+    this.fill,
   });
 
   final IconData icon;
@@ -138,10 +156,15 @@ class SectionCard extends StatelessWidget {
   /// groups its rows.
   final VoidCallback? onOpen;
 
+  /// The colours of a card that is a signal (Z13): its title and its ground.
+  final Color? ink;
+  final Color? fill;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
+      color: fill,
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: onOpen == null ? null : Clip.antiAlias,
       child: InkWell(
@@ -155,9 +178,12 @@ class SectionCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 20, color: theme.colorScheme.primary),
+                  Icon(icon, size: 20, color: ink ?? theme.colorScheme.primary),
                   const SizedBox(width: 8),
-                  Text(title, style: theme.textTheme.titleMedium),
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(color: ink),
+                  ),
                   if (onOpen != null) ...[
                     const Spacer(),
                     Icon(

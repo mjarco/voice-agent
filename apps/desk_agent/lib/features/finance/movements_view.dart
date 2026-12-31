@@ -9,6 +9,7 @@ import 'package:desk_agent/features/finance/finance_words.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 import 'package:desk_agent/features/finance/money_write.dart';
 import 'package:desk_agent/features/finance/movement_form.dart';
+import 'package:desk_agent/features/finance/own_transfer.dart';
 
 /// The month of Ruchy and Budżet, with ← and →.
 class MonthSwitch extends ConsumerWidget {
@@ -57,6 +58,7 @@ Future<void> openMovementDialog(
   BuildContext context,
   WidgetRef ref, {
   MoneyMovement? movement,
+  MoneyMovement? other,
   required List<MoneyAccount> accounts,
   required List<MoneyCategory> categories,
 }) {
@@ -110,50 +112,79 @@ Future<void> openMovementDialog(
                   ],
                   const SizedBox(height: 12),
                 ],
-                MovementForm(
-                  movement: m,
-                  accounts: accounts,
-                  categories: categories,
-                  withAmount: true,
-                  onSave: (edit) => close(
-                    runMoneyWrite(context, () async {
-                      if (m == null) {
-                        final made = await repo.add(edit);
-                        return 'Dodany: ${movementAmount(made)}';
-                      }
-                      await repo.correct(m, edit);
-                      return 'Zapisane: ${movementAmount(m)}';
-                    }),
+                if (m?.pair != null) ...[
+                  OwnTransferOffer(
+                    movement: m!,
+                    other: other,
+                    accounts: accounts,
+                    onDone: () {
+                      if (c.mounted) Navigator.pop(c);
+                    },
                   ),
-                  onDuplicate: m == null || m.state == 'duplicate'
-                      ? null
-                      : () => close(
+                  const SizedBox(height: 12),
+                ],
+                // A joined half is settled with its transfer.
+                if (m?.joinedTo case final joined?)
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Połowa przelewu własnego.')),
+                      OutlinedButton(
+                        key: Key('movement-split-${m!.id}'),
+                        onPressed: () => close(
                           runMoneyWrite(context, () async {
-                            await repo.correct(
-                              m,
-                              const MovementEdit(duplicate: true),
-                            );
-                            return 'Odłożone jako duplikat: ${movementAmount(m)}';
+                            await repo.split(joined);
+                            return 'Rozłączone: ${movementAmount(m)}';
                           }),
                         ),
-                  onDelete: m == null
-                      ? null
-                      : () async {
-                          if (!await confirmRemove(
-                            c,
-                            'ruch ${movementAmount(m)}',
-                          )) {
-                            return false;
-                          }
-                          if (!context.mounted) return false;
-                          return close(
+                        child: const Text('Rozłącz'),
+                      ),
+                    ],
+                  )
+                else
+                  MovementForm(
+                    movement: m,
+                    accounts: accounts,
+                    categories: categories,
+                    withAmount: true,
+                    onSave: (edit) => close(
+                      runMoneyWrite(context, () async {
+                        if (m == null) {
+                          final made = await repo.add(edit);
+                          return 'Dodany: ${movementAmount(made)}';
+                        }
+                        await repo.correct(m, edit);
+                        return 'Zapisane: ${movementAmount(m)}';
+                      }),
+                    ),
+                    onDuplicate: m == null || m.state == 'duplicate'
+                        ? null
+                        : () => close(
                             runMoneyWrite(context, () async {
-                              await repo.remove(m.id);
-                              return 'Usunięty: ${movementAmount(m)}';
+                              await repo.correct(
+                                m,
+                                const MovementEdit(duplicate: true),
+                              );
+                              return 'Odłożone jako duplikat: ${movementAmount(m)}';
                             }),
-                          );
-                        },
-                ),
+                          ),
+                    onDelete: m == null
+                        ? null
+                        : () async {
+                            if (!await confirmRemove(
+                              c,
+                              'ruch ${movementAmount(m)}',
+                            )) {
+                              return false;
+                            }
+                            if (!context.mounted) return false;
+                            return close(
+                              runMoneyWrite(context, () async {
+                                await repo.remove(m.id);
+                                return 'Usunięty: ${movementAmount(m)}';
+                              }),
+                            );
+                          },
+                  ),
               ],
             ),
           ),
@@ -185,9 +216,13 @@ class MovementsView extends ConsumerWidget {
     final state = ref.watch(movementsStateProvider);
     final as = accounts.valueOrNull ?? const <MoneyAccount>[];
     final cs = categories.valueOrNull ?? const <MoneyCategory>[];
-    final ms = movements.valueOrNull;
+    final transfers = ref.watch(movementsTransfersProvider);
+    final ms = [
+      for (final m in movements.valueOrNull ?? const <MoneyMovement>[])
+        if (transfers || (m.kind != 'transfer' && m.joinedTo == null)) m,
+    ];
     final ready = accounts.hasValue && categories.hasValue;
-    final confirmable = ms == null ? const <int>[] : confirmableIds(ms);
+    final confirmable = confirmableIds(ms);
     final repo = ref.read(moneyRepositoryProvider);
 
     final bar = Padding(
@@ -232,6 +267,13 @@ class MovementsView extends ConsumerWidget {
                 ref.read(movementsStateProvider.notifier).state =
                     s.first.isEmpty ? null : s.first,
           ),
+          FilterChip(
+            key: const Key('movements-transfers'),
+            label: const Text('Przelewy własne'),
+            selected: transfers,
+            onSelected: (v) =>
+                ref.read(movementsTransfersProvider.notifier).state = v,
+          ),
           FilledButton.tonal(
             key: const Key('movements-confirm'),
             onPressed: confirmable.isEmpty
@@ -275,12 +317,15 @@ class MovementsView extends ConsumerWidget {
                   message: '$error',
                   onRetry: () => moneyChangedBy(ref.invalidate),
                 )
-              : ms == null || !ready
+              : !movements.hasValue || !ready
               ? const Center(child: CircularProgressIndicator())
               : ms.isEmpty
               ? Center(
                   child: Text(
-                    'W tym miesiącu nie ma ruchów.',
+                    transfers
+                        ? 'W tym miesiącu nie ma ruchów.'
+                        : 'W tym miesiącu nie ma ruchów poza przelewami '
+                              'własnymi.',
                     style: theme.textTheme.bodyLarge,
                   ),
                 )
@@ -392,6 +437,7 @@ class _List extends ConsumerWidget {
               context,
               ref,
               movement: m,
+              other: movements.where((o) => o.id == m.pair).firstOrNull,
               accounts: accounts,
               categories: categories,
             ),

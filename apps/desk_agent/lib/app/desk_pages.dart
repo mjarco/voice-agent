@@ -14,7 +14,7 @@ import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routines_screen.dart';
 import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';

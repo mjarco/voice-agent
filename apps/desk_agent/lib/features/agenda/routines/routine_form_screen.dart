@@ -11,10 +11,10 @@ import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/features/routines/domain/routine_form_state.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
-import 'package:desk_agent/features/agenda/routines/routine_draft.dart';
-import 'package:desk_agent/features/agenda/routines/routine_fields.dart';
-import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routine_draft.dart';
+import 'package:desk_agent/features/common/routines/routine_fields.dart';
+import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';

@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/nature.dart';
 import 'dart:async';
 
@@ -135,10 +136,37 @@ class FakeRoutinesRepository implements RoutinesRepository {
     return _nextSave();
   }
 
+  List<Postponement> postponements = [];
+
+  String _why(NotDoneWhy why) => why.reason == null
+      ? ''
+      : ' (${[why.reason!.wire, why.text].join(' ').trim()})';
+
+  @override
+  Future<void> postpone(
+    String routineId,
+    String to, {
+    NotDoneWhy why = NotDoneWhy.none,
+  }) async {
+    calls.add('postpone $routineId $to${_why(why)}');
+    if (actionError != null) throw actionError!;
+  }
+
+  @override
+  Future<void> undoPostpone(String routineId) async {
+    calls.add('undo postpone $routineId');
+    if (actionError != null) throw actionError!;
+  }
+
+  @override
+  Future<List<Postponement>> fetchPostponements(String id) async =>
+      postponements;
+
   @override
   Future<void> resolve(String routineId, OccurrenceStatus status,
-      {String? scheduledFor}) async {
-    calls.add('resolve $routineId $scheduledFor ${status.toJson()}');
+      {String? scheduledFor, NotDoneWhy why = NotDoneWhy.none}) async {
+    calls.add(
+        'resolve $routineId $scheduledFor ${status.toJson()}${_why(why)}');
     lastResolve = (routineId: routineId, day: scheduledFor, status: status);
     if (actionError != null) throw actionError!;
   }

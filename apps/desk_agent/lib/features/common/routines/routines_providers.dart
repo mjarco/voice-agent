@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
@@ -26,7 +27,14 @@ final routinesProvider = FutureProvider.autoDispose<List<Routine>>((ref) {
 
 /// One routine with its ticks, newest first.
 final routineDetailProvider = FutureProvider.autoDispose
-    .family<({Routine routine, List<RoutineOccurrence> ticks}), String>((
+    .family<
+      ({
+        Routine routine,
+        List<RoutineOccurrence> ticks,
+        List<Postponement> moves,
+      }),
+      String
+    >((
       ref,
       id,
     ) async {
@@ -36,10 +44,12 @@ final routineDetailProvider = FutureProvider.autoDispose
       final results = await Future.wait([
         repo.fetchRoutineDetail(id),
         repo.fetchOccurrences(id),
+        repo.fetchPostponements(id),
       ]);
       return (
         routine: results[0] as Routine,
         ticks: results[1] as List<RoutineOccurrence>,
+        moves: results[2] as List<Postponement>,
       );
     });
 

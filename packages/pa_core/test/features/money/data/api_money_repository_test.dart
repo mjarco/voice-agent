@@ -365,4 +365,23 @@ void main() {
       );
     },
   );
+
+  test('two halves joined, taken apart, and an account taught', () async {
+    final api = _StubApiClient(
+      const ApiSuccess(
+        body: '{"data":{"id":7,"amount":1,"kind":"transfer","pair":8}}',
+      ),
+    );
+    final repo = ApiMoneyRepository(api);
+    final m = await repo.join(8, 7);
+    expect((m.id, m.kind, m.pair), (7, 'transfer', 8));
+    expect(api.calls.last.$1, 'POST');
+    expect(api.calls.last.$2, '/money/movements/8/join');
+    expect(api.calls.last.$3, {'with': 7});
+    await repo.split(7);
+    expect(api.calls.last.$1, 'DELETE');
+    expect(api.calls.last.$2, '/money/movements/7/join');
+    await repo.correct(m, const MovementEdit(accountId: 1, rememberAccount: true));
+    expect(api.calls.last.$3, {'account_id': 1, 'remember_account': true});
+  });
 }

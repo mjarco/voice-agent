@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routine_input.dart';
 import 'package:pa_core/features/routines/domain/routine_patch.dart';
@@ -85,12 +86,23 @@ abstract class RoutinesRepository {
   Future<Routine> editRoutine(String id, RoutinePatch patch);
 
   /// Ticks off (done or skipped) the routine: a recurring one on
-  /// [scheduledFor], a one-off on its due day, a someday one today.
+  /// [scheduledFor], a one-off on its due day, a someday one today. [why]
+  /// belongs to a skip.
   Future<void> resolve(
     String routineId,
     OccurrenceStatus status, {
     String? scheduledFor,
+    NotDoneWhy why,
   });
+
+  /// Moves an open one-off to the later day [to] (`YYYY-MM-DD`), with why it
+  /// was not done; [undoPostpone] takes the last move back.
+  Future<void> postpone(String routineId, String to, {NotDoneWhy why});
+  Future<void> undoPostpone(String routineId);
+
+  /// The one-off's moves to a later day, newest first; empty from an older
+  /// server.
+  Future<List<Postponement>> fetchPostponements(String id);
 
   /// Undoes a tick: a recurring routine's of [scheduledFor], any other's
   /// only tick.

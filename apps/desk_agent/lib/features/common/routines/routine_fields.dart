@@ -6,9 +6,9 @@ import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
 import 'package:desk_agent/core/text_limit.dart';
-import 'package:desk_agent/features/agenda/routines/routine_draft.dart';
-import 'package:desk_agent/features/agenda/routines/routine_form_controller.dart';
-import 'package:desk_agent/features/agenda/routines/routine_words.dart';
+import 'package:desk_agent/features/common/routines/routine_draft.dart';
+import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
+import 'package:desk_agent/features/common/routines/routine_words.dart';
 
 /// The name of a routine or a task, up to personal-agent's limit.
 class RoutineNameField extends StatelessWidget {
