@@ -433,7 +433,7 @@ class SignalTile extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Tooltip(
-                  message: value,
+                  message: '$label: $value',
                   waitDuration: const Duration(milliseconds: 600),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
