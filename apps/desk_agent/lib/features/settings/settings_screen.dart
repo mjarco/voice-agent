@@ -7,6 +7,8 @@ import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.d
 import 'package:desk_agent/config/desk_config.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/login_item/login_item.dart';
+import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
 
 /// Connection settings: the personal-agent API base URL and the bearer token.
 /// The URL lives in preferences, the token in the OS keychain.
@@ -24,6 +26,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _url;
   late final TextEditingController _token;
   bool _obscureToken = true;
+
+  /// The fields keep the cursor when the window turns narrow.
+  final _connection = GlobalKey();
 
   @override
   void initState() {
@@ -66,62 +71,90 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       SubmitScope(onSubmit: _save, child: _page(context));
 
   Widget _page(BuildContext context) {
+    final config = ref.watch(deskConfigProvider);
+    final login = ref.watch(loginItemProvider).supported;
+    final atLogin = ref.watch(loginItemControllerProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Ustawienia')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text('Połączenie z personal-agent',
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _url,
-                decoration: const InputDecoration(
-                  labelText: 'Adres API',
-                  hintText: 'http://host:8898/api/v1',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.url,
-                autocorrect: false,
+      body: SignalColumns(
+        leftFlex: 1,
+        rightFlex: 1,
+        top: [
+          SignalTiles(
+            tiles: [
+              // What is saved here; whether the server answers, its views say.
+              SignalTile(
+                icon: config.isConfigured
+                    ? Icons.cloud_done_outlined
+                    : Icons.cloud_off_outlined,
+                label: 'Połączenie',
+                value: config.isConfigured ? 'ustawione' : 'brak adresu',
+                tone: config.isConfigured
+                    ? SignalTone.moved
+                    : SignalTone.waiting,
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _token,
-                obscureText: _obscureToken,
-                decoration: InputDecoration(
-                  labelText: 'Token',
-                  helperText: 'Przechowywany w pęku kluczy systemu.',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscureToken
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined),
-                    onPressed: () =>
-                        setState(() => _obscureToken = !_obscureToken),
-                  ),
-                ),
-                autocorrect: false,
+              SignalTile(
+                icon: Icons.notifications_outlined,
+                label: 'Dźwięk przypomnień',
+                value: config.remindersEnabled ? 'włączony' : 'wyłączony',
               ),
-              const SizedBox(height: 24),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(onPressed: _save, child: const Text('Zapisz')),
+              SignalTile(
+                icon: Icons.login,
+                label: 'Start z systemem',
+                value: login && atLogin ? 'tak' : 'nie',
               ),
-              const Divider(height: 48),
-              const _RemindersSection(),
-              const Divider(height: 48),
-              const _ChatsSection(),
-              const Divider(height: 48),
-              const _StartSection(),
             ],
           ),
-        ),
+        ],
+        left: [_connectionCard(), const _StartSection()],
+        right: const [_RemindersSection(), _ChatsSection()],
       ),
     );
   }
+
+  Widget _connectionCard() => SectionCard(
+    key: _connection,
+    icon: Icons.link,
+    title: 'Połączenie z personal-agent',
+    children: [
+      const SizedBox(height: 12),
+      TextField(
+        controller: _url,
+        decoration: const InputDecoration(
+          labelText: 'Adres API',
+          hintText: 'http://host:8898/api/v1',
+          border: OutlineInputBorder(),
+        ),
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _token,
+        obscureText: _obscureToken,
+        decoration: InputDecoration(
+          labelText: 'Token',
+          helperText: 'Przechowywany w pęku kluczy systemu.',
+          border: const OutlineInputBorder(),
+          suffixIcon: IconButton(
+            icon: Icon(
+              _obscureToken
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+            ),
+            onPressed: () => setState(() => _obscureToken = !_obscureToken),
+          ),
+        ),
+        autocorrect: false,
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _save,
+        icon: const Icon(Icons.check, size: 18),
+        label: const Text('Zapisz'),
+      ),
+    ],
+  );
 }
 
 /// A6: toggle the agenda reminders and set how long before a timed event or
@@ -136,11 +169,10 @@ class _RemindersSection extends ConsumerWidget {
     final enabled = config.remindersEnabled;
     final minutes = config.reminderLeadMinutes;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return SectionCard(
+      icon: Icons.notifications_outlined,
+      title: 'Przypomnienia',
       children: [
-        Text('Przypomnienia',
-            style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -195,22 +227,32 @@ class _ChatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return SectionCard(
+      icon: Icons.forum_outlined,
+      title: 'Rozmowy',
       children: [
-        Text('Rozmowy', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         for (final (key, chat, title, subtitle) in const [
           ('day', DayChat(), 'Dzień', 'Rozmowa o całym dniu, w Rozmowach i z telefonu.'),
           ('diet', DietChat(), 'Jedzenie', 'Rozmowa w Jedzeniu: posiłki, menu, cel.'),
         ])
-          ListTile(
-            key: Key('settings-chat-$key'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(title),
-            subtitle: Text(subtitle),
-            trailing: const Icon(Icons.tune),
-            onTap: () => showChatSettings(context, chat: chat, title: 'Rozmowa: $title'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: SignalRow(
+              key: Key('settings-chat-$key'),
+              title: title,
+              kind: key == 'day' ? 'errand' : 'ongoing',
+              icon: key == 'day'
+                  ? Icons.today_outlined
+                  : Icons.restaurant_outlined,
+              subtitle: Text(subtitle),
+              trailing: const Icon(Icons.tune, size: 20),
+              onTap: () => showChatSettings(
+                context,
+                chat: chat,
+                title: 'Rozmowa: $title',
+              ),
+            ),
           ),
         Text(
           'Narzędzia i instrukcje rozmowy o sprawie ustawiasz na stronie sprawy.',
@@ -229,10 +271,10 @@ class _StartSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final supported = ref.watch(loginItemProvider).supported;
     final on = ref.watch(loginItemControllerProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return SectionCard(
+      icon: Icons.login,
+      title: 'Start',
       children: [
-        Text('Start', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
