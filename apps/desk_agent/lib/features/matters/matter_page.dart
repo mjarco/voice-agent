@@ -422,6 +422,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           appBar: AppBar(
             // The tiles stand under it; no tint when a column scrolls.
             scrolledUnderElevation: 0,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             title: Row(
               children: [
                 Flexible(
