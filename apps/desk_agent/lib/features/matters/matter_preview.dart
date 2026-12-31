@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:desk_agent/features/common/nature.dart';
-import 'package:desk_agent/features/matters/matter_words.dart';
-
 /// The file or the task chosen on a matter's page, between its chat and
 /// Historia (Z9 D2; the owner's "podgląd plików i zadań między historią a
 /// chatem"). Of one height whatever it shows, so walking the rows does not
-/// move Historia; longer content scrolls inside.
+/// move Historia; longer content scrolls inside. A task is edited in it (Z10).
 class MatterPreview extends StatelessWidget {
   const MatterPreview({
     super.key,
@@ -15,16 +12,25 @@ class MatterPreview extends StatelessWidget {
     required this.onOpen,
     required this.onClose,
     required this.child,
+    this.actions = const [],
+    this.notice,
   });
 
-  static const double height = 340;
+  static const double height = 440;
 
   /// What of [height] is left under the title row and inside the padding.
-  static const double contentHeight = 260;
+  static const double contentHeight = 360;
 
   /// What is shown: another one starts at its top.
   final String id;
-  final String title;
+  /// Its name: a text, or a task's field.
+  final Widget title;
+
+  /// In place of "Otwórz": what to do with unsaved text.
+  final List<Widget> actions;
+
+  /// Above what scrolls: why it was not saved.
+  final Widget? notice;
   final VoidCallback onOpen;
   final VoidCallback onClose;
   final Widget child;
@@ -43,15 +49,11 @@ class MatterPreview extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      key: const Key('matter-preview-title'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
+                  Expanded(child: title),
+                  const SizedBox(width: 8),
+                  if (actions.isNotEmpty)
+                    ...actions
+                  else
                   Tooltip(
                     message: 'Enter albo dwuklik na wierszu',
                     child: TextButton(
@@ -69,6 +71,7 @@ class MatterPreview extends StatelessWidget {
                 ],
               ),
             ),
+            ?notice,
             Expanded(
               child: SingleChildScrollView(
                 key: ValueKey(id),
@@ -79,73 +82,6 @@ class MatterPreview extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// A task as it is previewed: its term, description and steps, to read. It is
-/// changed on its page.
-class TaskPreview extends StatelessWidget {
-  const TaskPreview({super.key, required this.task});
-
-  final MatterTask task;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final r = task.routine;
-    final about = r.description ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          [task.when, ?r.startTime].join(' · '),
-          key: const Key('task-preview-term'),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: lateColor(context, task.late),
-          ),
-        ),
-        if (about.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(about, key: const Key('task-preview-description')),
-        ],
-        if (r.steps.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          for (final s in r.steps)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    s.done
-                        ? Icons.check_box_outlined
-                        : Icons.check_box_outline_blank,
-                    size: 18,
-                    semanticLabel: s.done ? 'zrobiony' : 'do zrobienia',
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      s.text,
-                      style: s.done
-                          ? TextStyle(color: theme.colorScheme.outline)
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-        if (about.isEmpty && r.steps.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              'Bez opisu i kroków.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-      ],
     );
   }
 }

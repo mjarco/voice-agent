@@ -36,9 +36,8 @@ class MovedLine extends StatelessWidget {
               moved.line,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: color),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: color),
             ),
           ),
         ],
@@ -310,10 +309,10 @@ Future<void> undoProgress(
   container.read(progressChangesProvider.notifier).state++;
 }
 
-/// "Co się ruszyło" on a commitment's page: the field, and what was said and
-/// saved before, each with its Usuń. Nothing on an older personal-agent.
-class CommitmentProgress extends ConsumerWidget {
-  const CommitmentProgress({
+/// "Co się ruszyło?" of the commitment [routineId]; nothing on an older
+/// personal-agent.
+class CommitmentProgressField extends ConsumerWidget {
+  const CommitmentProgressField({
     super.key,
     required this.routineId,
     this.focusNode,
@@ -326,43 +325,56 @@ class CommitmentProgress extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref
-        .watch(commitmentProgressProvider(routineId))
-        .valueOrNull;
-    if (entries == null) return const SizedBox.shrink();
-    final port = ref.read(deskProgressPortProvider);
+    if (ref.watch(commitmentProgressProvider(routineId)).valueOrNull == null) {
+      return const SizedBox.shrink();
+    }
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ProgressField(
-            focusNode: focusNode,
-            onSay: (text) => sayOnCommitment(context, ref, routineId, text),
-          ),
-          for (final e in entries.take(30))
-            ListTile(
-              key: Key('progress-${e.id}'),
-              dense: true,
-              leading: Icon(
-                e.isFile ? Icons.description_outlined : Icons.trending_up,
-                color: movedColor(context),
-              ),
-              title: Text(e.text),
-              subtitle: e.createdAt == null ? null : Text(_when(e.createdAt!)),
-              trailing: IconButton(
-                key: Key('progress-remove-${e.id}'),
-                tooltip: 'Usuń',
-                icon: const Icon(Icons.close),
-                onPressed: () => undoProgress(
-                  ScaffoldMessenger.maybeOf(context),
-                  ProviderScope.containerOf(context, listen: false),
-                  () => port.undoOnCommitment(routineId, e.id),
-                ),
+      padding: const EdgeInsets.only(top: 12),
+      child: ProgressField(
+        focusNode: focusNode,
+        onSay: (text) => sayOnCommitment(context, ref, routineId, text),
+      ),
+    );
+  }
+}
+
+/// What moved on the commitment [routineId], the newest first.
+class CommitmentProgressEntries extends ConsumerWidget {
+  const CommitmentProgressEntries({super.key, required this.routineId});
+
+  final String routineId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries =
+        ref.watch(commitmentProgressProvider(routineId)).valueOrNull ??
+        const [];
+    final port = ref.read(deskProgressPortProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final e in entries.take(30))
+          ListTile(
+            key: Key('progress-${e.id}'),
+            dense: true,
+            leading: Icon(
+              e.isFile ? Icons.description_outlined : Icons.trending_up,
+              color: movedColor(context),
+            ),
+            title: Text(e.text),
+            subtitle: e.createdAt == null ? null : Text(_when(e.createdAt!)),
+            trailing: IconButton(
+              key: Key('progress-remove-${e.id}'),
+              tooltip: 'Usuń',
+              icon: const Icon(Icons.close),
+              onPressed: () => undoProgress(
+                ScaffoldMessenger.maybeOf(context),
+                ProviderScope.containerOf(context, listen: false),
+                () => port.undoOnCommitment(routineId, e.id),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

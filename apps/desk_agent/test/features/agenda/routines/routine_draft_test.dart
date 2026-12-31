@@ -4,7 +4,7 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 
-import 'package:desk_agent/features/agenda/routines/routine_draft.dart';
+import 'package:desk_agent/features/common/routines/routine_draft.dart';
 
 final _today = DateTime(2026, 12, 29); // a Tuesday
 

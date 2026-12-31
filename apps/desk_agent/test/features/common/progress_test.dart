@@ -27,7 +27,7 @@ import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/triage/triage_providers.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/features/today/today_providers.dart';

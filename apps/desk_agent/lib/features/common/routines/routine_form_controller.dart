@@ -4,7 +4,7 @@ import 'package:pa_core/features/routines/domain/routine_form_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 
 /// The routine form's save: a create, or an edit sending only what changed
 /// ([RoutinePatch.between]); a `409 overdue_occurrence` asks to tick off or

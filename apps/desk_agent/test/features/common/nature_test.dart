@@ -13,7 +13,7 @@ import 'package:desk_agent/core/openings/openings_providers.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/features/agenda/routines/routine_detail_screen.dart';
 import 'package:desk_agent/features/agenda/routines/routine_form_screen.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/today/opened_card.dart';
 
@@ -57,6 +57,14 @@ void main() {
     id: 'r1',
     nature: _guess,
   );
+
+  Future<void> pickKind(WidgetTester t, String kind) async {
+    await t.ensureVisible(find.byKey(const Key('nature-select-kind')));
+    await t.tap(find.byKey(const Key('nature-select-kind')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('nature-choice-$kind')));
+    await t.pumpAndSettle();
+  }
 
   testWidgets('a guess carries a question mark; one move confirms it', (
     t,
@@ -116,8 +124,7 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('nature-needs-date')), findsOneWidget);
-    await t.tap(find.byKey(const Key('nature-choice-deadline')));
-    await t.pumpAndSettle();
+    await pickKind(t, 'deadline');
     final answer = find.byKey(const Key('nature-answer-demanded_by'));
     await t.enterText(answer, 'urząd');
     await t.testTextInput.receiveAction(TextInputAction.done);
@@ -164,7 +171,7 @@ void main() {
         nature: null,
       ),
     );
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byKey(const Key('nature-select-kind')), findsNothing);
   });
 
   testWidgets('a new commitment keeps what was said of it after its save', (
@@ -177,17 +184,14 @@ void main() {
       routinesClockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
     ]);
     await t.enterText(find.byKey(const Key('routine-name')), 'Kupić wkręty');
-    await t.ensureVisible(find.byKey(const Key('nature-choice-errand')));
-    await t.tap(find.byKey(const Key('nature-choice-errand')));
-    await t.pumpAndSettle();
+    await pickKind(t, 'errand');
     await t.enterText(
       find.byKey(const Key('nature-answer-occasion')),
       'w Castoramie',
     );
     // The same kind again, or another and back, keeps the answer.
     for (final kind in ['errand', 'idea', 'errand']) {
-      await t.tap(find.byKey(Key('nature-choice-$kind')));
-      await t.pumpAndSettle();
+      await pickKind(t, kind);
     }
     expect(pa.calls, isEmpty, reason: 'nothing before the save');
     await t.tap(find.byKey(const Key('routine-save')));
@@ -295,11 +299,11 @@ void main() {
         id: 'm1',
         nature: _guess,
       ));
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byKey(const Key('nature-select-kind')), findsNothing);
     pa.error = null;
     await t.pump(const Duration(seconds: 31));
     await t.pumpAndSettle();
-    expect(find.byType(ChoiceChip), findsWidgets);
+    expect(find.byKey(const Key('nature-select-kind')), findsOneWidget);
     expect(pa.asked, 2);
   });
 

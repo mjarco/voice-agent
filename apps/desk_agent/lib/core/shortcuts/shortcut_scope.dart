@@ -317,6 +317,11 @@ class KeyListScope extends InheritedNotifier<KeyListController> {
     required super.child,
   }) : super(notifier: controller);
 
+  /// The rows under it are no rows of the page's list (a task's steps in the
+  /// preview beside that list, Z10).
+  const KeyListScope.none({super.key, required super.child})
+    : super(notifier: null);
+
   static KeyListController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<KeyListScope>()?.notifier;
 }

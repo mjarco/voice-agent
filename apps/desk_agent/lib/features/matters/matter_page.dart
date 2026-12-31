@@ -24,6 +24,8 @@ import 'package:desk_agent/features/common/files/file_preview.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
+import 'package:desk_agent/features/common/routines/routine_editor.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
@@ -105,6 +107,17 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// the cursor goes on to Historia.
   String? _previewId;
 
+  /// The task edited in the preview (Z10), a new key for each.
+  var _editor = GlobalKey<RoutineEditorState>(debugLabel: 'task preview');
+
+  /// The row whose preview opens with the cursor in the name (E).
+  String? _editNext;
+
+  /// The question about unsaved text is on the screen.
+  bool _settling = false;
+
+  bool get _unsaved => _editor.currentState?.dirty ?? false;
+
   /// The page has two columns, so a click previews; in one it opens.
   bool _twoColumns = false;
 
@@ -118,8 +131,56 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final id = _scopeKey.currentState?.list.cursorId;
     if (!mounted || id == null || id == _previewId) return;
     if (!id.startsWith('task-') && _file(id) == null) return;
-    setState(() => _previewId = id);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showPreview());
+    if (_unsaved) {
+      _leavePreview(id);
+      return;
+    }
+    _setPreview(id);
+  }
+
+  void _setPreview(String? id) {
+    setState(() {
+      _previewId = id;
+      _editor = GlobalKey(debugLabel: 'task preview');
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _editNext = null;
+      _showPreview();
+    });
+  }
+
+  /// On to the row [id] (null: the preview is closed) once the unsaved text
+  /// is saved or dropped; else the cursor goes back to its row.
+  Future<void> _leavePreview(String? id) async {
+    if (_settling) return;
+    _settling = true;
+    final settled = await (_editor.currentState?.settled() ?? Future.value(true));
+    _settling = false;
+    if (!mounted) return;
+    final list = _scopeKey.currentState?.list;
+    if (!settled) {
+      _editNext = null;
+      if (_previewId case final back?) list?.select(back);
+      return;
+    }
+    _setPreview(id);
+    if (id == null) list?.clearCursor();
+  }
+
+  /// E on a task's row: its name in the preview, or on its page where there
+  /// is no preview.
+  void _editTask(MatterTask t) {
+    if (!_twoColumns) {
+      _openTask(t, edit: true);
+      return;
+    }
+    final id = 'task-${t.id}';
+    if (_previewId == id) {
+      _editor.currentState?.edit();
+      return;
+    }
+    _editNext = id;
+    _scopeKey.currentState?.list.select(id);
   }
 
   /// The file or the folder of the matter at [path].
@@ -190,10 +251,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   Widget? _preview() {
     final id = _previewId;
     if (id == null) return null;
-    void close() {
-      setState(() => _previewId = null);
-      _scopeKey.currentState?.list.clearCursor();
-    }
+    void close() => _leavePreview(null);
 
     if (id.startsWith('task-')) {
       final task = ref
@@ -201,13 +259,39 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           .valueOrNull
           ?.where((t) => 'task-${t.id}' == id)
           .firstOrNull;
-      if (task == null) return null;
-      return MatterPreview(
-        id: id,
-        title: task.routine.name,
-        onOpen: () => _openTask(task),
-        onClose: close,
-        child: TaskPreview(task: task),
+      // One that left the agenda stays while it holds unsaved text.
+      if (task == null && !_unsaved) return null;
+      final routineId = id.substring('task-'.length);
+      return RoutineEditor(
+        key: _editor,
+        routineId: routineId,
+        fromMatterId: _id,
+        edit: _editNext == id,
+        onStored: () {
+          if (mounted) _reload();
+        },
+        builder: (context, editor) => ShortcutScope(
+          onSave: editor.save,
+          // Its steps are no rows of the page's list.
+          child: KeyListScope.none(
+            child: MatterPreview(
+              id: id,
+              title: editor.nameField(
+                context,
+                until: task?.routine.name ?? '',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              actions: editor.saveButtons(compact: true),
+              notice: editor.problemLine(
+                context,
+                const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              ),
+              onOpen: () => _openRoutine(routineId),
+              onClose: close,
+              child: editor.body(context, whole: false),
+            ),
+          ),
+        ),
       );
     }
     ref.watch(ownerFolderProvider(MatterFilesOwner(_id)));
@@ -215,7 +299,13 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (entry == null) return null;
     return MatterPreview(
       id: id,
-      title: entry.name,
+      title: Text(
+        entry.name,
+        key: const Key('matter-preview-title'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
       onOpen: () => openTreePath(context, ref, id, isDir: entry.isDir),
       onClose: close,
       child: FilePreview(
@@ -243,6 +333,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   void _reload() {
     ref.invalidate(matterDetailProvider(_id));
     ref.invalidate(matterTasksProvider(_id));
+    ref.invalidate(routineDetailProvider);
     ref.invalidate(mattersProvider);
     ref.invalidate(linkCandidatesProvider);
     // An open row asks again: the conversation may have gone on.
@@ -486,7 +577,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       // Kept while scrolled away, so a talk in progress stays (A34 D2).
       if (chat != null) _KeptAlive(key: const ValueKey('chat'), child: chat),
       if (previews && preview != null)
-        KeyedSubtree(key: const ValueKey('preview'), child: preview),
+        _KeptAlive(key: const ValueKey('preview'), child: preview),
       // It keeps what is typed in it as the preview comes and goes, and when
       // the preview pushes it out of sight.
       _KeptAlive(
@@ -501,7 +592,12 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           return ListView(
             key: const Key('matter-page-list'),
             padding: const EdgeInsets.all(24),
-            children: [...left, ...right(previews: false)],
+            // A preview with unsaved text stays when the window narrows.
+            children: [
+              if (_unsaved) ?preview,
+              ...left,
+              ...right(previews: false),
+            ],
           );
         }
         return Row(
@@ -833,7 +929,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                     index: _miniKeyRows(d) + i,
                     id: 'task-${t.id}',
                     onOpen: () => _openTask(t),
-                    onEdit: () => _openTask(t, edit: true),
+                    onEdit: () => _editTask(t),
                     onDone: t.canTick ? () => _done(t) : null,
                     child: _taskRow(
                       t,
@@ -848,19 +944,28 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   /// The task's own page beside the rail, by Enter or a click (A34 D3);
   /// back here, the task stays chosen.
-  void _openTask(MatterTask t, {bool edit = false}) => requestPage(
-    ref,
-    RoutinePageRequest(
-      t.routine.id,
-      fromMatterId: _id,
-      edit: edit,
-      onClosed: () {
-        if (!mounted) return;
-        _reload();
-        _choose(t.routine.id);
-      },
-    ),
-  );
+  void _openTask(MatterTask t, {bool edit = false}) =>
+      _openRoutine(t.routine.id, edit: edit);
+
+  Future<void> _openRoutine(String routineId, {bool edit = false}) async {
+    // Not two editors of one task with different text.
+    if (_unsaved && _previewId == 'task-$routineId') {
+      if (!await _editor.currentState!.settled() || !mounted) return;
+    }
+    requestPage(
+      ref,
+      RoutinePageRequest(
+        routineId,
+        fromMatterId: _id,
+        edit: edit,
+        onClosed: () {
+          if (!mounted) return;
+          _reload();
+          _choose(routineId);
+        },
+      ),
+    );
+  }
 
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
     return ListTile(

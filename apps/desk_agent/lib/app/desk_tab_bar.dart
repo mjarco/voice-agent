@@ -5,7 +5,7 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
-import 'package:desk_agent/features/agenda/routines/routines_providers.dart';
+import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
