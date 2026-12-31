@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/features/finance/domain/gem.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 
 import 'package:desk_agent/features/finance/finance_providers.dart';
+import 'package:desk_agent/features/finance/finance_screen.dart';
 import 'package:desk_agent/features/finance/finance_words.dart';
 import 'package:desk_agent/features/finance/money_words.dart';
 
@@ -377,12 +379,13 @@ void main() {
       await pumpFinance(tester, view: FinanceView.budget);
       expect(find.text(zl(3000)), findsWidgets);
       expect(find.text(signedZl(1796.55)), findsOneWidget);
-      expect(find.text('plan ${zl(900)}'), findsOneWidget);
+      expect(find.text('Wydatki · plan ${zl(900)}'), findsOneWidget);
       expect(
         find.textContaining('bez kategorii ${zl(123.45)}'),
         findsOneWidget,
       );
-      expect(find.textContaining('2 ruchy tego miesiąca'), findsOneWidget);
+      expect(find.text('2 ruchy'), findsOneWidget);
+      expect(find.text('Paliwo ${signedZl(50)}'), findsOneWidget);
       // Over the plan: first, and red.
       expect(find.text('Paliwo (2)'), findsOneWidget);
       expect(find.text(signedZl(-50)), findsOneWidget);
@@ -404,6 +407,26 @@ void main() {
       );
       expect(find.text(zl(5000)), findsWidgets);
       expect(find.text('saldo nieustawione'), findsNWidgets(2));
+    });
+
+    testWidgets('the newest movements of the month; one opens Ruchy past its '
+        'filters', (tester) async {
+      final money = FakeMoney();
+      await pumpFinance(tester, view: FinanceView.budget, money: money);
+      final latest = find.byKey(const Key('budget-latest'));
+      expect(
+        find.descendant(of: latest, matching: find.text('Sklep Z')),
+        findsOneWidget,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceScreen)),
+      );
+      container.read(movementsStateProvider.notifier).state = 'duplicate';
+      await tester.tap(find.byKey(const Key('budget-movement-23')));
+      await tester.pumpAndSettle();
+      expect(container.read(financeViewProvider), FinanceView.movements);
+      expect(money.queries.last.state, isNull);
+      expect(find.byKey(const Key('movement-row-23')), findsOneWidget);
     });
 
     testWidgets('a plan and the cushion balance are typed here', (
