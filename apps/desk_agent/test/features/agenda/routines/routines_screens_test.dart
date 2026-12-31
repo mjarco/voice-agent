@@ -190,7 +190,7 @@ void main() {
             asked = spec;
             return Material(
               key: key,
-              child: const TextField(key: Key('talk')),
+              child: TextField(key: const Key('talk'), controller: spec.text),
             );
           },
           child: const RoutineDetailScreen(routineId: 'r1'),
@@ -219,6 +219,38 @@ void main() {
         expect(find.text('nie wysłane'), findsOneWidget);
         expect(find.text('Długa 5, piec'), findsOneWidget);
       }
+      // The page closed and opened again, as after Back: the talk's text is
+      // there, and another task has its own.
+      Widget host(String id) => ProviderScope(
+        overrides: [routinesRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          home: id.isEmpty
+              ? const SizedBox()
+              : ChatPanelHost(
+                  build: (spec, {key}) => Material(
+                    key: key,
+                    child: TextField(
+                      key: const Key('talk'),
+                      controller: spec.text,
+                    ),
+                  ),
+                  child: RoutineDetailScreen(routineId: id),
+                ),
+        ),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(host('r1'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('talk')), 'na potem');
+      await tester.pumpWidget(host(''));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host('r2'));
+      await tester.pumpAndSettle();
+      expect(find.text('na potem'), findsNothing);
+      await tester.pumpWidget(host(''));
+      await tester.pumpWidget(host('r1'));
+      await tester.pumpAndSettle();
+      expect(find.text('na potem'), findsOneWidget);
     });
 
     group('steps (Z5)', () {
@@ -235,8 +267,18 @@ void main() {
         status: status,
         ended: ended,
         steps: const [
-          RoutineStep(id: 's1', text: 'podgrzać bigos', sortOrder: 0, recipe: bigos),
-          RoutineStep(id: 's2', text: 'ugotować kaszę', sortOrder: 1, done: true),
+          RoutineStep(
+            id: 's1',
+            text: 'podgrzać bigos',
+            sortOrder: 0,
+            recipe: bigos,
+          ),
+          RoutineStep(
+            id: 's2',
+            text: 'ugotować kaszę',
+            sortOrder: 1,
+            done: true,
+          ),
         ],
       );
 
@@ -251,7 +293,10 @@ void main() {
         await tester.tap(find.byKey(const Key('step-tick-1')));
         await tester.pumpAndSettle();
         expect(find.text('Kroki · 1 z 2'), findsOneWidget);
-        expect(repo.calls, containsAllInOrder(['tick s1 null', 'untick s2 null']));
+        expect(
+          repo.calls,
+          containsAllInOrder(['tick s1 null', 'untick s2 null']),
+        );
         expect(repo.calls, isNot(contains(startsWith('resolve'))));
         expect(find.byKey(const Key('routine-done')), findsOneWidget);
       });
@@ -270,7 +315,10 @@ void main() {
         await press(tester, LogicalKeyboardKey.arrowDown);
         await press(tester, LogicalKeyboardKey.space);
         await press(tester, LogicalKeyboardKey.space);
-        expect(repo.calls, containsAllInOrder(['tick s1 null', 'untick s1 null']));
+        expect(
+          repo.calls,
+          containsAllInOrder(['tick s1 null', 'untick s1 null']),
+        );
         await press(tester, LogicalKeyboardKey.arrowDown);
         await press(tester, LogicalKeyboardKey.enter);
         expect(asked(), isNull);
@@ -449,8 +497,19 @@ void main() {
             id: 'r1',
             name: 'Posiłki',
             steps: const [
-              RoutineStep(id: 's1', text: 'podgrzać bigos', sortOrder: 0, recipe: bigos),
-              RoutineStep(id: 's2', text: 'porcja bigosu', sortOrder: 1, recipeId: 'm1', recipe: bigos),
+              RoutineStep(
+                id: 's1',
+                text: 'podgrzać bigos',
+                sortOrder: 0,
+                recipe: bigos,
+              ),
+              RoutineStep(
+                id: 's2',
+                text: 'porcja bigosu',
+                sortOrder: 1,
+                recipeId: 'm1',
+                recipe: bigos,
+              ),
               RoutineStep(id: 's3', text: 'krem', sortOrder: 2),
             ],
           );
@@ -471,7 +530,10 @@ void main() {
         }
 
         expect(find.text('Bigos'), findsNWidgets(2));
-        await tester.enterText(find.byKey(const Key('routine-step-0')), 'obiad');
+        await tester.enterText(
+          find.byKey(const Key('routine-step-0')),
+          'obiad',
+        );
         await tester.pump();
         expect(find.text('Bigos'), findsOneWidget);
         await menu(1, 'Odłącz przepis');
@@ -604,33 +666,34 @@ void main() {
       expect(repo.calls, isEmpty);
     });
 
-    testWidgets('Jutro in one move; Powtarzaj goes back to the schedule (Z13)', (
-      tester,
-    ) async {
-      final repo = FakeRoutinesRepository();
-      await _pump(tester, repo, const RoutineFormScreen());
-      await tester.enterText(find.byKey(const Key('routine-name')), 'Farba');
-      await tester.tap(find.byKey(const Key('routine-when-tomorrow')));
-      await tester.pumpAndSettle();
-      expect(find.text('2026-12-23'), findsOneWidget);
-      expect(find.byKey(const Key('routine-schedule')), findsNothing);
-      await tester.tap(find.byKey(const Key('routine-when-recurring')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('routine-schedule')), findsOneWidget);
-      // Another day by the calendar.
-      await tester.tap(find.byKey(const Key('routine-when-day')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('28'));
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      tester.view.physicalSize = const Size(700, 1000);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('Farba'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('routine-save')));
-      await tester.pumpAndSettle();
-      expect((repo.lastInput!.term as OneOffTerm).dueOn, '2026-12-28');
-    });
+    testWidgets(
+      'Jutro in one move; Powtarzaj goes back to the schedule (Z13)',
+      (tester) async {
+        final repo = FakeRoutinesRepository();
+        await _pump(tester, repo, const RoutineFormScreen());
+        await tester.enterText(find.byKey(const Key('routine-name')), 'Farba');
+        await tester.tap(find.byKey(const Key('routine-when-tomorrow')));
+        await tester.pumpAndSettle();
+        expect(find.text('2026-12-23'), findsOneWidget);
+        expect(find.byKey(const Key('routine-schedule')), findsNothing);
+        await tester.tap(find.byKey(const Key('routine-when-recurring')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('routine-schedule')), findsOneWidget);
+        // Another day by the calendar.
+        await tester.tap(find.byKey(const Key('routine-when-day')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('28'));
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(700, 1000);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Farba'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('routine-save')));
+        await tester.pumpAndSettle();
+        expect((repo.lastInput!.term as OneOffTerm).dueOn, '2026-12-28');
+      },
+    );
 
     testWidgets('some day sends a someday term', (tester) async {
       final repo = FakeRoutinesRepository();
@@ -1000,10 +1063,7 @@ void main() {
       await t.pump();
       await t.tap(key('routine-save'));
       await t.pumpAndSettle();
-      expect(
-        repo.lastInput!.toCreateMap()['description'],
-        'klucz u sąsiada',
-      );
+      expect(repo.lastInput!.toCreateMap()['description'], 'klucz u sąsiada');
     });
   });
 }

@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/agenda.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/triage_port.dart';
 import 'package:pa_core/features/agenda/domain/agenda_days_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,7 +124,7 @@ class _Days implements AgendaDaysRepository {
 }
 
 Future<Widget> _host(_Agenda repo, _Days days,
-    {DateTime Function()? clock}) async {
+    {DateTime Function()? clock, TriagePort? triages, Triage? triage}) async {
   SharedPreferences.setMockInitialValues({'pa_api_base_url': 'http://pa'});
   final service = DeskConfigService(
       prefs: await SharedPreferences.getInstance(), tokenStore: _Tokens());
@@ -131,7 +134,9 @@ Future<Widget> _host(_Agenda repo, _Days days,
       agendaRepositoryProvider.overrideWithValue(repo),
       agendaDaysRepositoryProvider.overrideWithValue(days),
       if (clock != null) agendaClockProvider.overrideWithValue(clock),
-      openTriagesProvider.overrideWith((_) async => const {}),
+      openTriagesProvider.overrideWith(
+          (_) async => {?triage?.routineId: ?triage}),
+      if (triages != null) deskTriagePortProvider.overrideWithValue(triages),
     ],
     child: const MaterialApp(
       home: DeskKeys(child: Scaffold(body: AgendaScreen())),
@@ -312,6 +317,95 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('narrowed under 900 px: the triage\'s "Przełóż" is still sent, '
+      'and the words in "Nie dziś" stay (Z13)', (t) async {
+    final port = _Triages();
+    t.view.physicalSize = const Size(1200, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(await _host(
+      _Hours(),
+      _Days(),
+      clock: () => DateTime(2026, 12, 21, 12),
+      triages: port,
+      triage: const Triage(
+        id: 't1',
+        subjectKind: 'task',
+        subjectId: 'bez',
+        title: 'Bez godziny',
+        matterId: '',
+        routineId: 'bez',
+        day: '2026-12-21',
+        slot: '18:00',
+        picked: 'loose_task',
+        stuckSince: '2026-12-10',
+        open: true,
+      ),
+    ));
+    await t.pumpAndSettle();
+    Future<void> width(double w) async {
+      t.view.physicalSize = Size(w, 900);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+
+    await t.tap(find.byKey(const Key('triage-postpone-t1')));
+    await t.pumpAndSettle();
+    await t.tap(
+        find.byKey(Key('triage-reason-${TriageReason.values.first.wire}')));
+    await t.tap(find.byKey(const Key('triage-until-1')));
+    await t.enterText(
+        find.byKey(const Key('triage-postpone-text')), 'po świętach');
+    await width(700);
+    await t.tap(find.byKey(const Key('triage-postpone-send')));
+    await t.pumpAndSettle();
+    expect(port.sent, ['t1 ${TriageReason.values.first.wire} po świętach']);
+    expect(t.takeException(), isNull);
+
+    await width(1200);
+    // "Dawne" is a one-off, so its button asks for the day.
+    await t.tap(find.descendant(
+      of: find.byKey(const ValueKey('row-dawne@2026-12-19')),
+      matching: find.byIcon(Icons.edit_calendar_outlined),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(
+        Key('not-done-reason-${NotDoneReason.other.wire}')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('not-done-text')), 'brak części');
+    for (final w in [700.0, 1200.0]) {
+      await width(w);
+      expect(find.text('brak części'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the header fits 700 px with large letters', (t) async {
+    t.view.physicalSize = const Size(700, 900);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(await _host(_Agenda(), _Days()));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byTooltip('Rutyny'), findsOneWidget);
+    expect(find.byTooltip('Kalendarze'), findsOneWidget);
+  });
+}
+
+class _Triages implements TriagePort {
+  final sent = <String>[];
+
+  @override
+  Future<void> postpone(String id,
+          {required TriageReason reason,
+          required String text,
+          required DateTime until}) async =>
+      sent.add('$id ${reason.wire} $text');
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 class _Hours extends _Agenda {

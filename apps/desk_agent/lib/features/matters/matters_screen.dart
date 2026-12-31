@@ -241,7 +241,9 @@ class _MattersBody extends ConsumerWidget {
     return SignalColumns(
       left: [
         if (proposedFirst) ?toReview,
+        // Keyed: the proposals coming over it leave its branches as folded.
         SectionCard(
+          key: const ValueKey('matters-open'),
           icon: Icons.trending_up,
           title: 'Ruszają się',
           count: moving.isEmpty ? null : moving.length,
@@ -264,6 +266,7 @@ class _MattersBody extends ConsumerWidget {
         if (!proposedFirst) ?toReview,
         if (waiting.isNotEmpty)
           SectionCard(
+            key: const ValueKey('matters-waiting'),
             icon: Icons.hourglass_empty,
             title: 'Czeka na kogoś',
             count: waiting.length,
@@ -276,6 +279,7 @@ class _MattersBody extends ConsumerWidget {
           ),
         if (rest.isNotEmpty)
           Card(
+            key: const ValueKey('matters-rest'),
             margin: const EdgeInsets.only(bottom: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -366,7 +370,7 @@ class _MatterRow extends ConsumerWidget {
   final List<MatterTreeNode> nodes;
   final Widget? actions;
 
-  /// In place of its kind's colour.
+  /// In place of its kind's colour, in the card of those that wait.
   final Color? color;
 
   @override
@@ -374,6 +378,12 @@ class _MatterRow extends ConsumerWidget {
     final p = matter.progress;
     final next = p.next;
     final total = p.done + p.open;
+    final steps = total > 0 ? (done: p.done, total: total) : null;
+    final overdue = p.overdue > 0
+        ? SignalChip('${p.overdue} zaległe', tone: lateTone(p.late))
+        : null;
+    // The narrow card says that they wait: the words get the whole row.
+    final narrow = color != null;
     return Padding(
       key: Key('matter-row-${matter.id}'),
       padding: const EdgeInsets.only(bottom: 6),
@@ -388,20 +398,34 @@ class _MatterRow extends ConsumerWidget {
                 ? Icons.topic_outlined
                 : null,
             onTap: () => openMatter(context, ref, matter.id),
-            steps: total > 0 ? (done: p.done, total: total) : null,
-            trailing: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                if (p.overdue > 0)
-                  SignalChip('${p.overdue} zaległe', tone: lateTone(p.late)),
-                MatterStatusBadge(status: matter.status),
-              ],
-            ),
+            steps: narrow ? null : steps,
+            trailing: narrow
+                ? null
+                : Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ?overdue,
+                      MatterStatusBadge(status: matter.status),
+                    ],
+                  ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (narrow && (steps != null || overdue != null))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (steps != null) StepsMark(steps, color: color!),
+                        ?overdue,
+                      ],
+                    ),
+                  ),
                 // A mini matter whose parent is not listed stands at the top:
                 // the path says where it lives.
                 if (matter.path.isNotEmpty)
@@ -450,8 +474,8 @@ class _MatterRow extends ConsumerWidget {
     return [
       if (matter.nextStep.isNotEmpty)
         Text('Następny krok: ${matter.nextStep}')
-      else if (matter.status != MatterStatus.waiting &&
-          matter.lastEntry.isNotEmpty)
+      else if (matter.lastEntry.isNotEmpty &&
+          (matter.status != MatterStatus.waiting || matter.waitingFor.isEmpty))
         Text(matter.lastEntry, maxLines: 2, overflow: TextOverflow.ellipsis),
       if (matter.status == MatterStatus.waiting && matter.waitingFor.isNotEmpty)
         Text('Czeka na: ${matter.waitingFor}'),

@@ -380,6 +380,82 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('a branch the owner folded stays folded as the window narrows '
+        'and widens (Z13)', (t) async {
+      await _wide(t);
+      final repo = FakeMattersRepository(
+        matters: [
+          _m('new', 'Kurs', 'proposed'),
+          for (final (id, status) in [('a', 'active'), ('w', 'waiting')]) ...[
+            _m(
+              id,
+              'Sprawa $id',
+              status,
+              more: {
+                'children': ['${id}1'],
+              },
+            ),
+            _m(
+              '${id}1',
+              'Mini $id',
+              'active',
+              more: {
+                'parent_id': id,
+                'children': ['${id}2'],
+              },
+            ),
+            _m(
+              '${id}2',
+              'Głębiej $id',
+              'active',
+              more: {'parent_id': '${id}1'},
+            ),
+          ],
+        ],
+      );
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      for (final id in ['a', 'w']) {
+        expect(find.text('Głębiej $id'), findsOneWidget);
+        await t.tap(find.byKey(Key('matter-tree-fold-${id}1')));
+      }
+      await t.pumpAndSettle();
+      for (final width in [800.0, 1400.0]) {
+        t.view.physicalSize = Size(width, 1000);
+        await t.pumpAndSettle();
+        expect(find.text('Mini a'), findsOneWidget);
+        expect(find.text('Głębiej a'), findsNothing);
+        expect(find.text('Głębiej w'), findsNothing);
+      }
+    });
+
+    testWidgets('a waiting one with nothing named shows its last entry; its '
+        'card says that it waits, its chips are under the name', (t) async {
+      await _wide(t);
+      final repo = FakeMattersRepository(
+        matters: [
+          _m(
+            'w',
+            'Okna',
+            'waiting',
+            more: {
+              'last_entry': 'Wysłałem wymiary',
+              'progress': {'done': 1, 'open': 2, 'overdue': 1, 'held': 0},
+            },
+          ),
+        ],
+      );
+      await t.pumpWidget(await _host(repo));
+      await t.pumpAndSettle();
+      expect(find.text('Wysłałem wymiary'), findsOneWidget);
+      expect(find.byType(MatterStatusBadge), findsNothing);
+      expect(
+        t.getTopLeft(find.text('1 zaległe')).dy,
+        greaterThan(t.getBottomLeft(find.text('Okna')).dy - 1),
+      );
+      expect(find.text('1 z 3'), findsOneWidget);
+    });
+
     testWidgets('what stands still is under what moves; the paused and the '
         'closed are folded', (t) async {
       await _wide(t);
@@ -1190,7 +1266,9 @@ void main() {
   });
 
   testWidgets('E on a row of Sprawy: a refused save keeps the window and the '
-      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (t) async {
+      'text, and a list that failed meanwhile loses nothing (Z7 D6)', (
+    t,
+  ) async {
     final repo = _repo();
     await t.pumpWidget(await _host(repo));
     await t.pumpAndSettle();

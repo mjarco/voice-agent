@@ -118,7 +118,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
+        LayoutBuilder(builder: (context, box) {
+          // With little room, or large letters, the quieter two are icons.
+          final short = box.maxWidth <
+              520 * MediaQuery.textScalerOf(context).scale(16) / 16;
+          return SectionHeader(
           title: 'Agenda',
           onRefresh: () {
             rereadAgenda(ref.invalidate);
@@ -136,8 +140,9 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Nowa'),
             ),
-            TextButton.icon(
+            _HeaderButton(
               key: const Key('agenda-routines'),
+              short: short,
               onPressed: () async {
                 await pushDeskPage<void>(
                   context,
@@ -147,11 +152,12 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                 rereadAgenda(ref.invalidate);
               },
               icon: const Icon(Icons.list_alt, size: 18),
-              label: const Text('Rutyny'),
+              label: 'Rutyny',
             ),
-            const _CalendarsButton(),
+            _CalendarsButton(short: short),
           ],
-        ),
+          );
+        }),
         const Divider(height: 1),
         _DaysBar(
           day: day,
@@ -238,6 +244,7 @@ class _AgendaBodyState extends ConsumerState<_AgendaBody> {
   Widget build(BuildContext context) {
     final res = widget.res;
     final isToday = widget.isToday;
+    final container = ProviderScope.containerOf(context, listen: false);
     final triages = ref.watch(openTriagesProvider).valueOrNull ?? const {};
     final empty = res.routineItems.isEmpty &&
         res.calendarItems.isEmpty &&
@@ -300,7 +307,8 @@ class _AgendaBodyState extends ConsumerState<_AgendaBody> {
               if (triages[r.routineId] case final t?)
                 TriageButtons(
                   triage: t,
-                  onChanged: () => rereadAgenda(ref.invalidate),
+                  // Its window may outlive this day.
+                  onChanged: () => rereadAgenda(container.invalidate),
                 ),
             ],
           ),
@@ -848,8 +856,35 @@ Future<void> _doneByKey(
 }
 
 /// "Kalendarze": asks PA to read the calendars now (`POST /calendar/refresh`).
+/// A button of the header; only its icon when [short].
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    super.key,
+    required this.short,
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final bool short;
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => short
+      ? IconButton(tooltip: label, onPressed: onPressed, icon: icon)
+      : TextButton.icon(
+          onPressed: onPressed,
+          icon: icon,
+          label: Text(label),
+        );
+}
+
 class _CalendarsButton extends ConsumerStatefulWidget {
-  const _CalendarsButton();
+  const _CalendarsButton({required this.short});
+
+  final bool short;
 
   @override
   ConsumerState<_CalendarsButton> createState() => _CalendarsButtonState();
@@ -860,8 +895,9 @@ class _CalendarsButtonState extends ConsumerState<_CalendarsButton> {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton.icon(
+    return _HeaderButton(
       key: const Key('agenda-calendars'),
+      short: widget.short,
       onPressed: _busy
           ? null
           : () async {
@@ -876,7 +912,7 @@ class _CalendarsButtonState extends ConsumerState<_CalendarsButton> {
               height: 16,
               child: CircularProgressIndicator(strokeWidth: 2))
           : const Icon(Icons.sync, size: 18),
-      label: const Text('Kalendarze'),
+      label: 'Kalendarze',
     );
   }
 }

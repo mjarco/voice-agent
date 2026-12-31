@@ -85,6 +85,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
         // ⌘L is "Co się ruszyło?" here, as before.
         takesFocusKey: false,
         leadIn: talkLine(r.name).trim(),
+        text: ref.read(panelTextProvider('task:$routineId')),
         onAnswered: () =>
             container.invalidate(routineDetailProvider(routineId)),
       ),
@@ -98,6 +99,8 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     final container = ProviderScope.containerOf(context, listen: false);
     return Scaffold(
       appBar: AppBar(
+        // On the left, as every section's.
+        centerTitle: false,
         // The name is the first field of the page.
         title: Text(
           editor.editable
