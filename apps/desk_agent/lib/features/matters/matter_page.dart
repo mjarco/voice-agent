@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
@@ -334,7 +335,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   void _reload() {
     ref.invalidate(matterDetailProvider(_id));
-    ref.invalidate(matterTasksProvider(_id));
+    ref.invalidate(matterRoutinesProvider(_id));
     ref.invalidate(routineDetailProvider);
     ref.invalidate(mattersProvider);
     ref.invalidate(linkCandidatesProvider);
@@ -1067,7 +1068,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: const Text('Nie udało się wczytać zadań'),
             trailing: TextButton(
-              onPressed: () => ref.invalidate(matterTasksProvider(_id)),
+              onPressed: () => ref.invalidate(matterRoutinesProvider(_id)),
               child: const Text('Ponów'),
             ),
           ),
@@ -1324,10 +1325,53 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             l.id,
       };
     }
-    return _joined('Zakończone i odłożone', [
+    final known = {
+      for (final r
+          in ref.watch(matterRoutinesProvider(_id)).valueOrNull ??
+              const <Routine>[])
+        r.id: r,
+    };
+    final rows = [
       for (final l in d.links)
         if (_putAway.contains(l.id)) l,
-    ]);
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    // In the key list after the files, before the history.
+    const first = 2 * OwnerFilesCard.firstKeyIndex - 500;
+    return _Block(
+      title: 'Zakończone i odłożone',
+      children: [
+        for (final (i, l) in rows.indexed)
+          if (l.missing)
+            _joinedRow(l)
+          else
+            KeyRow(
+              index: first + i,
+              id: 'ended-${l.id}',
+              onOpen: () => _openRoutine(l.targetId),
+              // Space takes a done one back, as it ticks an open one.
+              onDone: known[l.targetId]?.resolved == null
+                  ? null
+                  : () => _takeBack(known[l.targetId]!),
+              child: _joinedRow(l, routine: known[l.targetId]),
+            ),
+      ],
+    );
+  }
+
+  /// A done (or let go) task is open again (Z15; the owner's "cofnięcie
+  /// wykonania zadania w sprawie powinno być możliwe"). personal-agent opens
+  /// a matter its last task had closed.
+  Future<void> _takeBack(Routine r) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _run('cofnąć zadania', (repo) => repo.unresolveTask(r.id))) {
+      return;
+    }
+    _dayChanged();
+    // The message of the tick may still offer the same undo.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Znów do zrobienia: ${r.name}')));
   }
 
   /// The links of [_offAgenda] when the tasks were last known.
@@ -1339,33 +1383,62 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     return _Block(
       title: title,
       children: [
-        for (final l in rows)
-          ListTile(
-            key: Key('matter-joined-${l.id}'),
-            dense: true,
-            enabled: !l.missing,
-            leading: Icon(
+        for (final l in rows) _joinedRow(l),
+      ],
+    );
+  }
+
+  /// One link with Odłącz. A task opens on its page by a click; a done one
+  /// has a tick that takes it back.
+  Widget _joinedRow(MatterLink l, {Routine? routine}) {
+    final tick = routine?.resolved;
+    final done = tick?.status == OccurrenceStatus.done;
+    return ListTile(
+      key: Key('matter-joined-${l.id}'),
+      dense: true,
+      enabled: !l.missing,
+      onTap: l.kind == MatterLinkKind.routine && !l.missing
+          ? () => _openRoutine(l.targetId)
+          : null,
+      leading: tick == null
+          ? Icon(
               l.kind == MatterLinkKind.pin
                   ? Icons.push_pin_outlined
                   : Icons.event_repeat_outlined,
+            )
+          : IconButton(
+              key: Key('matter-ended-undo-${l.targetId}'),
+              tooltip: done
+                  ? 'Zrobione. Cofnij (Spacja)'
+                  : 'Odpuszczone. Cofnij (Spacja)',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                done ? Icons.check_circle : Icons.remove_circle_outline,
+                color: done
+                    ? toneColors(context, SignalTone.moved)?.ink
+                    : null,
+              ),
+              onPressed: () => _takeBack(routine!),
             ),
-            title: Text(l.label.isEmpty ? l.targetId : l.label),
-            subtitle: l.missing
-                ? const Text('już nie istnieje')
-                : l.kind == MatterLinkKind.routine
-                ? const Text(
-                    'poza agendą: zrobione, wstrzymane, zakończone '
-                    'albo w archiwum',
-                  )
-                : null,
-            trailing: IconButton(
-              key: Key('matter-link-remove-${l.id}'),
-              icon: const Icon(Icons.link_off),
-              tooltip: 'Odłącz',
-              onPressed: () => _unlink(l),
-            ),
-          ),
-      ],
+      title: Text(l.label.isEmpty ? l.targetId : l.label),
+      subtitle: l.missing
+          ? const Text('już nie istnieje')
+          : tick != null
+          ? Text('${done ? 'zrobione' : 'odpuszczone'} ${tick.scheduledFor}')
+          : l.kind == MatterLinkKind.routine
+          ? Text(
+              routine != null
+                  ? 'zakończone'
+                  : 'poza agendą: wstrzymane, zakończone albo w archiwum',
+            )
+          : null,
+      trailing: IconButton(
+        key: Key('matter-link-remove-${l.id}'),
+        icon: const Icon(Icons.link_off),
+        tooltip: 'Odłącz',
+        onPressed: () => _unlink(l),
+      ),
     );
   }
 

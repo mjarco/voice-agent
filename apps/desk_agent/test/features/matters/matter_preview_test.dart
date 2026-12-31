@@ -191,7 +191,7 @@ void main() {
     await t.pumpAndSettle();
     expect(title(t), 'Hydraulik');
     repo.tasks['m1'] = [_task('r2', 'Malarz')];
-    container.invalidate(matterTasksProvider('m1'));
+    container.invalidate(matterRoutinesProvider('m1'));
     await t.pumpAndSettle();
     expect(key('matter-preview'), findsNothing);
   });
@@ -260,7 +260,7 @@ void main() {
     await press(t, LogicalKeyboardKey.enter);
     expect(container.read(pageRequestProvider), isA<RoutinePageRequest>());
     repo.tasks['m1'] = [_task('r2', 'Malarz')];
-    container.invalidate(matterTasksProvider('m1'));
+    container.invalidate(matterRoutinesProvider('m1'));
     await t.pumpAndSettle();
     await t.tap(key('files-row-notatka.md'));
     await t.pumpAndSettle();
@@ -354,7 +354,7 @@ void main() {
     expect(shown(find.text('inny adres')), findsOneWidget);
     t.view.physicalSize = const Size(1400, 1000);
     repo.tasks['m1'] = [_task('r2', 'Malarz')];
-    container.invalidate(matterTasksProvider('m1'));
+    container.invalidate(matterRoutinesProvider('m1'));
     await t.pumpAndSettle();
     expect(shown(find.text('inny adres')), findsOneWidget);
     await t.tap(key('matter-task-r2'));
