@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/routine.dart';
@@ -1127,7 +1129,11 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   void _openTask(MatterTask t, {bool edit = false}) =>
       _openRoutine(t.routine.id, edit: edit);
 
-  Future<void> _openRoutine(String routineId, {bool edit = false}) async {
+  Future<void> _openRoutine(
+    String routineId, {
+    bool edit = false,
+    String? endedRow,
+  }) async {
     // Not two editors of one task with different text.
     // Waits only when there is something to ask: ⌘ with a click is heard
     // only by a page opened at once.
@@ -1141,10 +1147,24 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         onClosed: () {
           if (!mounted) return;
           _reload();
-          _choose(routineId);
+          if (endedRow == null) return _choose(routineId);
+          unawaited(_chooseEnded(routineId, endedRow));
         },
       ),
     );
+  }
+
+  /// Back from an ended task: on its row, or on the agenda's if it was taken
+  /// back there.
+  Future<void> _chooseEnded(String routineId, String row) async {
+    List<MatterTask> tasks;
+    try {
+      tasks = await ref.read(matterTasksProvider(_id).future);
+    } on Object {
+      tasks = const [];
+    }
+    if (tasks.any((t) => t.routine.id == routineId)) return _choose(routineId);
+    if (mounted) _scopeKey.currentState?.list.select(row);
   }
 
   Widget _taskRow(MatterTask t, MatterLink? link, {String matterTitle = ''}) {
@@ -1348,7 +1368,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             KeyRow(
               index: first + i,
               id: 'ended-${l.id}',
-              onOpen: () => _openRoutine(l.targetId),
+              onOpen: () => _openRoutine(l.targetId, endedRow: 'ended-${l.id}'),
               // Space takes a done one back, as it ticks an open one.
               onDone: known[l.targetId]?.resolved == null
                   ? null
@@ -1398,7 +1418,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       dense: true,
       enabled: !l.missing,
       onTap: l.kind == MatterLinkKind.routine && !l.missing
-          ? () => _openRoutine(l.targetId)
+          ? () => _openRoutine(l.targetId, endedRow: 'ended-${l.id}')
           : null,
       leading: tick == null
           ? Icon(

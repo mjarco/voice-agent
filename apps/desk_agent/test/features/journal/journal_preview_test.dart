@@ -32,4 +32,14 @@ void main() {
     expect(parts('\n \n'), isEmpty);
     expect(parts('a\n\n~~~\nb\n\nc'), [('a', 0), ('~~~\nb\n\nc', 0)]);
   });
+
+  test('a comment stays whole; code on one line opens no fence; a fence with '
+      'a language closes none', () {
+    expect(parts('<!-- a\n\nb -->\n\nc'), [('<!-- a\n\nb -->', 0), ('c', 0)]);
+    expect(parts('```kod```\n\nb'), [('```kod```', 0), ('b', 0)]);
+    expect(parts('```\na\n```dart\n\nb\n```\n\nc'), [
+      ('```\na\n```dart\n\nb\n```', 0),
+      ('c', 0),
+    ]);
+  });
 }

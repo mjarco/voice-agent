@@ -82,11 +82,7 @@ class _MaterialPickerState extends ConsumerState<_MaterialPicker> {
       for (final e in listing.valueOrNull?.entries ?? const <FileEntry>[])
         _line(joinTreePath(_folder, e.name), isDir: e.isDir, name: e.name),
     ].where(fits).toList();
-    final all = [
-      ...recent,
-      ...saved,
-      ...here,
-    ].where((l) => l.shown);
+    final all = [...recent, ...saved, ...here].where((l) => l.shown);
     return AlertDialog(
       key: const Key('material-picker'),
       title: const Text('Co położyć obok?'),

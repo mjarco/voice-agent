@@ -118,11 +118,15 @@ class JournalSidePanel extends ConsumerWidget {
     required this.week,
     required this.previewKey,
     required this.onClose,
+    required this.onResume,
   });
 
   final JournalWeek week;
   final GlobalKey<JournalPreviewState> previewKey;
   final VoidCallback onClose;
+
+  /// The keyboard back to the text.
+  final VoidCallback onResume;
 
   Future<void> _pick(BuildContext context, WidgetRef ref) async {
     final side = ref.read(journalSideProvider);
@@ -142,9 +146,17 @@ class JournalSidePanel extends ConsumerWidget {
     if (side.onMaterial) return openTreePath(context, ref, side.material!);
     // The page reads the file: what is not in it yet goes there first.
     await week.save();
-    if (context.mounted && week.hasFile && !week.dirty) {
-      openTreePath(context, ref, week.path);
+    // Written on during that save.
+    if (week.dirty && week.saveError == null) await week.save();
+    if (!context.mounted) return;
+    if (week.hasFile && !week.dirty) {
+      return openTreePath(context, ref, week.path);
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Pliku nie otwarto: ostatnie zmiany nie są zapisane.'),
+      ),
+    );
   }
 
   @override
@@ -198,11 +210,13 @@ class JournalSidePanel extends ConsumerWidget {
                       ? () => _openFile(context, ref, side)
                       : null,
                 ),
-                IconButton(
-                  key: const Key('journal-side-close'),
-                  tooltip: 'Zamknij panel (⌘\\)',
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: onClose,
+                TextFieldTapRegion(
+                  child: IconButton(
+                    key: const Key('journal-side-close'),
+                    tooltip: 'Zamknij panel (⌘\\)',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: onClose,
+                  ),
                 ),
               ],
             ),
@@ -243,6 +257,7 @@ class JournalSidePanel extends ConsumerWidget {
                   path: week.path,
                   controller: week.controller,
                   onOpenPath: (p) => openTreePath(context, ref, p),
+                  onResume: onResume,
                 ),
                 if (material == null)
                   Center(
@@ -287,13 +302,11 @@ class _Material extends StatelessWidget {
       key: const Key('journal-material'),
       primary: false,
       padding: const EdgeInsets.all(16),
-      child: SelectionArea(
-        child: FilePreview(
-          path: path,
-          entry: FileEntry(name: baseTreeName(path), isDir: false),
-          imageHeight: (box.maxHeight - 32).clamp(120, 1600),
-          whole: true,
-        ),
+      child: FilePreview(
+        path: path,
+        entry: FileEntry(name: baseTreeName(path), isDir: false),
+        imageHeight: (box.maxHeight - 32).clamp(120, 1600),
+        whole: true,
       ),
     ),
   );

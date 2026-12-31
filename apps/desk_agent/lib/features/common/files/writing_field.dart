@@ -50,36 +50,33 @@ class _WritingFieldState extends State<WritingField> {
       // Fills its room, so a click anywhere in it is a click in the text.
       final lines = room < line ? 1 : room ~/ line;
       final rest = (room - lines * line).clamp(0.0, line);
-      return Scrollbar(
+      return SingleChildScrollView(
         controller: _scroll,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          child: TextField(
-            key: widget.fieldKey,
-            readOnly: widget.readOnly,
-            controller: widget.controller,
-            focusNode: widget.focusNode,
-            minLines: lines,
-            maxLines: null,
-            keyboardType: TextInputType.multiline,
-            style: WritingField._style,
-            // The caret comes into sight with the free lines under it.
-            scrollPadding: EdgeInsets.only(top: line, bottom: free),
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              isDense: true,
-              contentPadding: EdgeInsets.fromLTRB(
-                edge,
-                edge,
-                edge,
-                edge + free + rest,
-              ),
-              hintText: widget.hintText,
-              hintMaxLines: 4,
+        child: TextField(
+          key: widget.fieldKey,
+          readOnly: widget.readOnly,
+          controller: widget.controller,
+          focusNode: widget.focusNode,
+          minLines: lines,
+          maxLines: null,
+          keyboardType: TextInputType.multiline,
+          style: WritingField._style,
+          // The caret comes into sight with the free lines under it.
+          scrollPadding: EdgeInsets.only(top: line, bottom: free),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            isDense: true,
+            contentPadding: EdgeInsets.fromLTRB(
+              edge,
+              edge,
+              edge,
+              edge + free + rest,
             ),
+            hintText: widget.hintText,
+            hintMaxLines: 4,
           ),
         ),
       );

@@ -316,13 +316,25 @@ class JournalWeek extends ChangeNotifier {
     _latestTimer ??= Timer(saveAtLeast, save);
   }
 
-  /// Saves now what is not saved yet (⌘S, and by itself after a pause).
+  /// The save going on, if one is.
+  Future<void>? _running;
+
+  /// Saves now what is not saved yet (⌘S, and by itself after a pause), what
+  /// was written during a save going on too.
   Future<void> save() async {
     _saveTimer?.cancel();
     _latestTimer?.cancel();
     _latestTimer = null;
+    while (_running != null) {
+      await _running;
+      // It is tried again by itself.
+      if (saveError != null) return;
+    }
     if (_gone || !loaded || conflict || resolving || !dirty) return;
-    if (saving) return _saveSoon();
+    await (_running = _save().whenComplete(() => _running = null));
+  }
+
+  Future<void> _save() async {
     final text = controller.text;
     final out = journalFileText(text, monday);
     if (out == _file || (out.isEmpty && _etag == null)) {

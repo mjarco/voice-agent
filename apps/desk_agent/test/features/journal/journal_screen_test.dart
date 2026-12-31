@@ -16,6 +16,7 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/before_quit.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/common/files/writing_field.dart';
 import 'package:desk_agent/features/journal/journal_preview.dart';
 import 'package:desk_agent/features/journal/journal_screen.dart';
@@ -35,6 +36,7 @@ class _Files extends FakeFilesRepository {
   /// A write reaches PA, its answer does not come back.
   bool loseAnswer = false;
   Completer<void>? holdRead;
+  Completer<void>? holdWrite;
 
   @override
   Future<FileContent> read(String path, {String? ifNoneMatch}) async {
@@ -61,6 +63,7 @@ class _Files extends FakeFilesRepository {
     required String etag,
   }) async {
     _reach();
+    await holdWrite?.future;
     final w = await super.replace(path, bytes, etag: etag);
     if (loseAnswer) throw const FilesUnavailableException('brak sieci');
     return w;
@@ -578,9 +581,7 @@ void main() {
   JournalPreviewState preview(WidgetTester t) =>
       t.state(find.byType(JournalPreview, skipOffstage: false));
   double scrolled(WidgetTester t, String key) => t
-      .widget<SingleChildScrollView>(
-        find.byKey(Key(key), skipOffstage: false),
-      )
+      .widget<SingleChildScrollView>(find.byKey(Key(key), skipOffstage: false))
       .controller!
       .offset;
   String long(int n) =>
@@ -702,9 +703,8 @@ void main() {
     expect(find.text('Pomiar 0.'), findsOneWidget);
     expect(find.text('Pomiar 79.', skipOffstage: false), findsOneWidget);
 
-    double place() => t
-        .getTopLeft(find.text('Pomiar 0.', skipOffstage: false))
-        .dy;
+    double place() =>
+        t.getTopLeft(find.text('Pomiar 0.', skipOffstage: false)).dy;
     await t.drag(
       find.byKey(const Key('journal-material')),
       const Offset(0, -200),
@@ -723,7 +723,10 @@ void main() {
     side();
     await t.pumpAndSettle();
     expect(find.byKey(const Key('journal-side')), findsNothing);
-    expect(t.getSize(find.byType(WritingField)).width, greaterThan(narrow * 1.9));
+    expect(
+      t.getSize(find.byType(WritingField)).width,
+      greaterThan(narrow * 1.9),
+    );
     side();
     await t.pumpAndSettle();
     expect(place(), held);
@@ -738,8 +741,9 @@ void main() {
     expect(find.text('Pomiar 0.'), findsOneWidget);
   });
 
-  testWidgets('a narrow window: the panel in the place of the text, and back',
-      (t) async {
+  testWidgets('a narrow window: the panel in the place of the text, and back', (
+    t,
+  ) async {
     final repo = _Files(files: {_w53: file});
     final c = await pump(t, repo);
     await type(t, ' dwa');
@@ -757,5 +761,101 @@ void main() {
     await type(t, ' trzy');
     expect(field(t).text, contains('raz dwa trzy'));
     await saved(t);
+  });
+
+  testWidgets('left during a save, the later words go out at once after it; '
+      'the file opens then', (t) async {
+    final repo = _Files(files: {_w53: file});
+    await pump(t, repo);
+    await type(t, ' dwa');
+    final hold = repo.holdWrite = Completer();
+    await t.tap(find.byKey(const Key('journal-side-open')));
+    await t.pump();
+    await type(t, ' trzy');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    expect(find.byType(FilePage), findsNothing);
+    repo.holdWrite = null;
+    hold.complete();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(repo.textOf(_w53), contains('raz dwa trzy'));
+    await t.pumpAndSettle();
+    expect(find.byType(FilePage), findsOneWidget);
+  });
+
+  testWidgets('"Wróć do pisania" gives the keyboard back; a click on the '
+      "scrollbar's track counts as a hand; another week is followed afresh; "
+      'a lower window keeps the caret in sight', (t) async {
+    final repo = _Files(
+      files: {
+        _w53: long(80),
+        _w52:
+            '# Dziennik, tydzień 52 (21–27 grudnia)\n\n## wtorek, 22 grudnia'
+            '\n\n${[for (var i = 0; i < 80; i++) 'Dawny $i.'].join('\n\n')}\n',
+      },
+    );
+    await pump(t, repo);
+    final end = scrolled(t, 'journal-preview');
+    // What a click on the track and the keys call.
+    unawaited(
+      t
+          .widget<SingleChildScrollView>(
+            find.byKey(const Key('journal-preview')),
+          )
+          .controller!
+          .position
+          .moveTo(end - 500, duration: const Duration(milliseconds: 100)),
+    );
+    await t.pumpAndSettle();
+    expect(scrolled(t, 'journal-preview'), lessThan(end));
+    expect(preview(t).follows, isFalse);
+
+    await t.tap(find.byKey(const Key('journal-follow')));
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<TextField>(find.byKey(const Key('journal-editor')))
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
+    expect(scrolled(t, 'journal-preview'), closeTo(end, 2));
+
+    t.view.physicalSize = const Size(1300, 600);
+    await t.pumpAndSettle();
+    expect(scrolled(t, 'journal-preview'), greaterThan(end + 200));
+
+    await t.sendEventToBinding(
+      PointerScrollEvent(
+        position: t.getCenter(find.byKey(const Key('journal-preview'))),
+        scrollDelta: const Offset(0, -700),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(preview(t).follows, isFalse);
+    await t.tap(find.byKey(const Key('journal-earlier')));
+    await t.pumpAndSettle();
+    expect(preview(t).follows, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('words after a name in brackets are no link definition', (
+    t,
+  ) async {
+    final repo = _Files(
+      files: {
+        _w53:
+            '$_title\n\n## wtorek, 29 grudnia\n\n'
+            '[Osoba]: powiedziała, że przyjdzie\n\n[inny] akapit\n',
+      },
+    );
+    await pump(t, repo);
+    expect(
+      find.descendant(
+        of: find.byType(JournalPreview),
+        matching: find.textContaining('że przyjdzie'),
+      ),
+      findsOneWidget,
+    );
   });
 }

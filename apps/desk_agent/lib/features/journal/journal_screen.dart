@@ -66,10 +66,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: _back,
-      onInactive: _saveNow,
-    );
+    _lifecycle = AppLifecycleListener(onResume: _back, onInactive: _saveNow);
     _waitForMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _open();
@@ -116,8 +113,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
   void _toggleSide() {
     if (_wide) return ref.read(journalSideProvider.notifier).toggle();
-    setState(() => _sideOver = !_sideOver);
-    if (_sideOver) _field.unfocus();
+    if (_sideOver) return _toField();
+    setState(() => _sideOver = true);
+    _field.unfocus();
   }
 
   /// A window left open over midnight writes under the new day.
@@ -269,15 +267,18 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               title: 'Dziennik',
               onRefresh: _reread,
               actions: [
-                IconButton(
-                  key: const Key('journal-side-toggle'),
-                  tooltip: 'Panel obok: podgląd albo materiał (⌘\\)',
-                  isSelected: _wide
-                      ? ref.watch(journalSideProvider.select((s) => s.open))
-                      : _sideOver,
-                  icon: const Icon(Icons.vertical_split_outlined),
-                  selectedIcon: const Icon(Icons.vertical_split),
-                  onPressed: _toggleSide,
+                // Part of the text field: a click does not take the keyboard.
+                TextFieldTapRegion(
+                  child: IconButton(
+                    key: const Key('journal-side-toggle'),
+                    tooltip: 'Panel obok: podgląd albo materiał (⌘\\)',
+                    isSelected: _wide
+                        ? ref.watch(journalSideProvider.select((s) => s.open))
+                        : _sideOver,
+                    icon: const Icon(Icons.vertical_split_outlined),
+                    selectedIcon: const Icon(Icons.vertical_split),
+                    onPressed: _toggleSide,
+                  ),
                 ),
               ],
             ),
@@ -347,6 +348,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         week: week,
         previewKey: _preview,
         onClose: _toggleSide,
+        onResume: _toField,
       ),
     );
     return Padding(
@@ -367,8 +369,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               sizing: StackFit.expand,
               children: [
                 ExcludeFocus(excluding: _sideOver, child: editor),
-                if (_sideMade)
-                  ExcludeFocus(excluding: !_sideOver, child: side),
+                if (_sideMade) ExcludeFocus(excluding: !_sideOver, child: side),
               ],
             );
           }
@@ -475,35 +476,44 @@ class _WeekBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconButton(
-                key: const Key('journal-earlier'),
-                tooltip: 'Tydzień wcześniej (Esc, potem ←)',
-                icon: const Icon(Icons.chevron_left),
-                onPressed: () => onStep(-1),
-              ),
-              Flexible(
-                child: Text(
-                  'Tydzień ${isoWeekOf(monday).week} · ${weekTitle(monday)}',
-                  key: const Key('journal-week'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+              Expanded(
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('journal-earlier'),
+                      tooltip: 'Tydzień wcześniej (Esc, potem ←)',
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => onStep(-1),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Tydzień ${isoWeekOf(monday).week} · ${weekTitle(monday)}',
+                        key: const Key('journal-week'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('journal-later'),
+                      tooltip: 'Tydzień później (→)',
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: onThisWeek == null ? null : () => onStep(1),
+                    ),
+                    if (onThisWeek != null)
+                      TextButton(
+                        key: const Key('journal-this-week'),
+                        onPressed: onThisWeek,
+                        child: const Text('Ten tydzień'),
+                      ),
+                  ],
                 ),
               ),
-              IconButton(
-                key: const Key('journal-later'),
-                tooltip: 'Tydzień później (→)',
-                icon: const Icon(Icons.chevron_right),
-                onPressed: onThisWeek == null ? null : () => onStep(1),
-              ),
-              if (onThisWeek != null)
-                TextButton(
-                  key: const Key('journal-this-week'),
-                  onPressed: onThisWeek,
-                  child: const Text('Ten tydzień'),
-                ),
               const SizedBox(width: 12),
-              Expanded(child: _SaveState(week)),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: _SaveState(week),
+              ),
             ],
           ),
           const SizedBox(height: 8),

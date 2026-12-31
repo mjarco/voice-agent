@@ -1179,9 +1179,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('matter-joined-l-r1')), findsOneWidget);
       expect(
-        find.text(
-          'poza agendą: wstrzymane, zakończone albo w archiwum',
-        ),
+        find.text('poza agendą: wstrzymane, zakończone albo w archiwum'),
         findsOneWidget,
       );
     });
@@ -1224,6 +1222,15 @@ void main() {
       expect(
         container.read(pageRequestProvider),
         isA<RoutinePageRequest>().having((r) => r.routineId, 'id', 'r1'),
+      );
+      (container.read(pageRequestProvider)! as RoutinePageRequest).onClosed!();
+      await t.pumpAndSettle();
+      expect(
+        t
+            .state<ShortcutScopeState>(find.byType(ShortcutScope).first)
+            .list
+            .cursorId,
+        'ended-l-r1',
       );
       await t.tap(find.byKey(const Key('matter-ended-undo-r1')));
       await t.pumpAndSettle();
