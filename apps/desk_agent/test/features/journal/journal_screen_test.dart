@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,10 @@ import 'package:desk_agent/config/token_store.dart';
 import 'package:desk_agent/core/before_quit.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:desk_agent/features/common/files/writing_field.dart';
+import 'package:desk_agent/features/journal/journal_preview.dart';
 import 'package:desk_agent/features/journal/journal_screen.dart';
+import 'package:desk_agent/features/journal/journal_side.dart';
 import 'package:desk_agent/features/journal/journal_week.dart';
 
 const _w53 = 'matters/dziennik/2026/2026-W53.md';
@@ -142,7 +146,7 @@ void main() {
     expect(repo.textOf(_w53), isNull, reason: 'nothing written, no file');
 
     await type(t, 'Był hydraulik.');
-    expect(state(t), 'Zapisuję…');
+    expect(state(t), 'Zapisze się za chwilę');
     await saved(t);
     expect(
       repo.textOf(_w53),
@@ -169,11 +173,12 @@ void main() {
       repo.textOf(_w53),
       '$_title\n\n## poniedziałek, 28 grudnia\n\na\n\n## wtorek, 29 grudnia\n\nb\n',
     );
-    expect(find.text('pn 28 •'), findsOneWidget);
-    expect(
-      t.widget<TextButton>(find.byKey(const Key('journal-day-2'))).onPressed,
-      isNull,
+    expect(find.byKey(const Key('journal-written-1')), findsOneWidget);
+    final ahead = find.descendant(
+      of: find.byKey(const Key('journal-day-2')),
+      matching: find.byType(InkWell),
     );
+    expect(t.widget<InkWell>(ahead).onTap, isNull);
   });
 
   testWidgets('earlier weeks and back; no week ahead', (t) async {
@@ -485,10 +490,10 @@ void main() {
     expect(prefs.getString(_draft), contains('aaaaa'));
     await type(t, 'KONIEC');
     await c.read(beforeQuitProvider).run();
-    expect(prefs.getString(_draft), contains('KONIEC'));
-    for (var i = 0; i < 180; i++) {
+    expect(repo.textOf(_w53), contains('KONIEC'));
+    for (var i = 0; i < 125; i++) {
       await type(t, 'b');
-      await t.pump(const Duration(milliseconds: 150));
+      await t.pump(const Duration(seconds: 1));
     }
     expect(repo.textOf(_w53), contains('KONIECbbb'));
     await saved(t);
@@ -566,5 +571,191 @@ void main() {
     await pump(t, repo);
     expect(find.byKey(const Key('journal-editor')), findsNothing);
     expect(find.textContaining('nie jest tekstem UTF-8'), findsOneWidget);
+  });
+
+  // ── The side panel and the writing (Z14) ─────────────────────────────────
+
+  JournalPreviewState preview(WidgetTester t) =>
+      t.state(find.byType(JournalPreview, skipOffstage: false));
+  double scrolled(WidgetTester t, String key) => t
+      .widget<SingleChildScrollView>(
+        find.byKey(Key(key), skipOffstage: false),
+      )
+      .controller!
+      .offset;
+  String long(int n) =>
+      '$_title\n\n## wtorek, 29 grudnia\n\n'
+      '${[for (var i = 0; i < n; i++) 'Akapit $i.'].join('\n\n')}\n';
+
+  testWidgets('saved 7 s after the last key or move of the caret, at once '
+      'when the field is left', (t) async {
+    final repo = _Files(files: {_w53: file});
+    await pump(t, repo);
+    await type(t, ' dwa');
+    await t.pump(const Duration(seconds: 5));
+    field(t).selection = const TextSelection.collapsed(offset: 3);
+    await t.pump(const Duration(seconds: 5));
+    expect(repo.textOf(_w53), isNot(contains('dwa')));
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(repo.textOf(_w53), contains('raz dwa'));
+
+    field(t).selection = TextSelection.collapsed(
+      offset: field(t).text.indexOf('dwa') + 3,
+    );
+    await type(t, ' trzy');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await t.pump();
+    await t.pump();
+    expect(repo.textOf(_w53), contains('dwa trzy'));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('three free lines stay under the line being written', (t) async {
+    final repo = _Files(files: {_w53: long(80)});
+    await pump(t, repo);
+    await type(t, '!');
+    await t.pumpAndSettle();
+    final editable = t.state<EditableTextState>(
+      find.descendant(
+        of: find.byKey(const Key('journal-editor')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final render = editable.renderEditable;
+    final caret = render.localToGlobal(
+      render.getLocalRectForCaret(field(t).selection.extent).bottomLeft,
+    );
+    final room = t.getRect(find.byType(WritingField));
+    expect(room.bottom - caret.dy, greaterThanOrEqualTo(3 * 18.2 - 1));
+    expect(room.bottom - caret.dy, lessThan(120));
+    expect(caret.dy, greaterThan(room.top));
+  });
+
+  testWidgets('the preview goes along with the writing, not once scrolled '
+      'away, and again when scrolled back or asked', (t) async {
+    final repo = _Files(files: {_w53: long(80)});
+    await pump(t, repo);
+    final end = scrolled(t, 'journal-preview');
+    expect(end, greaterThan(500), reason: 'it opens where the caret is');
+
+    final at = t.getCenter(find.byKey(const Key('journal-preview')));
+    Future<void> wheel(double dy) async {
+      await t.sendEventToBinding(
+        PointerScrollEvent(position: at, scrollDelta: Offset(0, dy)),
+      );
+      await t.pumpAndSettle();
+    }
+
+    await wheel(-600);
+    expect(preview(t).follows, isFalse);
+    final held = scrolled(t, 'journal-preview');
+    await type(t, '\n\nNowy akapit.');
+    await t.pumpAndSettle();
+    expect(scrolled(t, 'journal-preview'), held);
+
+    await wheel(5000);
+    expect(preview(t).follows, isTrue);
+    expect(find.byKey(const Key('journal-follow')), findsNothing);
+
+    await wheel(-600);
+    await t.tap(find.byKey(const Key('journal-follow')));
+    await t.pumpAndSettle();
+    expect(preview(t).follows, isTrue);
+    expect(scrolled(t, 'journal-preview'), greaterThan(held));
+
+    await wheel(-600);
+    await t.tap(find.byKey(const Key('journal-day-0')));
+    await t.pumpAndSettle();
+    expect(preview(t).follows, isTrue);
+    expect(scrolled(t, 'journal-preview'), lessThan(100));
+    await saved(t);
+  });
+
+  testWidgets('another file beside: chosen, kept, still while writing; the '
+      'panel closed and opened by its key', (t) async {
+    const note = 'matters/remont/pomiary.md';
+    final repo = _Files(
+      files: {
+        _w53: file,
+        note: [for (var i = 0; i < 80; i++) 'Pomiar $i.'].join('\n\n'),
+        'matters/remont/plan.pdf': 'x',
+      },
+    );
+    final c = await pump(t, repo);
+    await t.tap(find.text('Materiał'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('material-matters')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('material-matters/remont')));
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<ListTile>(
+            find.byKey(const Key('material-matters/remont/plan.pdf')),
+          )
+          .enabled,
+      isFalse,
+    );
+    await t.tap(find.byKey(const Key('material-$note')));
+    await t.pumpAndSettle();
+    expect(find.text('Pomiar 0.'), findsOneWidget);
+    expect(find.text('Pomiar 79.', skipOffstage: false), findsOneWidget);
+
+    double place() => t
+        .getTopLeft(find.text('Pomiar 0.', skipOffstage: false))
+        .dy;
+    await t.drag(
+      find.byKey(const Key('journal-material')),
+      const Offset(0, -200),
+      kind: PointerDeviceKind.trackpad,
+    );
+    await t.pumpAndSettle();
+    final held = place();
+    await t.tap(find.byKey(const Key('journal-editor')));
+    await type(t, 'pisz');
+    await t.pumpAndSettle();
+    expect(place(), held);
+
+    void side() =>
+        c.read(shortcutTargetsProvider).resolve((s) => s.scope.onSide)!();
+    final narrow = t.getSize(find.byType(WritingField)).width;
+    side();
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('journal-side')), findsNothing);
+    expect(t.getSize(find.byType(WritingField)).width, greaterThan(narrow * 1.9));
+    side();
+    await t.pumpAndSettle();
+    expect(place(), held);
+    await saved(t);
+
+    final kept = (await SharedPreferences.getInstance()).getString(
+      JournalSideController.prefsKey,
+    )!;
+    await t.pumpWidget(const SizedBox());
+    await pump(t, repo, prefs: {JournalSideController.prefsKey: kept});
+    expect(find.byKey(const Key('journal-material-name')), findsOneWidget);
+    expect(find.text('Pomiar 0.'), findsOneWidget);
+  });
+
+  testWidgets('a narrow window: the panel in the place of the text, and back',
+      (t) async {
+    final repo = _Files(files: {_w53: file});
+    final c = await pump(t, repo);
+    await type(t, ' dwa');
+    t.view.physicalSize = const Size(760, 900);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('journal-side')), findsNothing);
+    expect(field(t).text, contains('raz dwa'));
+    c.read(shortcutTargetsProvider).resolve((s) => s.scope.onSide)!();
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('journal-side')), findsOneWidget);
+    expect(find.byKey(const Key('journal-editor')), findsNothing);
+    await t.tap(find.byKey(const Key('journal-day-1')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('journal-editor')), findsOneWidget);
+    await type(t, ' trzy');
+    expect(field(t).text, contains('raz dwa trzy'));
+    await saved(t);
   });
 }
