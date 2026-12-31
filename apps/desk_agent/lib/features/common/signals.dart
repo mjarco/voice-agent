@@ -74,6 +74,7 @@ class SignalRow extends StatefulWidget {
   const SignalRow({
     super.key,
     required this.title,
+    this.titleLines,
     this.kind = '',
     this.color,
     this.icon,
@@ -89,6 +90,9 @@ class SignalRow extends StatefulWidget {
   });
 
   final String title;
+
+  /// The most lines of [title], in a row of a set height; null for all.
+  final int? titleLines;
 
   /// PA's word for the kind (`deadline`, `errand`, `idea`, `ongoing`).
   final String kind;
@@ -215,6 +219,8 @@ class _SignalRowState extends State<SignalRow> {
       children: [
         Text(
           widget.title,
+          maxLines: widget.titleLines,
+          overflow: widget.titleLines == null ? null : TextOverflow.ellipsis,
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15),
         ),
         if (widget.subtitle != null || steps != null)
