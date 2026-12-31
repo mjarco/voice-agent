@@ -137,6 +137,7 @@ final _search = FakePlaceSearch([
 Future<Widget> _host({
   required String? apiBaseUrl,
   required PlacesRepository repo,
+  List<List<String>> toBuy = const [],
 }) async {
   SharedPreferences.setMockInitialValues(
       apiBaseUrl == null ? {} : {'pa_api_base_url': apiBaseUrl});
@@ -151,6 +152,7 @@ Future<Widget> _host({
       placesMapTilesProvider.overrideWithValue(false),
       placesClockProvider.overrideWithValue(() => _now),
       placeSearchProvider.overrideWithValue(_search),
+      placesToBuyProvider.overrideWith((ref) async => toBuy),
     ],
     child: const MaterialApp(home: Scaffold(body: PlacesScreen())),
   );
@@ -424,6 +426,62 @@ void main() {
       expect(find.text('Nowe miejsce'), findsOneWidget);
       expect(_field(t, 'place-lat'), '52.25');
       expect(_field(t, 'place-lon'), '21.1');
+    });
+  });
+
+  group('the list beside the form (Z13)', () {
+    testWidgets('things to buy are counted once at the places that sell them',
+        (t) async {
+      await _wide(t);
+      await t.pumpWidget(await _host(
+        apiBaseUrl: 'http://host:8898/api/v1',
+        repo: FakePlacesRepository(places: _places, storeTypes: _storeTypes),
+        toBuy: const [
+          ['spozywczy', 'drugstore'],
+          ['spozywczy'],
+          ['drugstore'],
+        ],
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('2 rzeczy na liście'), findsOneWidget);
+      expect(find.byKey(const Key('place-to-buy-p1')), findsNothing);
+    });
+
+    testWidgets('another place opens from the list; typed text is asked about '
+        'first', (t) async {
+      await _open(t);
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      // Nothing typed: no question.
+      await t.tap(find.byKey(const Key('place-row-p2')));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Biedronka obok');
+
+      await t.enterText(find.byKey(const Key('place-name')), 'Nowa nazwa');
+      await t.pump();
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      expect(find.text('Porzucić zmiany?'), findsOneWidget);
+      await t.tap(find.text('Wróć'));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Nowa nazwa');
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('place-leave-confirm')));
+      await t.pumpAndSettle();
+      expect(_field(t, 'place-name'), 'Dom');
+    });
+
+    testWidgets('a narrow window shows the form alone and keeps what is typed',
+        (t) async {
+      await _open(t);
+      await t.tap(find.byKey(const Key('place-row-p1')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('place-name')), 'Dom letni');
+      t.view.physicalSize = const Size(900, 900);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('place-row-p1')), findsNothing);
+      expect(_field(t, 'place-name'), 'Dom letni');
     });
   });
 }

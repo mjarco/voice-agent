@@ -90,6 +90,19 @@ class PlaceDraft {
 
   bool get isNew => original == null;
 
+  /// Something typed or picked would be lost: a saved place differs from
+  /// PA's, a new one has more than its point.
+  bool get isDirty {
+    final o = original;
+    final was = o == null ? null : PlaceDraft.of(o);
+    return name.trim() != (was?.name ?? '') ||
+        tagsText.trim() != (was?.tagsText ?? '') ||
+        radiusText.trim() != (was?.radiusText ?? '${Place.defaultRadiusM}') ||
+        storeTypes.length != (was?.storeTypes.length ?? 0) ||
+        !storeTypes.containsAll(was?.storeTypes ?? const {}) ||
+        (was != null && (latText != was.latText || lonText != was.lonText));
+  }
+
   double? get latitude {
     final v = parseDecimal(latText);
     return v != null && v >= -90 && v <= 90 ? v : null;
