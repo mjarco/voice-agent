@@ -112,6 +112,7 @@ class DeskCommands {
       DeskCommand.refresh => _targets.resolve((s) => s.scope.onRefresh) != null,
       DeskCommand.favourite =>
         _targets.resolve((s) => s.scope.onFavourite) != null,
+      DeskCommand.side => _targets.resolve((s) => s.scope.onSide) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       // Selected text (the focus in its selection area) copies itself.
       DeskCommand.copyItem =>
@@ -337,6 +338,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onStep)?.call(1);
       case DeskCommand.favourite:
         _targets.resolve((s) => s.scope.onFavourite)?.call();
+      case DeskCommand.side:
+        _targets.resolve((s) => s.scope.onSide)?.call();
       case DeskCommand.back:
         goBack(_ref);
       case DeskCommand.forward:
@@ -494,6 +497,8 @@ class DeskCommands {
           )
           case final label?)
         (keys(DeskCommand.favourite), label),
+      if (_targets.resolve((s) => s.scope.onSide) != null)
+        (keys(DeskCommand.side), 'Panel obok: pokaż albo schowaj'),
       if (_targets.resolve((s) => s.scope.onStep) != null)
         ('← →', 'Wcześniej, później'),
       if (list != null) ...[

@@ -44,15 +44,20 @@ final matterDetailProvider = FutureProvider.autoDispose
       return ref.watch(mattersRepositoryProvider).fetchMatter(id);
     });
 
+/// The active tasks and routines of a matter, the ended ones too: a done task
+/// says so and can be taken back (Z15). What is read again after a write.
+final matterRoutinesProvider = FutureProvider.autoDispose
+    .family<List<Routine>, String>((ref, id) {
+      ref.watch(progressChangesProvider);
+      watchAreas(ref, [PaArea.matters, PaArea.commitments]);
+      return ref.watch(mattersRepositoryProvider).fetchTasks(id);
+    });
+
 /// A matter's agenda (personal-agent's ADR-API-126): its open tasks, overdue
 /// first, someday last.
 final matterTasksProvider = FutureProvider.autoDispose
     .family<List<MatterTask>, String>((ref, id) async {
-      ref.watch(progressChangesProvider);
-      watchAreas(ref, [PaArea.matters, PaArea.commitments]);
-      final routines = await ref
-          .watch(mattersRepositoryProvider)
-          .fetchTasks(id);
+      final routines = await ref.watch(matterRoutinesProvider(id).future);
       final today = ref.watch(mattersClockProvider)();
       return [
         for (final r in routines)

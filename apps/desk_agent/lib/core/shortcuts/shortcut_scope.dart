@@ -26,6 +26,7 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onStep,
     this.onFavourite,
     this.favouriteLabel,
+    this.onSide,
     this.stopAnswer,
     this.lastAnswer,
     this.newLabel,
@@ -82,6 +83,9 @@ class ShortcutScope extends ConsumerStatefulWidget {
   /// What ⌘D does here now, for ⌘/ and ⌘K: "Dodaj do ulubionych" or
   /// "Usuń z ulubionych".
   final String? favouriteLabel;
+
+  /// ⌘\: the panel beside the text, shown or hidden (Z14).
+  final VoidCallback? onSide;
 
   /// Esc, first: stops an answer being written; true when there was one.
   final bool Function()? stopAnswer;

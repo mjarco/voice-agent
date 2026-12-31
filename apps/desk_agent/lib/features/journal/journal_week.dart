@@ -47,8 +47,8 @@ final journalWeekProvider =
               : ({...all}..remove(monday));
         },
       );
-      quit.add(week.keepDraft);
-      ref.onDispose(() => quit.remove(week.keepDraft));
+      quit.add(week.beforeQuit);
+      ref.onDispose(() => quit.remove(week.beforeQuit));
       return week;
     });
 
@@ -71,8 +71,9 @@ Future<List<DateTime>> journalDrafts(String address) async {
   }
 }
 
-/// One week's file and its text (Z6.1). It saves by itself a second after the
-/// last key. Until the save lands, the text is also kept in this Mac's
+/// One week's file and its text (Z6.1). It saves by itself once nothing was
+/// typed or moved for [saveAfter] (Z14; the owner's "np. 7s bez interakcji"),
+/// and at once when the page or the window is left. Until the save lands, the text is also kept in this Mac's
 /// preferences, so quitting or a lost network loses nothing: the next opening
 /// brings it back and saves it. A file changed elsewhere meanwhile is never
 /// overwritten: [conflict] asks what to do.
@@ -91,10 +92,10 @@ class JournalWeek extends ChangeNotifier {
     controller.addListener(_edited);
   }
 
-  static const saveAfter = Duration(seconds: 1);
+  static const saveAfter = Duration(seconds: 7);
 
   /// Writing without a pause is saved this often all the same.
-  static const saveAtLeast = Duration(seconds: 30);
+  static const saveAtLeast = Duration(minutes: 2);
   static const draftEvery = Duration(milliseconds: 200);
   static const retryAfter = Duration(seconds: 15);
 
@@ -120,6 +121,7 @@ class JournalWeek extends ChangeNotifier {
   /// empty heading added.
   String _clean = '';
   String _seen = '';
+  TextSelection? _seenAt;
 
   /// Texts sent whose answer never came: the file holding one of them was
   /// written from here, not elsewhere.
@@ -278,8 +280,16 @@ class JournalWeek extends ChangeNotifier {
   }
 
   void _edited() {
-    // The controller also tells of the caret moving.
-    if (controller.text == _seen) return;
+    final at = controller.selection;
+    final moved = at != _seenAt;
+    _seenAt = at;
+    if (controller.text == _seen) {
+      // Only the caret moved: the owner is still at it.
+      if (moved && (_saveTimer?.isActive ?? false) && saveError == null) {
+        _saveSoon();
+      }
+      return;
+    }
     _seen = controller.text;
     editedAt = _clock();
     if (!dirty && !saving) {
@@ -306,13 +316,25 @@ class JournalWeek extends ChangeNotifier {
     _latestTimer ??= Timer(saveAtLeast, save);
   }
 
-  /// Saves now what is not saved yet (⌘S, and by itself after a pause).
+  /// The save going on, if one is.
+  Future<void>? _running;
+
+  /// Saves now what is not saved yet (⌘S, and by itself after a pause), what
+  /// was written during a save going on too.
   Future<void> save() async {
     _saveTimer?.cancel();
     _latestTimer?.cancel();
     _latestTimer = null;
+    while (_running != null) {
+      await _running;
+      // It is tried again by itself.
+      if (saveError != null) return;
+    }
     if (_gone || !loaded || conflict || resolving || !dirty) return;
-    if (saving) return _saveSoon();
+    await (_running = _save().whenComplete(() => _running = null));
+  }
+
+  Future<void> _save() async {
     final text = controller.text;
     final out = journalFileText(text, monday);
     if (out == _file || (out.isEmpty && _etag == null)) {
@@ -462,7 +484,13 @@ class JournalWeek extends ChangeNotifier {
     }
   }
 
-  /// Keeps the text not saved yet on this Mac; also just before a quit.
+  /// The text is kept here first: the save may not make it before the quit.
+  Future<void> beforeQuit() async {
+    await keepDraft();
+    await save();
+  }
+
+  /// Keeps the text not saved yet on this Mac.
   Future<void> keepDraft() async {
     _draftTimer?.cancel();
     _draftTimer = null;

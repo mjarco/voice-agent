@@ -1179,11 +1179,63 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('matter-joined-l-r1')), findsOneWidget);
       expect(
-        find.text(
-          'poza agendą: zrobione, wstrzymane, zakończone albo w archiwum',
-        ),
+        find.text('poza agendą: wstrzymane, zakończone albo w archiwum'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a done task is taken back by its tick and opens by a click '
+        '(Z15)', (t) async {
+      await _wide(t);
+      final repo = _repo()
+        ..tasks['m1'] = [
+          Routine.fromMap({
+            'id': 'r1',
+            'name': 'Zadzwonić do hydraulika',
+            'kind': 'someday',
+            'status': 'active',
+            'ended': true,
+            'resolved': {
+              'id': 'o1',
+              'routine_id': 'r1',
+              'scheduled_for': '2026-11-20',
+              'status': 'done',
+              'created_at': '2026-11-20T10:00:00Z',
+              'updated_at': '2026-11-20T10:00:00Z',
+            },
+            'created_at': '2026-11-01T10:00:00Z',
+            'updated_at': '2026-11-01T10:00:00Z',
+          }),
+        ];
+      await t.pumpWidget(
+        await _host(repo, home: const MatterPage(matterId: 'm1')),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('zrobione 2026-11-20'), findsOneWidget);
+      expect(find.byKey(const Key('matter-task-r1')), findsNothing);
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(MatterPage)),
+      );
+      await t.ensureVisible(find.byKey(const Key('matter-joined-l-r1')));
+      await t.tap(find.text('zrobione 2026-11-20'));
+      await t.pumpAndSettle();
+      expect(
+        container.read(pageRequestProvider),
+        isA<RoutinePageRequest>().having((r) => r.routineId, 'id', 'r1'),
+      );
+      (container.read(pageRequestProvider)! as RoutinePageRequest).onClosed!();
+      await t.pumpAndSettle();
+      expect(
+        t
+            .state<ShortcutScopeState>(find.byType(ShortcutScope).first)
+            .list
+            .cursorId,
+        'ended-l-r1',
+      );
+      await t.tap(find.byKey(const Key('matter-ended-undo-r1')));
+      await t.pumpAndSettle();
+      expect(repo.calls, contains('unresolve r1 -'));
+      expect(find.textContaining('Znów do zrobienia'), findsOneWidget);
     });
 
     testWidgets('a pin is unlinked after a yes', (t) async {

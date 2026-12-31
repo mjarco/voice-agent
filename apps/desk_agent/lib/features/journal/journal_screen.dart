@@ -8,15 +8,19 @@ import 'package:pa_core/features/files/domain/file_writes.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/day_words.dart';
+import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
-import 'package:desk_agent/features/common/files/file_pages.dart';
-import 'package:desk_agent/features/common/files/tree_markdown.dart';
+import 'package:desk_agent/features/common/files/writing_field.dart';
 import 'package:desk_agent/features/common/section_view.dart';
+import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/journal/journal_preview.dart';
+import 'package:desk_agent/features/journal/journal_side.dart';
 import 'package:desk_agent/features/journal/journal_text.dart';
 import 'package:desk_agent/features/journal/journal_week.dart';
 
 /// Dziennik (Z6.1): this week's file with the caret under today's heading,
-/// saved by itself; earlier weeks by ‹ › or ← →, a day by its button.
+/// saved by itself; earlier weeks by ‹ › or ← →, a day by its tile. Beside it
+/// a panel with the preview or another file (Z14).
 class JournalScreen extends ConsumerStatefulWidget {
   const JournalScreen({super.key, this.onOpenSettings});
 
@@ -27,8 +31,23 @@ class JournalScreen extends ConsumerStatefulWidget {
 }
 
 class _JournalScreenState extends ConsumerState<JournalScreen> {
-  var _field = FocusNode(debugLabel: 'journal');
+  late var _field = _newField();
   String? _editor;
+
+  /// The two halves move whole between a wide window and a narrow one.
+  final _writing = GlobalKey();
+  final _beside = GlobalKey();
+  final _preview = GlobalKey<JournalPreviewState>();
+
+  /// In a narrow window the panel stands in the text's place, when asked for.
+  bool _wide = true;
+  bool _sideOver = false;
+
+  /// The panel was open once: closed, it keeps where it was scrolled.
+  bool _sideMade = false;
+
+  /// What the field shows, for saving when the page goes.
+  JournalWeek? _shown;
   late final AppLifecycleListener _lifecycle;
   Timer? _midnight;
 
@@ -47,7 +66,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _back);
+    _lifecycle = AppLifecycleListener(onResume: _back, onInactive: _saveNow);
     _waitForMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _open();
@@ -57,10 +76,46 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
   @override
   void dispose() {
+    // After the frame: a save tells its listeners.
+    final week = _shown;
+    if (week != null && week.dirty) scheduleMicrotask(week.save);
     _lifecycle.dispose();
     _midnight?.cancel();
     _field.dispose();
     super.dispose();
+  }
+
+  /// The owner left the text: it is not kept waiting (Z14).
+  void _saveNow() {
+    final week = _shown;
+    if (week != null && week.loaded && week.dirty && week.saveError == null) {
+      unawaited(week.save());
+    }
+  }
+
+  FocusNode _newField() {
+    final node = FocusNode(debugLabel: 'journal');
+    node.addListener(() {
+      if (mounted && node == _field && !node.hasFocus) _saveNow();
+    });
+    return node;
+  }
+
+  /// To the text, from wherever the owner is; the panel over it gives way.
+  void _toField() {
+    if (_sideOver) setState(() => _sideOver = false);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _field.requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
+  void _toggleSide() {
+    if (_wide) return ref.read(journalSideProvider.notifier).toggle();
+    if (_sideOver) return _toField();
+    setState(() => _sideOver = true);
+    _field.unfocus();
   }
 
   /// A window left open over midnight writes under the new day.
@@ -151,7 +206,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     if (first) return;
     final old = _field;
     final focused = old.hasFocus;
-    _field = FocusNode(debugLabel: 'journal');
+    _field = _newField();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (focused && mounted) _field.requestFocus();
       old.dispose();
@@ -163,6 +218,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   void _show(DateTime monday) {
     final current = mondayOf(_today);
     if (monday.isAfter(current)) return;
+    _saveNow();
     setState(() => _picked = monday == current ? null : monday);
     // An earlier week opens for reading: ← and → go on.
     if (_picked != null) _field.unfocus();
@@ -186,7 +242,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       areaTicksProvider.select((t) => AreaTicks.sumOf(t, [PaArea.files])),
       (_, _) => unawaited(_reread()),
     );
+    // Another section: this one may stay in the tree.
+    ref.listen(selectedSectionProvider, (_, _) => _saveNow());
     final week = ref.watch(journalWeekProvider(_monday));
+    _shown = week;
     final editor = '${week.path}#${week.version}';
     _renewField(editor);
     final unsaved = [
@@ -194,8 +253,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     ]..sort();
     return ShortcutScope(
       onRefresh: _reread,
-      onFocusField: () => _field.requestFocus(),
+      onFocusField: _toField,
       onStep: _step,
+      onSide: _toggleSide,
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): week.save,
@@ -206,7 +266,21 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             SectionHeader(
               title: 'Dziennik',
               onRefresh: _reread,
-              actions: [_SaveState(week)],
+              actions: [
+                // Part of the text field: a click does not take the keyboard.
+                TextFieldTapRegion(
+                  child: IconButton(
+                    key: const Key('journal-side-toggle'),
+                    tooltip: 'Panel obok: podgląd albo materiał (⌘\\)',
+                    isSelected: _wide
+                        ? ref.watch(journalSideProvider.select((s) => s.open))
+                        : _sideOver,
+                    icon: const Icon(Icons.vertical_split_outlined),
+                    selectedIcon: const Icon(Icons.vertical_split),
+                    onPressed: _toggleSide,
+                  ),
+                ),
+              ],
             ),
             const Divider(height: 1),
             _WeekBar(
@@ -215,7 +289,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               onStep: _step,
               onDay: (day) {
                 week.goTo(day);
-                _field.requestFocus();
+                _preview.currentState?.resume();
+                _toField();
               },
               onThisWeek: _picked == null
                   ? null
@@ -249,49 +324,80 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           ? const Center(child: CircularProgressIndicator())
           : SectionError(message: filesErrorText(e), onRetry: _open);
     }
-    final editor = Padding(
-      key: ValueKey(_editor),
-      padding: const EdgeInsets.all(16),
-      child: TextField(
-        key: const Key('journal-editor'),
-        readOnly: week.resolving,
-        controller: week.controller,
-        focusNode: _field,
-        expands: true,
-        maxLines: null,
-        textAlignVertical: TextAlignVertical.top,
-        style: const TextStyle(fontFamily: 'Menlo', fontSize: 13, height: 1.4),
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
+    final editor = KeyedSubtree(
+      key: _writing,
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: WritingField(
+          key: ValueKey(_editor),
+          fieldKey: const Key('journal-editor'),
+          readOnly: week.resolving,
+          controller: week.controller,
+          focusNode: _field,
           hintText: _picked == null
               ? null
               : 'Nic nie zapisano w tym tygodniu. Wybierz dzień, żeby dopisać.',
         ),
       ),
     );
-    final view = ListView(
-      key: const Key('journal-preview'),
-      padding: const EdgeInsets.all(16),
-      children: [
-        TreeMarkdown(
-          path: week.path,
-          text: week.controller.text,
-          onOpenPath: (p) => openTreePath(context, ref, p),
-        ),
-      ],
+    final open = ref.watch(journalSideProvider.select((s) => s.open));
+    final side = KeyedSubtree(
+      key: _beside,
+      child: JournalSidePanel(
+        week: week,
+        previewKey: _preview,
+        onClose: _toggleSide,
+        onResume: _toField,
+      ),
     );
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth >= 900
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 852;
+          if (wide != _wide) {
+            // The header's button shows which of the two it moves.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) setState(() => _wide = wide);
+            });
+          }
+          _sideMade = _sideMade || (wide ? open : _sideOver);
+          if (!wide) {
+            return IndexedStack(
+              index: _sideOver ? 1 : 0,
+              sizing: StackFit.expand,
               children: [
-                Expanded(child: editor),
-                const VerticalDivider(width: 1),
-                Expanded(child: view),
+                ExcludeFocus(excluding: _sideOver, child: editor),
+                if (_sideMade) ExcludeFocus(excluding: !_sideOver, child: side),
               ],
-            )
-          // A narrow window is for writing.
-          : editor,
+            );
+          }
+          final half = (box.maxWidth - 12) / 2;
+          return Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: open ? half : box.maxWidth,
+                child: editor,
+              ),
+              if (_sideMade)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: half,
+                  child: Offstage(
+                    offstage: !open,
+                    child: ExcludeFocus(excluding: !open, child: side),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -312,33 +418,34 @@ class _SaveState extends StatelessWidget {
         ? 'Nie zapisano: ${filesErrorText(error)}'
         : week.conflict
         ? 'Nie zapisano'
-        : week.saving || week.dirty
+        : week.saving
         ? 'Zapisuję…'
+        : week.dirty
+        ? 'Zapisze się za chwilę'
         : week.hasFile
         ? 'Zapisano'
         : '';
-    return Flexible(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Text(
-          text,
-          key: const Key('journal-state'),
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: error != null || week.conflict
-                ? theme.colorScheme.error
-                : theme.colorScheme.outline,
-          ),
-        ),
+    return Text(
+      text,
+      key: const Key('journal-state'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.end,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: error != null || week.conflict
+            ? theme.colorScheme.error
+            : text == 'Zapisano'
+            ? toneColors(context, SignalTone.moved)?.ink
+            : theme.colorScheme.onSurfaceVariant,
       ),
     );
   }
 }
 
-const _short = ['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'nd'];
+const _short = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'];
 
-/// ‹ › and the week, and a button per day: bold today, marked when the day
-/// has an entry, off for a day ahead.
+/// ‹ the week › and whether it is saved, and a tile per day: today framed, a
+/// dot when the day has an entry, off for a day ahead.
 class _WeekBar extends StatelessWidget {
   const _WeekBar({
     required this.week,
@@ -364,52 +471,151 @@ class _WeekBar extends StatelessWidget {
         if (text.substring(d.body, d.end).trim().isNotEmpty) d.day,
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+      child: Column(
         children: [
-          IconButton(
-            key: const Key('journal-earlier'),
-            tooltip: 'Tydzień wcześniej (Esc, potem ←)',
-            icon: const Icon(Icons.chevron_left),
-            onPressed: () => onStep(-1),
-          ),
-          IconButton(
-            key: const Key('journal-later'),
-            tooltip: 'Tydzień później (→)',
-            icon: const Icon(Icons.chevron_right),
-            onPressed: onThisWeek == null ? null : () => onStep(1),
-          ),
-          Text(
-            'Tydzień ${isoWeekOf(monday).week} · ${weekTitle(monday)}',
-            key: const Key('journal-week'),
-            style: theme.textTheme.titleSmall,
-          ),
-          const SizedBox(width: 8),
-          for (var i = 0; i < 7; i++)
-            if (dayAfter(monday, i) case final day)
-              TextButton(
-                key: Key('journal-day-$i'),
-                onPressed: !week.loaded || day.isAfter(today)
-                    ? null
-                    : () => onDay(day),
-                child: Text(
-                  '${_short[i]} ${day.day}'
-                  '${written.contains(day) ? ' •' : ''}',
-                  style: day == today
-                      ? const TextStyle(fontWeight: FontWeight.bold)
-                      : null,
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('journal-earlier'),
+                      tooltip: 'Tydzień wcześniej (Esc, potem ←)',
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => onStep(-1),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Tydzień ${isoWeekOf(monday).week} · ${weekTitle(monday)}',
+                        key: const Key('journal-week'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('journal-later'),
+                      tooltip: 'Tydzień później (→)',
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: onThisWeek == null ? null : () => onStep(1),
+                    ),
+                    if (onThisWeek != null)
+                      TextButton(
+                        key: const Key('journal-this-week'),
+                        onPressed: onThisWeek,
+                        child: const Text('Ten tydzień'),
+                      ),
+                  ],
                 ),
               ),
-          if (onThisWeek != null)
-            TextButton(
-              key: const Key('journal-this-week'),
-              onPressed: onThisWeek,
-              child: const Text('Ten tydzień'),
-            ),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: _SaveState(week),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                if (dayAfter(monday, i) case final day)
+                  Expanded(
+                    child: _DayTile(
+                      key: Key('journal-day-$i'),
+                      name: _short[i],
+                      day: day,
+                      today: day == today,
+                      written: written.contains(day),
+                      onTap: !week.loaded || day.isAfter(today)
+                          ? null
+                          : () => onDay(day),
+                    ),
+                  ),
+              ],
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _DayTile extends StatelessWidget {
+  const _DayTile({
+    super.key,
+    required this.name,
+    required this.day,
+    required this.today,
+    required this.written,
+    required this.onTap,
+  });
+
+  final String name;
+  final DateTime day;
+  final bool today;
+  final bool written;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label:
+          '${weekdays[day.weekday - 1]} ${dayMonth(day)}'
+          '${today ? ', dziś' : ''}${written ? ', jest wpis' : ''}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Opacity(
+        opacity: onTap == null ? 0.45 : 1,
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: today
+                ? BorderSide(color: theme.colorScheme.primary, width: 2)
+                : BorderSide.none,
+          ),
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    style: theme.textTheme.bodySmall?.copyWith(color: quiet),
+                  ),
+                  Text(
+                    '${day.day}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    key: written ? Key('journal-written-${day.weekday}') : null,
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: written
+                          ? toneColors(context, SignalTone.moved)?.ink
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
