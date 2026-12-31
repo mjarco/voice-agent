@@ -79,4 +79,30 @@ void main() {
     await t.pumpAndSettle();
     expect(settings.saves.single, 'diet groups=null prompt=Liczę białko, nie kalorie.');
   });
+
+  testWidgets('two columns; what is typed stays when the window turns narrow',
+      (t) async {
+    t.view.physicalSize = const Size(1100, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final service = DeskConfigService(
+      prefs: await SharedPreferences.getInstance(),
+      tokenStore: InMemoryTokenStore(),
+    );
+    await t.pumpWidget(ProviderScope(
+      overrides: [deskConfigServiceProvider.overrideWithValue(service)],
+      child: const MaterialApp(home: SettingsScreen()),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('brak adresu'), findsOneWidget);
+    final field = find.byType(TextField).first;
+    double left(String key) => t.getTopLeft(find.byKey(Key(key))).dx;
+    expect(left('settings-chat-day'), greaterThan(500));
+    await t.enterText(field, 'http://host');
+    t.view.physicalSize = const Size(700, 900);
+    await t.pumpAndSettle();
+    expect(left('settings-chat-day'), lessThan(100));
+    expect(find.text('http://host'), findsOneWidget);
+  });
 }

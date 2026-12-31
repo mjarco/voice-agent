@@ -67,4 +67,66 @@ void main() {
     );
     expect(mic.onPressed, isNull);
   });
+
+  testWidgets('what comes next and the small signs fit the window, also with '
+      'large text', (tester) async {
+    tester.view.physicalSize = const Size(380, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final scale in [1.0, 1.6]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(scale),
+          overrides: [
+            todayClockProvider.overrideWithValue(
+              () => DateTime(2026, 12, 22, 10, 10),
+            ),
+            todayRepositoryProvider.overrideWithValue(
+              FakeTodayRepository(
+                TodayView.fromMap({
+                  'day': '2026-12-22',
+                  'agenda': {
+                    'tasks_overdue': 2,
+                    'items': [
+                      {'kind': 'event', 'title': 'Poranek', 'time': '08:00'},
+                      {'kind': 'event', 'title': 'Spotkanie', 'time': '15:00'},
+                      {
+                        'kind': 'task',
+                        'title': 'Hydraulik do pieca',
+                        'time': '11:00',
+                      },
+                      {'kind': 'task', 'title': 'Trzecie'},
+                    ],
+                  },
+                  'shopping': {'to_buy': 8},
+                  'food': {
+                    'has_target': true,
+                    'left_kcal': 640,
+                    'line': 'Zostało 640 kcal.',
+                  },
+                }),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: MediaQuery.withClampedTextScaling(
+              minScaleFactor: scale,
+              child: const MenuBarPopover(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dziś, wtorek 22 grudnia'), findsOneWidget);
+      expect(find.text('za 50 min'), findsOneWidget);
+      expect(find.text('15:00'), findsOneWidget);
+      expect(find.text('Poranek'), findsNothing);
+      expect(find.text('Trzecie'), findsNothing);
+      expect(find.text('2 zaległe'), findsOneWidget);
+      expect(find.text('640 kcal'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
+      expect(find.byTooltip('Otwórz pełny widok'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }
