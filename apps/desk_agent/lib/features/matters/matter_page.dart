@@ -959,7 +959,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
 
   Future<void> _openRoutine(String routineId, {bool edit = false}) async {
     // Not two editors of one task with different text.
-    if (!await _settledFor(routineId)) return;
+    // Waits only when there is something to ask: ⌘ with a click is heard
+    // only by a page opened at once.
+    if (_unsaved && !await _settledFor(routineId)) return;
     requestPage(
       ref,
       RoutinePageRequest(
