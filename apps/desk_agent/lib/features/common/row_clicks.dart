@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 
 /// How long the cursor stays on a row before what it names is read beside
@@ -12,7 +13,7 @@ class RowClicks {
   (String, DateTime)? _last;
 
   bool opens(String id) {
-    final now = DateTime.now();
+    final now = clock.now();
     final last = _last;
     final keys = HardwareKeyboard.instance.logicalKeysPressed;
     final opens =

@@ -12,7 +12,6 @@ import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/core/text_size.dart';
-import 'package:desk_agent/features/agenda/agenda_screen.dart';
 import 'package:desk_agent/features/settings/settings_screen.dart';
 import 'package:desk_agent/features/today/today_screen.dart';
 import 'package:desk_agent/main.dart';
@@ -234,19 +233,20 @@ void main() {
     );
   });
 
-  testWidgets('⌘[ to another section waits for an unsaved edit', (tester) async {
-    await pumpApp(tester);
-    await press(tester, LogicalKeyboardKey.digit2, meta: true);
-    final agenda = find.byType(AgendaScreen).hitTestable();
-    expect(agenda, findsOneWidget);
-    final container = ProviderScope.containerOf(tester.element(agenda));
-    container.read(unsavedEditsProvider.notifier).state = {'f': 'miejsce'};
+  testWidgets('⌘[ to another section waits for an unsaved edit', (
+    tester,
+  ) async {
+    final tab = activeTabContainer(await pumpApp(tester));
+    DeskSection shown() => tab.read(selectedSectionProvider);
+    await press(tester, LogicalKeyboardKey.digit3, meta: true);
+    expect(shown(), DeskSection.sprawy);
+    tab.read(unsavedEditsProvider.notifier).state = {'f': 'miejsce'};
     await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
-    expect(agenda, findsOneWidget);
+    expect(shown(), DeskSection.sprawy);
     expect(find.textContaining('edycję: miejsce'), findsOneWidget);
-    container.read(unsavedEditsProvider.notifier).state = const {};
+    tab.read(unsavedEditsProvider.notifier).state = const {};
     await press(tester, LogicalKeyboardKey.bracketLeft, meta: true);
-    expect(agenda, findsNothing);
+    expect(shown(), DeskSection.dzis);
   });
 
   testWidgets('Esc stops an answer first, then leaves the field, then goes '
