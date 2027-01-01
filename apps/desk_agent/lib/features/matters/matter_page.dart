@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
 import 'package:pa_core/core/models/opened.dart';
@@ -14,6 +15,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/features/common/chat_settings_dialog.dart';
@@ -602,6 +604,18 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       history,
       if (!proposed) ...[
         _agenda(d),
+        NeedsPart(
+          kind: NeedSubjectKind.matter,
+          id: _id,
+          live: d.matter.status != MatterStatus.closed,
+          wrap: (part) => Card(
+            margin: const EdgeInsets.only(bottom: 16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+              child: part,
+            ),
+          ),
+        ),
         _miniMatters(d),
         _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.

@@ -7,6 +7,7 @@ import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/shopping_proposals_provider.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 
@@ -256,10 +257,17 @@ class ShoppingController extends StateNotifier<ShoppingState> {
 /// Zakupy's controller; read afresh each time the section opens.
 final shoppingControllerProvider =
     StateNotifierProvider.autoDispose<ShoppingController, ShoppingState>((ref) {
-      return ShoppingController(
+      final controller = ShoppingController(
         ref.watch(shoppingRepositoryProvider),
         ref.watch(deskShoppingProposalsProvider),
       );
+      // Read again in place when PA says the list changed (a task taken up, a
+      // tick on the phone); the page keeps its view and its filter.
+      ref.listen(
+        areaTicksProvider.select((t) => AreaTicks.sumOf(t, [PaArea.shopping])),
+        (_, _) => controller.load(),
+      );
+      return controller;
     });
 
 /// What was bought in the last 7 days, newest first, for the line under the

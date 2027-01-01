@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
@@ -7,8 +8,10 @@ import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 
 import 'package:desk_agent/core/chat_panel.dart';
+import 'package:desk_agent/core/needs_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/common/signals.dart';
@@ -569,6 +572,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                 for (final (i, item) in state.items.indexed) row(i, item),
               ],
             ),
+          if (toBuy) _Background(onChanged: _controller.load),
         ],
       ),
     );
@@ -654,6 +658,75 @@ class _ShopCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// What waits behind the list (N2): the proposals and the approved things of
+/// what the owner has not taken up, folded so it does not stand in the way of
+/// the day's shopping. Nothing when nothing waits.
+class _Background extends ConsumerStatefulWidget {
+  const _Background({required this.onChanged});
+
+  /// An answer may have put something on the list.
+  final VoidCallback onChanged;
+
+  @override
+  ConsumerState<_Background> createState() => _BackgroundState();
+}
+
+class _BackgroundState extends ConsumerState<_Background> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final boards = ref.watch(needBackgroundProvider).valueOrNull ?? const [];
+    final count = boards.fold(0, (n, b) => n + b.needs.length);
+    if (count == 0) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('shopping-background'),
+            onPressed: () => setState(() => _open = !_open),
+            icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
+            label: Text('W tle ($count)'),
+          ),
+        ),
+        if (_open)
+          for (final b in boards)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: NeedSubjectLink(
+                        subject: b.subject,
+                        style: theme.textTheme.titleSmall,
+                        onClosed: widget.onChanged,
+                      ),
+                    ),
+                    if (b.subject.kind != NeedSubjectKind.meal)
+                      BuyingSwitch(board: b, onWritten: widget.onChanged),
+                    for (final n in b.needs)
+                      NeedRow(
+                        key: ValueKey('need-${n.id}-${n.text}'),
+                        need: n,
+                        subject: (kind: b.subject.kind, id: b.subject.id),
+                        onWritten: widget.onChanged,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+      ],
     );
   }
 }
@@ -768,6 +841,8 @@ class _ItemRowState extends State<_ItemRow> {
           )
         else if (!bought && others.isNotEmpty)
           Text('też: ${others.join(', ')}', style: quiet),
+        for (final s in item.reasons)
+          NeedSubjectLink(subject: s, prefix: 'do: ', style: quiet),
       ],
     );
     return MouseRegion(

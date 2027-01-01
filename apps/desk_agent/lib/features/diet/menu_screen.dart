@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 
+import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/diet/diet_days.dart';
@@ -111,7 +113,7 @@ Future<void> _add(
   });
 }
 
-/// Takes [e] off the menu, asked first.
+/// What [e] needs, and taking it off the menu, asked first.
 Future<void> _remove(
   BuildContext context,
   WidgetRef ref,
@@ -121,7 +123,27 @@ Future<void> _remove(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(e.name),
-      content: const Text('Zdjąć z jadłospisu?'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Its ingredients, to answer one by one (N2).
+              NeedsPart(
+                kind: NeedSubjectKind.meal,
+                id: e.id,
+                wrap: (part) => Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: part,
+                ),
+              ),
+              const Text('Zdjąć z jadłospisu?'),
+            ],
+          ),
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c, false),

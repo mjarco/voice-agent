@@ -2,17 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
+import 'package:pa_core/testing/fake_needs.dart';
 import 'package:pa_core/testing/fake_shopping_proposals.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
+import 'package:desk_agent/core/changes/pa_changes_provider.dart';
+import 'package:desk_agent/core/needs_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shopping_proposals_provider.dart';
+import 'package:pa_core/core/changes/pa_changes.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/shopping/shopping_screen.dart';
 import 'package:flutter/services.dart';
@@ -162,6 +168,7 @@ Future<Widget> _host({
   required String? apiBaseUrl,
   required ShoppingRepository repo,
   FakeShoppingProposals? proposals,
+  FakeNeeds? needs,
   Widget body = const ShoppingScreen(),
 }) async {
   SharedPreferences.setMockInitialValues(
@@ -175,6 +182,7 @@ Future<Widget> _host({
     overrides: [
       deskConfigServiceProvider.overrideWithValue(service),
       shoppingRepositoryProvider.overrideWithValue(repo),
+      deskNeedsPortProvider.overrideWithValue(needs ?? FakeNeeds()),
       deskShoppingProposalsProvider.overrideWithValue(
         proposals ?? FakeShoppingProposals(),
       ),
@@ -188,6 +196,91 @@ Future<Widget> _host({
 const _url = 'http://host:8898/api/v1';
 
 void main() {
+  group('what things are for (N2)', () {
+    testWidgets('an item says what it is for, and a click opens it', (t) async {
+      final repo = FakeShoppingRepository(items: [
+        ShoppingItem.fromMap(const {
+          'id': '1',
+          'text': 'kran',
+          'state': 'to_buy',
+          'store_types': ['drogeria'],
+          'for': [
+            {'kind': 'commitment', 'id': 't1', 'name': 'Wymiana kranu'},
+            {'kind': 'meal', 'id': 'e1', 'name': 'Pierogi', 'day': '2027-01-03'},
+            {'kind': 'later', 'id': 'x', 'name': 'nieznane'},
+          ],
+        }),
+      ]);
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      expect(find.text('do: Pierogi (03.01)'), findsOneWidget);
+      expect(find.textContaining('nieznane'), findsNothing);
+      await t.tap(find.text('do: Wymiana kranu'));
+      await t.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(ShoppingScreen)),
+      );
+      final page = container.read(pageRequestProvider);
+      expect((page! as RoutinePageRequest).routineId, 't1');
+      // The link opens its page, not the item's dialog.
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('the background is folded; the switch reads the list again',
+        (t) async {
+      final needs = FakeNeeds([
+        const NeedBoard(
+          subject: NeedSubject(
+            kind: NeedSubjectKind.commitment,
+            id: 't1',
+            name: 'Wymiana kranu',
+          ),
+          needs: [
+            Need(id: 'a', text: 'kran', state: NeedState.proposed),
+            Need(
+              id: 'b',
+              text: 'taśma',
+              state: NeedState.approved,
+              place: NeedPlace.background,
+            ),
+          ],
+        ),
+      ]);
+      final repo = FakeShoppingRepository();
+      await t.pumpWidget(
+        await _host(apiBaseUrl: _url, repo: repo, needs: needs),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Lista zakupów jest pusta.'), findsOneWidget);
+      expect(find.text('kran'), findsNothing);
+      await t.tap(find.text('W tle (2)'));
+      await t.pumpAndSettle();
+      expect(find.text('kran'), findsOneWidget);
+      final before = repo.reads.length;
+      await t.tap(find.byKey(const Key('needs-buying-t1')));
+      await t.pumpAndSettle();
+      expect(needs.calls, ['buying:t1:true']);
+      expect(repo.reads.length, greaterThan(before));
+      expect(find.text('W tle (1)'), findsOneWidget);
+    });
+
+    testWidgets('a change of the list elsewhere is read in place, the filter '
+        'stays', (t) async {
+      final repo = FakeShoppingRepository(items: _items());
+      await t.pumpWidget(await _host(apiBaseUrl: _url, repo: repo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('shopping-filter-drogeria')));
+      await t.pumpAndSettle();
+      repo.items.add(_item('8', 'Szampon', 'to_buy', ['drogeria']));
+      ProviderScope.containerOf(t.element(find.byType(ShoppingScreen)))
+          .read(areaTicksProvider.notifier)
+          .take(const PaChange(seq: 1, areas: {'shopping'}));
+      await t.pumpAndSettle();
+      expect(find.text('Szampon'), findsOneWidget);
+      expect(find.text('Mleko'), findsNothing);
+    });
+  });
+
   testWidgets('a chat box stands beside the list: a general talk, ⌘L stays '
       'the add field\'s, the list is read again after an answer (A28 D8)', (
     t,

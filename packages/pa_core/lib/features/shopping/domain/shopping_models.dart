@@ -1,3 +1,5 @@
+import 'package:pa_core/core/models/needs.dart';
+
 /// One store type of the catalogue, with its count of items to buy.
 class StoreType {
   const StoreType({required this.id, required this.label, required this.count});
@@ -44,6 +46,7 @@ class ShoppingItem {
     required this.storeTypes,
     this.typesSource,
     this.boughtAt,
+    this.reasons = const [],
   });
 
   factory ShoppingItem.fromMap(Map<String, dynamic> map) => ShoppingItem(
@@ -56,6 +59,7 @@ class ShoppingItem {
         typesSource: map['types_source'] as String?,
         boughtAt: DateTime.tryParse(map['bought_at'] as String? ?? '')
             ?.toLocal(),
+        reasons: NeedSubject.listFrom(map['for']),
       );
 
   final String id;
@@ -66,6 +70,9 @@ class ShoppingItem {
   /// `model`, `lookup`, `owner` or `failed`; null until the item is tagged.
   final String? typesSource;
   final DateTime? boughtAt;
+
+  /// What it is bought for; empty from an older personal-agent.
+  final List<NeedSubject> reasons;
 
   /// The server tags items to buy only, so a bought item is never tagged.
   bool get isTagging =>

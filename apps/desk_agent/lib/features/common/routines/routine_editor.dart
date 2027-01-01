@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart' show SubmitScope;
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/network/nature_port.dart';
@@ -519,6 +521,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
         ..._term(context, r, whole: false),
         ..._description(r),
         ..._steps(r),
+        ..._needs(r),
       ],
     );
   });
@@ -555,6 +558,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
                 const SizedBox(height: 16),
                 ..._description(r),
                 ..._steps(r),
+                ..._needs(r),
               ],
             ),
           ),
@@ -852,6 +856,19 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
         onChanged: _changed,
       ),
     ],
+  ];
+
+  /// What it needs (N2); PA's own triage needs nothing.
+  List<Widget> _needs(Routine r) => [
+    if (!r.isTriage)
+      NeedsPart(
+        key: const Key('routine-needs'),
+        kind: NeedSubjectKind.commitment,
+        id: r.id,
+        live: endBadgePl(r) == null,
+        wrap: (part) =>
+            Padding(padding: const EdgeInsets.only(top: 16), child: part),
+      ),
   ];
 
   Widget _history(_Detail d) {
