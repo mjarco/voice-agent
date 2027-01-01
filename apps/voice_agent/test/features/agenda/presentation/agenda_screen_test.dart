@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/network/commitment_port.dart';
+import 'package:pa_core/features/routines/data/routines_commitment_port.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -104,6 +107,7 @@ Future<void> _pumpScreen(
   WidgetTester tester, {
   _StubRepository? repository,
   Widget? footer,
+  FakeRoutinesRepository? routines,
 }) async {
   final repo = repository ?? _StubRepository();
   final router = GoRouter(
@@ -164,6 +168,9 @@ Future<void> _pumpScreen(
         notificationServiceProvider.overrideWithValue(notifications),
         agendaNotificationSchedulerProvider.overrideWithValue(scheduler),
         appConfigServiceProvider.overrideWithValue(AppConfigService()),
+        commitmentPortProvider.overrideWithValue(
+          RoutinesCommitmentPort(routines ?? FakeRoutinesRepository()),
+        ),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -457,10 +464,11 @@ void main() {
       expect(find.text('Already ticked off'), findsOneWidget);
     });
 
-    testWidgets('a one-off row shows its window and is ticked off without '
-        'a day', (tester) async {
+    testWidgets('a one-off row shows its window and moves to another day '
+        'instead of ending', (tester) async {
       final repo = _StubRepository(response: routineAgenda([task]));
-      await _pumpScreen(tester, repository: repo);
+      final routines = FakeRoutinesRepository();
+      await _pumpScreen(tester, repository: repo, routines: routines);
 
       expect(find.text('task'), findsOneWidget);
       expect(find.byKey(const Key('routine-window-rtn-task')), findsOneWidget);
@@ -472,7 +480,12 @@ void main() {
       await tester.tap(find.byKey(const Key('routine-skip-rtn-task')));
       await tester.pumpAndSettle();
 
-      expect(repo.resolved, ['rtn-task null skipped']);
+      expect(repo.resolved, isEmpty);
+      expect(routines.calls, isEmpty, reason: 'it asks first');
+
+      await tester.tap(find.byKey(const Key('not-done-in-7')));
+      await tester.pumpAndSettle();
+      expect(routines.calls.single, startsWith('postpone rtn-task '));
     });
 
     testWidgets('a failed day with nothing cached still shows the footer',
@@ -571,8 +584,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('routine-skip-rtn-task')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('not-done-skip')));
+      await tester.pumpAndSettle();
 
-      expect(find.text('Skipped: Call the plumber'), findsOneWidget);
+      expect(find.text('Odpuszczone: Call the plumber'), findsOneWidget);
       expect(find.text('Done: Invoice'), findsNothing);
     });
 

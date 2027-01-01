@@ -29,6 +29,7 @@ import 'package:voice_agent/core/home_widget/widget_tap_channel.dart';
 import 'package:voice_agent/core/notifications/arrival_tap_channel.dart';
 import 'package:voice_agent/core/notifications/data/local_notification_service.dart';
 import 'package:voice_agent/core/notifications/notification_providers.dart';
+import 'package:pa_core/core/network/commitment_port.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/nature/data/api_nature.dart';
@@ -49,6 +50,8 @@ import 'package:voice_agent/core/storage/storage_service.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
 import 'package:pa_core/features/pins/data/api_pin_writer.dart';
 import 'package:pa_core/features/progress/data/api_progress.dart';
+import 'package:pa_core/features/routines/data/api_routines_repository.dart';
+import 'package:pa_core/features/routines/data/routines_commitment_port.dart';
 import 'package:pa_core/features/shopping/data/api_shopping_proposals.dart';
 import 'package:pa_core/features/triage/data/api_triages.dart';
 import 'package:voice_agent/features/recording/presentation/dictation_button.dart';
@@ -162,6 +165,11 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
             .overrideWithValue(ApiShoppingProposals(core.api)),
         // Triages of stuck matters: core port, feature-owned adapter (A2).
         triagePortProvider.overrideWithValue(ApiTriages(core.api)),
+        // "Nie dziś" and a step's tick, from every screen: core port,
+        // feature-owned adapter.
+        commitmentPortProvider.overrideWithValue(
+          RoutinesCommitmentPort(ApiRoutinesRepository(core.api)),
+        ),
         // What moved: core port, feature-owned adapter; the recording
         // feature's button dictates into its field (ADR-AUDIO-018).
         progressPortProvider.overrideWithValue(ApiProgress(core.api)),

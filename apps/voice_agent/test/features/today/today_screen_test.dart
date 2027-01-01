@@ -4,7 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/models/triage.dart';
+import 'package:pa_core/core/network/commitment_port.dart';
 import 'package:pa_core/core/network/triage_port.dart';
+import 'package:pa_core/features/routines/data/routines_commitment_port.dart';
+import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:pa_core/features/today/domain/today_repository.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/opened.dart';
@@ -53,7 +56,7 @@ TodayView _view({String warning = ''}) => TodayView.fromMap({
       'shopping': {'to_buy': 0, 'line': ''},
     });
 
-Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages, ProgressPort? progress, List<OpenedRow>? opened, ValueChanged<String>? openFile}) async {
+Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triages, ProgressPort? progress, List<OpenedRow>? opened, ValueChanged<String>? openFile, FakeRoutinesRepository? routines}) async {
   final repo = _FakeRepo(view);
   final router = GoRouter(routes: [
     GoRoute(path: '/', builder: (_, _) => TodayScreen(field: const Text('FIELD'), openFile: (_, _, path) => openFile?.call(path))),
@@ -70,6 +73,8 @@ Future<_FakeRepo> _pump(WidgetTester tester, TodayView view, {TriagePort? triage
       if (opened != null)
         openingsPortProvider.overrideWithValue(FakeOpenings(rows: opened)),
       if (progress != null) progressPortProvider.overrideWithValue(progress),
+      if (routines != null)
+        commitmentPortProvider.overrideWithValue(RoutinesCommitmentPort(routines)),
       if (triages != null) triagePortProvider.overrideWithValue(triages),
     ],
     child: MaterialApp.router(routerConfig: router),
@@ -294,6 +299,39 @@ void main() {
     await tester.drag(find.text('Podlać kwiaty'), const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(repo.runs.last, 'POST /routines/a/resolve skipped');
+  });
+
+  testWidgets('a swipe left on a one-off asks for another day', (tester) async {
+    final routines = FakeRoutinesRepository();
+    final repo = await _pump(
+      tester,
+      TodayView.fromMap({
+        'day': '2026-11-15',
+        'agenda': {
+          'items': [
+            {
+              'kind': 'task',
+              'key': 'r:b:2026-11-15',
+              'routine_id': 'b',
+              'routine_kind': 'one_off',
+              'scheduled_for': '2026-11-15',
+              'title': 'Kupić farbę',
+              'steps': {'done': 1, 'total': 3},
+              'skip': {'method': 'POST', 'path': '/api/v1/routines/b/resolve', 'body': {'status': 'skipped'}},
+            },
+          ],
+        },
+      }),
+      routines: routines,
+    );
+    expect(find.text('kroki 1 z 3'), findsOneWidget);
+    await tester.drag(find.text('Kupić farbę'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(routines.calls, isEmpty);
+    await tester.tap(find.byKey(const Key('not-done-in-1')));
+    await tester.pumpAndSettle();
+    expect(routines.calls.single, startsWith('postpone b '));
+    expect(repo.runs, isEmpty, reason: 'the task is not ended');
   });
 
   testWidgets('the snackbar with Cofnij goes away by itself after 10 s', (tester) async {

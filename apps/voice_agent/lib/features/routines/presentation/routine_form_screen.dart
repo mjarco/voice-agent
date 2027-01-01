@@ -31,7 +31,11 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   final _name = TextEditingController();
   final _interval = TextEditingController(text: '2');
   final _monthday = TextEditingController();
-  final List<TextEditingController> _steps = [];
+  final _description = TextEditingController();
+
+  /// False while editing one of a personal-agent that keeps no description.
+  bool _describes = true;
+  final List<_StepField> _steps = [];
 
   bool _filled = false;
   RoutineKind _type = RoutineKind.recurring;
@@ -68,7 +72,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   void initState() {
     super.initState();
     if (!_isEdit) {
-      _steps.add(TextEditingController());
+      _steps.add(_StepField());
       _filled = true;
     }
   }
@@ -78,6 +82,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     _name.dispose();
     _interval.dispose();
     _monthday.dispose();
+    _description.dispose();
     for (final c in _steps) {
       c.dispose();
     }
@@ -88,6 +93,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
   void _fill(Routine r) {
     _filled = true;
     _name.text = r.name;
+    _describes = r.description != null;
+    _description.text = r.description ?? '';
     _type = r.kind;
     _dueOn = parseRoutineDay(r.dueOn);
     _dueWindow = r.dueWindow ?? TimeWindow.day;
@@ -124,8 +131,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
     }
     _steps
       ..clear()
-      ..addAll(templates.map((t) => TextEditingController(text: t.text)));
-    if (_steps.isEmpty) _steps.add(TextEditingController());
+      ..addAll(templates.map(_StepField.of));
+    if (_steps.isEmpty) _steps.add(_StepField());
   }
 
   static TimeOfDay? _parseTime(String? hhmm) {
@@ -179,10 +186,15 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
       return _refuse(RoutineFormField.name, 'Give the routine a name.');
     }
     final startTime = _time == null ? null : _formatTime(_time!);
-    final steps = _steps
-        .map((c) => c.text.trim())
-        .where((t) => t.isNotEmpty)
-        .toList();
+    // With its id a step stays the one it was, its tick and recipe with it,
+    // however it is reworded (ADR-CORE-163 of personal-agent).
+    final stepInputs = [
+      for (final f in _steps)
+        if (f.text.text.trim() case final text when text.isNotEmpty)
+          RoutineStepInput(text: text, id: f.id, recipeId: f.recipeId),
+    ];
+    final steps = [for (final s in stepInputs) s.text];
+    final description = _describes ? _description.text.trim() : null;
     switch (_type) {
       case RoutineKind.oneOff:
         final due = _dueOn;
@@ -195,6 +207,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             term: OneOffTerm(formatRoutineDay(due), _dueWindow),
             startTime: startTime,
             steps: steps,
+            stepInputs: stepInputs,
+            description: description,
           ),
           null
         );
@@ -205,6 +219,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
             term: const SomedayTerm(),
             startTime: startTime,
             steps: steps,
+            stepInputs: stepInputs,
+            description: description,
           ),
           null
         );
@@ -266,6 +282,8 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
         lastDay: _lastDay == null ? null : formatRoutineDay(_lastDay!),
         missed: _missed,
         steps: steps,
+        stepInputs: stepInputs,
+        description: description,
       ),
       null
     );
@@ -582,6 +600,18 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
                   }),
                 ),
                 ],
+                if (_describes) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('routine-form-description'),
+                    controller: _description,
+                    minLines: 2,
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(labelText: 'Opis'),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 ..._buildSteps(),
               ],
@@ -749,7 +779,7 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
               Expanded(
                 child: TextField(
                   key: Key('routine-form-step-$i'),
-                  controller: _steps[i],
+                  controller: _steps[i].text,
                   decoration: InputDecoration(
                     labelText: 'Step ${i + 1}',
                     isDense: true,
@@ -784,12 +814,27 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
           key: const Key('routine-form-add-step'),
           icon: const Icon(Icons.add),
           label: const Text('Add step'),
-          onPressed: () =>
-              setState(() => _steps.add(TextEditingController())),
+          onPressed: () => setState(() => _steps.add(_StepField())),
         ),
       ),
     ];
   }
+}
+
+/// A step being written, with the id and the recipe it came with.
+class _StepField {
+  _StepField() : id = null, recipeId = null, text = TextEditingController();
+
+  _StepField.of(RoutineStep s)
+    : id = s.id,
+      recipeId = s.recipeId,
+      text = TextEditingController(text: s.text);
+
+  final String? id;
+  final String? recipeId;
+  final TextEditingController text;
+
+  void dispose() => text.dispose();
 }
 
 class _DateTile extends StatelessWidget {

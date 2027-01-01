@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:voice_agent/core/widgets/nature.dart';
+import 'package:voice_agent/core/widgets/not_done.dart';
+import 'package:voice_agent/core/widgets/step_ticks.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
@@ -87,6 +90,8 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
             routine: routine,
             today: formatRoutineDay(ref.read(routinesClockProvider)()),
           ),
+          if (routine.description case final text? when text.isNotEmpty)
+            _DescriptionSection(text: text),
           // PA's own triage has no kind; an ended one needs none.
           if (!routine.isTriage &&
               !routine.ended &&
@@ -99,7 +104,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
           CommitmentProgress(routineId: routine.id, title: routine.name),
           if (routine.steps.isNotEmpty) ...[
             const Divider(),
-            _StepsSection(steps: routine.steps),
+            _StepsSection(routine: routine),
           ],
           const Divider(),
           if (routine.isRecurring)
@@ -113,7 +118,18 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
               routine: routine,
               busyActions: _busyActions,
               isAnyBusy: _isAnyBusy,
+              moves:
+                  ref.watch(postponementsProvider(routine.id)).valueOrNull ??
+                  const [],
               onResolve: (status) => _handleResolve(notifier, status),
+              onNotDone: () => askNotDone(
+                context,
+                id: routine.id,
+                name: routine.name,
+                kind: routine.kind,
+                day: routine.dueOn,
+                clock: ref.read(routinesClockProvider),
+              ),
               onUndo: (occ) => _handleUndo(notifier, occ),
             ),
           if (widget.files != null) ...[const Divider(), widget.files!],
@@ -357,9 +373,27 @@ class _StatusSection extends StatelessWidget {
   }
 }
 
+/// What the owner wants to remember of it; edited in the form.
+class _DescriptionSection extends StatelessWidget {
+  const _DescriptionSection({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: SelectableText(
+        text,
+        key: const Key('detail-description'),
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+    );
+  }
+}
+
 class _StepsSection extends StatelessWidget {
-  const _StepsSection({required this.steps});
-  final List<RoutineStep> steps;
+  const _StepsSection({required this.routine});
+  final Routine routine;
 
   @override
   Widget build(BuildContext context) {
@@ -368,17 +402,28 @@ class _StepsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Steps',
+          Text(
+              [
+                'Steps',
+                if (routine.isRecurring && routine.stepsFor != null)
+                  'for ${routine.stepsFor}',
+                if (routine.steps.any((s) => s.id != null))
+                  '${routine.steps.where((s) => s.done).length} of '
+                      '${routine.steps.length}',
+              ].join(' · '),
+              key: const Key('detail-steps-title'),
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: Theme.of(context).colorScheme.primary,
                   )),
           const SizedBox(height: 8),
-          ...steps.map((t) => Padding(
-                key: Key('step-${t.sortOrder}'),
-                padding: const EdgeInsets.only(left: 8, bottom: 4),
-                child: Text('- ${t.text}',
-                    style: Theme.of(context).textTheme.bodyMedium),
-              )),
+          StepTicks(
+            commitmentId: routine.id,
+            steps: routine.steps,
+            canTick: !routine.ended &&
+                routine.status == RoutineStatus.active &&
+                (!routine.isRecurring || routine.stepsFor != null),
+            day: routine.isRecurring ? routine.stepsFor : null,
+          ),
         ],
       ),
     );
@@ -417,7 +462,10 @@ class _OccurrencesSection extends StatelessWidget {
                 child: ListTile(
                   leading: _tickIcon(context, occ.status),
                   title: Text(occ.scheduledFor),
-                  subtitle: Text(occ.status.toJson()),
+                  subtitle: Text([
+                    occ.status.toJson(),
+                    if (occ.why.line.isNotEmpty) occ.why.line,
+                  ].join(' · ')),
                   trailing: busyActions.contains('undo-${occ.id}')
                       ? const SizedBox(
                           width: 24,
@@ -437,17 +485,22 @@ class _OccurrencesSection extends StatelessWidget {
   }
 }
 
-/// A one-off or someday routine is ticked off once: Done or Skip while it is
-/// open, the tick with Undo once it is resolved.
+/// A one-off or someday routine is ticked off once: Done, or "Nie dziś" and
+/// "Odpuszczam", while it is open, the tick with Undo once it is resolved;
+/// under them the days it was moved to.
 class _TickSection extends StatelessWidget {
   const _TickSection({
     required this.routine,
     required this.busyActions,
     required this.isAnyBusy,
     required this.onResolve,
+    required this.onNotDone,
     required this.onUndo,
+    this.moves = const [],
   });
   final Routine routine;
+  final List<Postponement> moves;
+  final VoidCallback onNotDone;
   final Set<String> busyActions;
   final bool isAnyBusy;
   final void Function(OccurrenceStatus status) onResolve;
@@ -463,7 +516,10 @@ class _TickSection extends StatelessWidget {
         title: Text(resolved.status == OccurrenceStatus.skipped
             ? 'Skipped'
             : 'Done'),
-        subtitle: Text(resolved.scheduledFor),
+        subtitle: Text([
+          resolved.scheduledFor,
+          if (resolved.why.line.isNotEmpty) resolved.why.line,
+        ].join(' · ')),
         trailing: busyActions.contains('undo-${resolved.id}')
             ? const SizedBox(
                 width: 24,
@@ -487,27 +543,45 @@ class _TickSection extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ActionButton(
-            widgetKey: const Key('detail-done-button'),
-            label: 'Done',
-            icon: Icons.check,
-            isBusy: busyActions.contains('resolve'),
-            isDisabled: isAnyBusy,
-            onPressed: () => onResolve(OccurrenceStatus.done),
-            filled: true,
+          Wrap(
+            spacing: 8,
+            children: [
+              _ActionButton(
+                widgetKey: const Key('detail-done-button'),
+                label: 'Done',
+                icon: Icons.check,
+                isBusy: busyActions.contains('resolve'),
+                isDisabled: isAnyBusy,
+                onPressed: () => onResolve(OccurrenceStatus.done),
+                filled: true,
+              ),
+              // PA's own triage is put off as a triage, not as a task.
+              if (!routine.isTriage)
+                _ActionButton(
+                  widgetKey: const Key('detail-skip-button'),
+                  label: notDoneWord(routine.kind, day: routine.dueOn),
+                  icon: notDoneIcon(routine.kind),
+                  isBusy: false,
+                  isDisabled: isAnyBusy,
+                  onPressed: onNotDone,
+                  filled: false,
+                ),
+            ],
           ),
-          _ActionButton(
-            widgetKey: const Key('detail-skip-button'),
-            label: 'Skip',
-            icon: Icons.skip_next,
-            isBusy: false,
-            isDisabled: isAnyBusy,
-            onPressed: () => onResolve(OccurrenceStatus.skipped),
-            filled: false,
-          ),
+          for (final m in moves)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                [
+                  'Przełożone z ${m.from} na ${m.to}',
+                  if (m.why.line.isNotEmpty) m.why.line,
+                ].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
         ],
       ),
     );
