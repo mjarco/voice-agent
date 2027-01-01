@@ -198,6 +198,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                             for (final item in routineItems)
                               _RoutineItemTile(
                                 item: item,
+                                ahead: !notifier.isToday,
                                 triage: triages[item.routineId],
                                 onComplete: () =>
                                     _handleResolve(item, OccurrenceStatus.done),
@@ -580,9 +581,15 @@ class _RoutineItemTile extends ConsumerWidget {
     required this.item,
     required this.onComplete,
     required this.onEdit,
+    this.ahead = false,
     this.triage,
   });
   final AgendaRoutineItem item;
+
+  /// On a day to come: a repeating one cannot be done before its day
+  /// (personal-agent refuses it), a one-off can.
+  final bool ahead;
+  bool get _canTick => !ahead || item.isOneOff;
 
   /// The triage this task is the commitment of (ADR-CORE-138 of
   /// personal-agent): Skip becomes "Przełóż", and "Porozmawiaj" opens its talk.
@@ -685,7 +692,7 @@ class _RoutineItemTile extends ConsumerWidget {
             StepTicks(
               commitmentId: item.routineId,
               steps: item.steps,
-              canTick: true,
+              canTick: _canTick,
               day: item.isOneOff ? null : item.scheduledFor,
             ),
           Padding(
@@ -723,7 +730,7 @@ class _RoutineItemTile extends ConsumerWidget {
                 ],
                 ElevatedButton.icon(
                   key: Key('routine-complete-${item.routineId}'),
-                  onPressed: onComplete,
+                  onPressed: _canTick ? onComplete : null,
                   icon: const Icon(Icons.check),
                   label: const Text('Done'),
                 ),
