@@ -657,6 +657,7 @@ screens within this structure — it does not add routes.
 | `/routine/:id`, `/matter/:id` | ADR-ARCH-013 (outside shell) | RoutineDetailScreen, MatterDetailScreen, opened over Dziś; `/routine/:id/edit`: RoutineFormScreen (a detail page pushes the form under its own route, never across the shell) |
 | `/diet`, `/diet/menu`, `/diet/own-meals`, `/diet/target` | ADR-ARCH-013 (outside shell) | the diet's screens (DietDayScreen with the field, MenuScreen, OwnMealsScreen, TargetScreen) |
 | `/diet/own-meals/:id` | assignment 2026-12-08-va-recipes (child of /diet/own-meals) | RecipeScreen — `extra`: the DietOwnMeal of the row, shown while the page reads it again |
+| `/money`, `/money/new`, `/money/:id` | assignment 2027-01-01-va-parity (outside shell) | MoneyScreen (movements to settle), MovementScreen (one typed by hand, one to settle); opened from the "Finanse" line on Dziś |
 | `/pins` | 045 (outside shell) | 045 (PinsScreen) — an icon in the bar of every tab (`AppBarActions`) |
 | `/pins/new` | voice-agent#386 (child of /pins) | voice-agent#386 (PinFormScreen) — `extra`: starting text |
 | `/pins/:id` | 045 (child of /pins) | 045 (PinDetailScreen) |
