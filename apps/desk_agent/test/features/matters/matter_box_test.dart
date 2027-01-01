@@ -219,15 +219,18 @@ void main() {
           )
           .first,
     );
+    // The box stands last there.
     column.position.jumpTo(column.position.maxScrollExtent);
     await t.pumpAndSettle();
     expect(
       column.position.pixels,
       greaterThan(1000),
-      reason: 'far past the box, where a lazy list lets go of it',
+      reason: 'far from the top, where a lazy list lets go of the box',
     );
-    expect(find.byKey(const Key('chat-panel')).hitTestable(), findsNothing);
     column.position.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('chat-panel')).hitTestable(), findsNothing);
+    column.position.jumpTo(column.position.maxScrollExtent);
     await t.pumpAndSettle();
     expect(chat.sent, hasLength(1));
     expect(_inBox(find.textContaining('Dlaczego ta sprawa stoi?')), findsOne);

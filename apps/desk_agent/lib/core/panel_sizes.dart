@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,6 +133,13 @@ class _ResizeHandleState extends ConsumerState<ResizeHandle> {
         waitDuration: const Duration(milliseconds: 800),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          // Two fingers on the trackpad scroll the page, also over an edge.
+          supportedDevices: const {
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.touch,
+            PointerDeviceKind.stylus,
+            PointerDeviceKind.invertedStylus,
+          },
           onDoubleTap: () =>
               ref.read(panelSizesProvider.notifier).reset(widget.name),
           onHorizontalDragStart: across ? (_) => _start() : null,
@@ -197,7 +206,14 @@ class ResizableHeight extends ConsumerWidget {
     double max = 1600,
   }) => (ref.watch(panelSizesProvider.select((s) => s[name])) ?? initial).clamp(
     min,
-    max,
+    _most(ref, min, max),
+  );
+
+  /// No taller than the window lets be seen: a height set on a large screen
+  /// would hide the panel's end, and the edge itself, on a small one.
+  static double _most(WidgetRef ref, double min, double max) => math.max(
+    min,
+    math.min(max, MediaQuery.sizeOf(ref.context).height * 0.85),
   );
 
   @override
@@ -214,7 +230,7 @@ class ResizableHeight extends ConsumerWidget {
           axis: Axis.vertical,
           size: height,
           min: min,
-          max: max,
+          max: _most(ref, min, max),
         ),
       ],
     );

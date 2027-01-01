@@ -132,15 +132,20 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     final at = c.selection.isValid
         ? c.selection
         : TextSelection.collapsed(offset: c.text.length);
-    final words = at.textInside(c.text);
+    // The line's end a triple click takes along stays where it is, or the next
+    // line, a day's heading, would join this one.
+    final picked = at.textInside(c.text);
+    final words = picked.trim();
+    final start = words.isEmpty ? at.start : at.start + picked.indexOf(words);
+    final end = words.isEmpty ? start : start + words.length;
     final link = markdownLink(
       week.path,
       to,
-      words.trim().isEmpty ? linkLabel(to) : words,
+      words.isEmpty ? linkLabel(to) : words,
     );
     c.value = TextEditingValue(
-      text: c.text.replaceRange(at.start, at.end, link),
-      selection: TextSelection.collapsed(offset: at.start + link.length),
+      text: c.text.replaceRange(start, end, link),
+      selection: TextSelection.collapsed(offset: start + link.length),
     );
     _toField();
   }

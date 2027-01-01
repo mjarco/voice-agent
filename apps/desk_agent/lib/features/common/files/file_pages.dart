@@ -218,9 +218,16 @@ class FileEntryRow extends ConsumerWidget {
         subtitle: Text(
           [?anchor, if (!e.isDir) _size(e.size), _when(e.modified)].join(' · '),
         ),
-        onTap:
-            onToggle ??
-            (onTap == null ? openIt : () => onTap!(path, openIt)),
+        onTap: onToggle != null
+            ? () {
+                // The cursor and the keys come to the folder clicked.
+                WindowKeys.take(context);
+                KeyListScope.maybeOf(context)?.select(path);
+                onToggle!();
+              }
+            : onTap == null
+            ? openIt
+            : () => onTap!(path, openIt),
         trailing: e.isDir && !writable
             ? null
             : PopupMenuButton<String>(

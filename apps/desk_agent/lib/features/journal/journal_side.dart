@@ -242,58 +242,63 @@ class JournalSidePanel extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: PopupMenuButton<String>(
-                      key: const Key('journal-material-menu'),
-                      tooltip: '/$material\nOstatnie pliki',
-                      position: PopupMenuPosition.under,
-                      onSelected: (p) => p.isEmpty
-                          ? _pick(context, ref)
-                          : ref.read(journalSideProvider.notifier).lay(p),
-                      itemBuilder: (_) => [
-                        for (final p in side.recent)
-                          CheckedPopupMenuItem(
-                            key: Key('journal-recent-$p'),
-                            value: p,
-                            checked: p == material,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  baseTreeName(p),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  '/${parentTreePath(p)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        const PopupMenuDivider(),
-                        const PopupMenuItem(
-                          key: Key('journal-recent-other'),
-                          value: '',
-                          child: Text('Inny plik…'),
-                        ),
-                      ],
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                baseTreeName(material),
-                                key: const Key('journal-material-name'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall,
+                    child: Align(
+                      // As wide as the name, so the menu opens under it.
+                      alignment: Alignment.centerLeft,
+                      child: PopupMenuButton<String>(
+                        key: const Key('journal-material-menu'),
+                        tooltip: '/$material\nOstatnie pliki',
+                        position: PopupMenuPosition.under,
+                        onSelected: (p) => p.isEmpty
+                            ? _pick(context, ref)
+                            : ref.read(journalSideProvider.notifier).lay(p),
+                        itemBuilder: (_) => [
+                          for (final p in side.recent)
+                            CheckedPopupMenuItem(
+                              key: Key('journal-recent-$p'),
+                              value: p,
+                              checked: p == material,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    baseTreeName(p),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '/${parentTreePath(p)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
                               ),
                             ),
-                            const Icon(Icons.arrow_drop_down, size: 20),
-                          ],
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(
+                            key: Key('journal-recent-other'),
+                            value: '',
+                            child: Text('Inny plik…'),
+                          ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  baseTreeName(material),
+                                  key: const Key('journal-material-name'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                              const Icon(Icons.arrow_drop_down, size: 20),
+                            ],
+                          ),
                         ),
                       ),
                     ),

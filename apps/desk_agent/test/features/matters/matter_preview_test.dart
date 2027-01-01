@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -527,5 +529,36 @@ void main() {
     await t.pumpAndSettle();
     expect(key('files-row-oferta.md'), findsNothing);
     expect(find.byType(FilePage), findsNothing);
+  });
+
+  testWidgets('the columns and the preview go with the edge dragged', (
+    t,
+  ) async {
+    await open(t);
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    Future<void> drag(String name, Offset by) async {
+      await t.timedDrag(key(name), by, const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+    }
+
+    final left = t.getSize(key('matter-page-list')).width;
+    await drag('resize-columns.matter', const Offset(-120, 0));
+    expect(t.getSize(key('matter-page-list')).width, closeTo(left - 120, 25));
+    final edge = t.getCenter(key('resize-matter.preview')).dy;
+    await drag('resize-matter.preview', const Offset(0, -100));
+    expect(
+      t.getCenter(key('resize-matter.preview')).dy,
+      closeTo(edge - 100, 25),
+    );
+    // Two fingers over an edge scroll; they do not resize.
+    final width = t.getSize(key('matter-page-list')).width;
+    await t.drag(
+      key('resize-columns.matter'),
+      const Offset(150, 0),
+      kind: PointerDeviceKind.trackpad,
+    );
+    await t.pumpAndSettle();
+    expect(t.getSize(key('matter-page-list')).width, width);
   });
 }

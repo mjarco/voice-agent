@@ -331,6 +331,10 @@ void main() {
       await press(t, LogicalKeyboardKey.keyL, meta: true);
       t.testTextInput.enterText('umówiłem malarza');
       // Enter makes a new line there (Z16).
+      await press(t, LogicalKeyboardKey.enter);
+      await t.testTextInput.receiveAction(TextInputAction.newline);
+      await t.pumpAndSettle();
+      expect(progress.calls, isEmpty);
       await press(t, LogicalKeyboardKey.enter, meta: true);
       await t.pumpAndSettle();
       await t.tap(find.text('Cofnij'));

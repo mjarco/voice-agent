@@ -1042,6 +1042,14 @@ void main() {
       await t.tap(find.byKey(const Key('matter-text-save')));
       await t.pumpAndSettle();
       expect(find.text('Glazurnik oddzwoni'), findsOneWidget);
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.byKey(const Key('matter-story-filter-notes')),
+            )
+            .selected,
+        isTrue,
+      );
 
       await t.tap(find.byKey(const Key('matter-entry-delete-e1')));
       await t.pumpAndSettle();

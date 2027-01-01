@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -211,20 +212,33 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   double get _chatHeight {
     final own = ref.read(panelSizesProvider)[_chatSize];
     if (own != null) return own.clamp(_chatLeast, _chatMost);
-    if (!_twoColumns) return 420;
-    final previewed = _previewShown;
-    final room =
-        _columnHeight -
-        _columnTop -
-        _gap -
-        (previewed ? PreviewCard.heightOf(ref, _previewSize) + _gap : 0);
-    return room.clamp(previewed ? 280 : 420, 900);
+    if (!_twoColumns) return math.min(420, _chatMost);
+    final room = _columnHeight - _columnTop - _gap;
+    final double height;
+    if (_previewShown) {
+      // Beside a preview of the default height: with the one set, the chat
+      // would take back what is dragged, and the edge would stand still.
+      final least = MediaQuery.textScalerOf(
+        context,
+      ).scale(280).clamp(280.0, 420.0);
+      height = (room - PreviewCard.height - _gap).clamp(least, 900.0);
+    } else {
+      height = room.clamp(420.0, 900.0);
+    }
+    return math.min(height, _chatMost);
   }
 
   static const _chatSize = 'matter.chat';
   static const _previewSize = 'matter.preview';
   static const double _chatLeast = 220;
-  static const double _chatMost = 1600;
+
+  /// Its field stays in sight.
+  double get _chatMost => math.max(
+    _chatLeast,
+    _twoColumns
+        ? _columnHeight - _columnTop - _gap
+        : MediaQuery.sizeOf(context).height * 0.85,
+  );
 
   /// How tall the right column is on the screen.
   double _columnHeight = 0;

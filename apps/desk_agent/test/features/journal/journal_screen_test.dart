@@ -10,6 +10,7 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -112,7 +113,9 @@ void main() {
     await t.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: Scaffold(body: JournalScreen())),
+        child: const MaterialApp(
+          home: DeskKeys(child: Scaffold(body: JournalScreen())),
+        ),
       ),
     );
     await t.pumpAndSettle();
@@ -868,20 +871,15 @@ void main() {
     final repo = _Files(
       files: {_w53: file, plan: '# Plan\n\n[inne](inne.md)', other: '# Inne'},
     );
-    final c = await pump(t, repo);
+    await pump(t, repo);
     final text = field(t);
     text.selection = TextSelection.collapsed(offset: text.text.length);
     final before = text.text;
-    c.read(shortcutTargetsProvider).resolve((s) => s.scope.onLink)!();
-    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.keyK, meta: true, shift: true);
     await t.enterText(find.byKey(const Key('link-search')), 'pln laz');
     await t.pumpAndSettle();
-    await t.testTextInput.receiveAction(TextInputAction.done);
     await press(t, LogicalKeyboardKey.enter);
-    if (find.byKey(const Key('link-picker')).evaluate().isNotEmpty) {
-      await t.tap(find.byKey(const Key('link-$plan')));
-      await t.pumpAndSettle();
-    }
+    expect(find.byKey(const Key('link-picker')), findsNothing);
     expect(
       field(t).text,
       '$before[plan łazienki](../../remont/plan%20%C5%82azienki.md)',
@@ -903,5 +901,18 @@ void main() {
     await t.tap(find.byKey(const Key('journal-recent-$plan')));
     await t.pumpAndSettle();
     expect(find.text('Plan'), findsOneWidget);
+  });
+
+  testWidgets('a link over a whole line leaves the line\'s end', (t) async {
+    const note = 'matters/remont/plan.md';
+    await pump(t, _Files(files: {_w53: file, note: '# Plan'}));
+    final text = field(t);
+    text.text = 'raz dwa\n## środa\n';
+    text.selection = const TextSelection(baseOffset: 0, extentOffset: 8);
+    await press(t, LogicalKeyboardKey.keyK, meta: true, shift: true);
+    await t.tap(find.byKey(const Key('link-$note')));
+    await t.pumpAndSettle();
+    expect(field(t).text, '[raz dwa](../../remont/plan.md)\n## środa\n');
+    await saved(t);
   });
 }
