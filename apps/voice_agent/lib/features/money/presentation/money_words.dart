@@ -89,7 +89,5 @@ double? parseAmount(String s) {
 /// An amount for a field: "1234,5" → "1234,50"; whole without the comma.
 String amountField(double? v) {
   if (v == null) return '';
-  return v
-      .toStringAsFixed(v == v.roundToDouble() ? 0 : 2)
-      .replaceAll('.', ',');
+  return v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2).replaceAll('.', ',');
 }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/money/data/api_money_repository.dart';
 import 'package:pa_core/features/money/domain/money.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
+import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 
 final moneyRepositoryProvider = Provider<MoneyRepository>(
   (ref) => ApiMoneyRepository(ref.watch(apiClientProvider)),
@@ -53,6 +54,11 @@ class MoneyView {
 /// Read again when personal-agent says the finances changed, and after the
 /// phone's own writes; what was read stays meanwhile.
 final moneyProvider = FutureProvider<MoneyView>((ref) async {
+  // Here and not in a widget: the line on Dziś leaves the tree when it is
+  // scrolled away, and would miss the notice.
+  ref.listen(paChangeProvider, (_, change) {
+    if (change?.touches('finance') ?? false) ref.invalidateSelf();
+  });
   final repo = ref.watch(moneyRepositoryProvider);
   final (toSettle, accounts, categories) = await (
     repo.movements(const MovementsQuery(clarify: true)),

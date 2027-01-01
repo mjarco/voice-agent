@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/features/money/presentation/money_providers.dart';
 import 'package:voice_agent/features/money/presentation/money_words.dart';
@@ -14,26 +13,32 @@ class MoneyRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    listenToArea(ref, 'finance', () => ref.invalidate(moneyProvider));
     final view = ref.watch(moneyProvider).valueOrNull;
     if (view == null || view.accounts.isEmpty) return const SizedBox.shrink();
     final n = view.rows.length;
-    return GlassList(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          key: const Key('today-money'),
-          leading: const Icon(Icons.account_balance_wallet_outlined),
-          title: const Text('Finanse'),
-          subtitle: Text(
-            n == 0 ? 'Nic do doprecyzowania' : '${movementsCount(n)} do doprecyzowania',
-          ),
-          trailing: IconButton(
-            key: const Key('today-money-add'),
-            icon: const Icon(Icons.add),
-            tooltip: 'Dodaj ruch',
-            onPressed: () => context.push('/money/new'),
-          ),
-          onTap: () => context.push('/money'),
+        const SectionLabel('Finanse'),
+        GlassList(
+          children: [
+            ListTile(
+              key: const Key('today-money'),
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: Text(
+                n == 0
+                    ? 'Nic do doprecyzowania'
+                    : '${movementsCount(n)} do doprecyzowania',
+              ),
+              trailing: IconButton(
+                key: const Key('today-money-add'),
+                icon: const Icon(Icons.add),
+                tooltip: 'Dodaj ruch',
+                onPressed: () => context.push('/money/new'),
+              ),
+              onTap: () => context.push('/money'),
+            ),
+          ],
         ),
       ],
     );

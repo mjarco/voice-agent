@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/features/money/domain/money.dart';
+import 'package:pa_core/core/changes/pa_changes.dart';
+import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/features/money/presentation/money_providers.dart';
 import 'package:voice_agent/features/money/presentation/money_row.dart';
 import 'package:voice_agent/features/money/presentation/money_screen.dart';
@@ -159,10 +161,7 @@ void main() {
     expect(parseAmount('0'), isNull);
     expect(parseAmount('abc'), isNull);
     expect(amountField(12.5), '12,50');
-    expect(
-      movementAmount(_m({'amount': 1234.5})),
-      '−1\u00a0234,50\u00a0zł',
-    );
+    expect(movementAmount(_m({'amount': 1234.5})), '−1\u00a0234,50\u00a0zł');
     expect(movementsCount(3), '3 ruchy');
     expect(movementsCount(12), '12 ruchów');
   });
@@ -171,6 +170,20 @@ void main() {
     await _pump(tester, _Money([_m({})]), '/');
     expect(find.text('1 ruch do doprecyzowania'), findsOneWidget);
     expect(find.textContaining('12,50'), findsNothing);
+  });
+
+  testWidgets('what the bank sent meanwhile shows by itself', (tester) async {
+    final repo = _Money([]);
+    await _pump(tester, repo, '/');
+    expect(find.text('Nic do doprecyzowania'), findsOneWidget);
+    repo.open = [_m({})];
+    final c = ProviderScope.containerOf(tester.element(find.byType(MoneyRow)));
+    c.read(paChangeProvider.notifier).state = const PaChange(
+      seq: 1,
+      areas: {'finance'},
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 ruch do doprecyzowania'), findsOneWidget);
   });
 
   testWidgets('without an account Dziś shows nothing', (tester) async {
@@ -199,8 +212,9 @@ void main() {
     expect(find.text('Wszystko doprecyzowane.'), findsOneWidget);
   });
 
-  testWidgets('a movement of unknown kind is not saved without one',
-      (tester) async {
+  testWidgets('a movement of unknown kind is not saved without one', (
+    tester,
+  ) async {
     final repo = _Money([
       _m({
         'kind': 'unknown',
@@ -214,8 +228,9 @@ void main() {
     expect(repo.calls, isEmpty);
   });
 
-  testWidgets('an unknown card is taught to the picked account',
-      (tester) async {
+  testWidgets('an unknown card is taught to the picked account', (
+    tester,
+  ) async {
     final repo = _Money([
       _m({
         'account_id': null,
@@ -236,11 +251,18 @@ void main() {
     expect(repo.sent!['remember_account'], isTrue);
   });
 
-  testWidgets('two halves of an own transfer are one row, joined with Cofnij',
-      (tester) async {
+  testWidgets('two halves of an own transfer are one row, joined with Cofnij', (
+    tester,
+  ) async {
     final repo = _Money([
       _m({'id': 1, 'amount': 100, 'pair': 2}),
-      _m({'id': 2, 'amount': 100, 'pair': 1, 'kind': 'income', 'account_id': 3}),
+      _m({
+        'id': 2,
+        'amount': 100,
+        'pair': 1,
+        'kind': 'income',
+        'account_id': 3,
+      }),
     ]);
     await _pump(tester, repo, '/money');
     expect(find.byKey(const Key('money-movement-2')), findsNothing);
@@ -254,8 +276,9 @@ void main() {
     expect(repo.calls, ['join 1 2', 'split 50']);
   });
 
-  testWidgets('cash typed by hand; no amount is not sent; Cofnij removes it',
-      (tester) async {
+  testWidgets('cash typed by hand; no amount is not sent; Cofnij removes it', (
+    tester,
+  ) async {
     final repo = _Money([]);
     await _pump(tester, repo, '/');
     await tester.tap(find.byKey(const Key('today-money-add')));

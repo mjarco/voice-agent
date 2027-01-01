@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/features/money/domain/money.dart';
-import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/features/money/presentation/money_providers.dart';
 import 'package:voice_agent/features/money/presentation/money_words.dart';
@@ -15,7 +14,6 @@ class MoneyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    listenToArea(ref, 'finance', () => ref.invalidate(moneyProvider));
     final state = ref.watch(moneyProvider);
     final view = state.valueOrNull;
     return Scaffold(
@@ -83,9 +81,7 @@ class MoneyScreen extends ConsumerWidget {
         : m.suggestion?.place ?? '';
     return ListTile(
       key: Key('money-movement-${m.id}'),
-      title: Text(
-        [movementAmount(m), if (who.isNotEmpty) who].join(' · '),
-      ),
+      title: Text([movementAmount(m), if (who.isNotEmpty) who].join(' · ')),
       subtitle: Text(
         [
           [

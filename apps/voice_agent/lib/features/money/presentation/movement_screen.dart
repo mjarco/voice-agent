@@ -298,7 +298,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             if (s.isNotEmpty) _setKind(s.first);
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
         TextField(
           key: const Key('movement-amount'),
           controller: _amount,
@@ -315,9 +315,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event_outlined),
             title: Text(
-              DateUtils.isSameDay(_day, DateTime.now())
-                  ? 'Dziś'
-                  : dayKey(_day),
+              DateUtils.isSameDay(_day, DateTime.now()) ? 'Dziś' : dayKey(_day),
             ),
             onTap: _pickDay,
           ),
@@ -479,7 +477,9 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
       if (m.clarify.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text('Do ustalenia: ${m.clarify.map(clarifyLabel).join(', ')}'),
+          child: Text(
+            'Do ustalenia: ${m.clarify.map(clarifyLabel).join(', ')}',
+          ),
         ),
       const SizedBox(height: 16),
     ];
