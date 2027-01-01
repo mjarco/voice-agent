@@ -446,6 +446,12 @@ void main() {
         'm1': MatterDetail(
           matter: m,
           timeline: [
+            const MatterEntry(
+              id: 'f1',
+              kind: MatterEntryKind.progress,
+              text: 'plik a.md',
+              source: 'file',
+            ),
             for (final days in [1, 8])
               MatterEntry(
                 kind: MatterEntryKind.tick,

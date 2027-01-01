@@ -12,8 +12,8 @@ import 'package:desk_agent/features/matters/matter_tree.dart';
 enum MatterOrder {
   activity(
     'Ostatni ruch',
-    'Najpierw sprawa, w której coś zaszło ostatnio: wpis, zadanie dodane '
-        'albo odhaczone, rozmowa. Mini sprawy też się liczą.',
+    'Najpierw sprawa, w której coś zaszło ostatnio: wpis, plik, zadanie '
+        'dodane albo odhaczone, rozmowa. Mini sprawy też się liczą.',
   ),
   urgency(
     'Co pilne',

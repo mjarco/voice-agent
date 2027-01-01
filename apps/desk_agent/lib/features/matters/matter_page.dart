@@ -1925,8 +1925,11 @@ enum _StoryKind {
   final String label;
 
   bool takes(_StoryLine s) {
-    final note = switch (s.entry?.kind) {
-      MatterEntryKind.note || MatterEntryKind.progress => true,
+    final note = switch (s.entry) {
+      MatterEntry(kind: MatterEntryKind.note) => true,
+      // personal-agent's own line of a file written is no one's words.
+      MatterEntry(kind: MatterEntryKind.progress, :final source) =>
+        source != 'file',
       _ => false,
     };
     return switch (this) {
