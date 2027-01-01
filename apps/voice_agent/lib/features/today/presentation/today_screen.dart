@@ -29,9 +29,18 @@ import 'package:voice_agent/features/today/presentation/today_providers.dart';
 /// [field] is the conversation field; the app puts it here, as features do
 /// not import each other.
 class TodayScreen extends ConsumerWidget {
-  const TodayScreen({super.key, this.openFile, this.field, this.clock = DateTime.now});
+  const TodayScreen({
+    super.key,
+    this.openFile,
+    this.field,
+    this.money,
+    this.clock = DateTime.now,
+  });
 
   final Widget? field;
+
+  /// The ledger's line, put here by the app as [field] is.
+  final Widget? money;
 
   /// Opens a file of PA's tree; the app puts it here, as features do not
   /// import each other.
@@ -86,6 +95,7 @@ class TodayScreen extends ConsumerWidget {
                         _MovedBlock(open: open),
                         _OpenedBlock(open: open, openFile: openFile),
                         _ShoppingLine(shopping: view.shopping),
+                        ?money,
                       ],
                     ),
             ),

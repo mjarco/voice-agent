@@ -1,4 +1,7 @@
 import 'package:go_router/go_router.dart';
+import 'package:voice_agent/features/money/presentation/money_row.dart';
+import 'package:voice_agent/features/money/presentation/money_screen.dart';
+import 'package:voice_agent/features/money/presentation/movement_screen.dart';
 import 'package:voice_agent/app/app_shell_scaffold.dart';
 import 'package:flutter/widgets.dart';
 import 'package:voice_agent/features/files/presentation/file_screens.dart';
@@ -59,6 +62,7 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
               builder: (context, state) =>
                   TodayScreen(
                     field: const ConversationField(),
+                    money: const MoneyRow(),
                     openFile: (context, ref, path) =>
                         openTreePath(context, ref, path, isDir: false),
                   ),
@@ -233,6 +237,23 @@ GoRouter createRouter({String initialLocation = '/today'}) => GoRouter(
           ],
         ),
         GoRoute(path: 'target', builder: (context, state) => const TargetScreen()),
+      ],
+    ),
+    // The ledger's questions and a movement typed by hand; reached from Dziś.
+    GoRoute(
+      path: '/money',
+      builder: (context, state) => const MoneyScreen(),
+      routes: [
+        GoRoute(
+          path: 'new',
+          builder: (context, state) => const MovementScreen(),
+        ),
+        GoRoute(
+          path: ':id',
+          builder: (context, state) =>
+              // An id that is no number finds no movement.
+              MovementScreen(id: int.tryParse(state.pathParameters['id']!) ?? 0),
+        ),
       ],
     ),
     // Places — top-level like Pins, reached from the Shopping and Record app
