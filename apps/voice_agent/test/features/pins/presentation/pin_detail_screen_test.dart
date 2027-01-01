@@ -4,6 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
@@ -52,6 +53,25 @@ class _FakeLinkOpener implements LinkOpener {
   }
 }
 
+/// Answers a tick with the text personal-agent would save.
+class _Ticker implements PinLineTicker {
+  _Ticker(this.answer);
+
+  final Object answer;
+  final calls = <String>[];
+
+  @override
+  Future<PinDetail> setLine(
+    String recordId,
+    PinLine line, {
+    required bool done,
+  }) async {
+    calls.add('$recordId ${line.n} ${line.text} $done');
+    final a = answer;
+    return a is PinDetail ? a : throw a;
+  }
+}
+
 PinDetail _pinWith(String text) => PinDetail(
       recordId: 'abc',
       pinName: 'pin abc',
@@ -63,6 +83,7 @@ Future<void> _pump(
   WidgetTester tester,
   PinsRepository repo, {
   LinkOpener? opener,
+  PinLineTicker? ticker,
 }) async {
   final router = GoRouter(
     initialLocation: '/pins/abc',
@@ -131,6 +152,7 @@ Future<void> _pump(
       overrides: [
         pinsRepositoryProvider.overrideWithValue(repo),
         linkOpenerProvider.overrideWithValue(opener ?? _FakeLinkOpener()),
+        if (ticker != null) pinLineTickerProvider.overrideWithValue(ticker),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -139,6 +161,46 @@ Future<void> _pump(
 }
 
 void main() {
+  group('task lines', () {
+    const text = 'Lista\n- [ ] mleko\n- [x] chleb\nkoniec';
+
+    testWidgets('a box ticks its own line; the answer is shown',
+        (tester) async {
+      final repo = (_StubRepository()..pin = _pinWith(text));
+      final ticker = _Ticker(_pinWith(text.replaceFirst('[ ]', '[x]')));
+      await _pump(tester, repo, ticker: ticker);
+      expect(find.byType(Checkbox), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('pin-line-1')));
+      await tester.pumpAndSettle();
+      expect(ticker.calls, ['abc 1 mleko true']);
+      expect(
+        tester.widget<Checkbox>(find.byKey(const Key('pin-line-1'))).value,
+        isTrue,
+      );
+      expect(repo.fetchCount, 1);
+    });
+
+    testWidgets('a moved line is refused: said, and the pin read again',
+        (tester) async {
+      final repo = (_StubRepository()..pin = _pinWith(text));
+      await _pump(
+        tester,
+        repo,
+        ticker: _Ticker(
+          PinRefusedException('line_moved', 'Ta linia się zmieniła'),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('pin-line-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ta linia się zmieniła'), findsOneWidget);
+      expect(repo.fetchCount, 2);
+      expect(
+        tester.widget<Checkbox>(find.byKey(const Key('pin-line-1'))).value,
+        isFalse,
+      );
+    });
+  });
+
   group('PinDetailScreen', () {
     testWidgets('an edit that keeps the id shows the saved text at once',
         (tester) async {

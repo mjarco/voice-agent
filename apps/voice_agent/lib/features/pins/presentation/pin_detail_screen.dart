@@ -7,6 +7,8 @@ import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
+import 'package:pa_core/features/pins/domain/pin_lines.dart';
+import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:pa_core/features/pins/domain/pins_state.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';
 
@@ -154,40 +156,151 @@ class _PinDetailScreenState extends ConsumerState<PinDetailScreen> {
   }
 }
 
-class _Body extends ConsumerWidget {
+/// The pin's text; its task items (`- [ ] …`) are boxes to tick. A tick is
+/// one call on that line with the item's text as the guard, so it never lands
+/// on another line after an edit: personal-agent refuses it then
+/// (`line_moved`) and the pin is read again.
+class _Body extends ConsumerStatefulWidget {
   const _Body({required this.pin});
 
   final PinDetail pin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Body> createState() => _BodyState();
+}
+
+class _BodyState extends ConsumerState<_Body> {
+  /// Ticks sent and not answered yet: line → the state asked for.
+  final Map<int, bool> _pending = {};
+
+  /// The order of the sent ticks: the answers may come in another one, and an
+  /// older answer does not know the newer tick.
+  int _sent = 0;
+  int _shown = 0;
+
+  Future<void> _tick(PinLine line, bool done) async {
+    if (_pending.containsKey(line.n)) return;
+    setState(() => _pending[line.n] = done);
+    final turn = ++_sent;
+    final id = widget.pin.recordId;
+    final notifier = ref.read(pinDetailNotifierProvider(id).notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final saved = await ref
+          .read(pinLineTickerProvider)
+          .setLine(id, line, done: done);
+      if (!mounted) return;
+      if (turn > _shown) {
+        _shown = turn;
+        notifier.show(saved);
+      } else {
+        // Answered after a later tick: which of the two texts is the newer
+        // one only personal-agent knows.
+        await notifier.reread();
+      }
+    } on Object catch (e) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              e is PinRefusedException
+                  ? e.message
+                  : 'Not ticked: ${e is PinsException ? e.message : e}',
+            ),
+          ),
+        );
+      await notifier.reread();
+    }
+    if (mounted) setState(() => _pending.remove(line.n));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // A table keeps its columns' widths and scrolls sideways, as code does.
     final style = agentMarkdownStyle(Theme.of(context)).copyWith(
       tableColumnWidth: const IntrinsicColumnWidth(),
     );
+    final doneStyle = style.copyWith(
+      p: style.p?.copyWith(
+        decoration: TextDecoration.lineThrough,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+    Widget markdown(String text, MarkdownStyleSheet sheet, {Key? key}) =>
+        MarkdownBody(
+          key: key,
+          data: text,
+          selectable: true,
+          softLineBreak: true,
+          styleSheet: sheet,
+          onTapLink: (text, href, title) => _openLink(href),
+          imageBuilder: (uri, title, alt) => _PinImage(uri: uri, alt: alt),
+        );
+
+    final children = <Widget>[];
+    final prose = <String>[];
+    void flush() {
+      final text = prose.join('\n');
+      prose.clear();
+      if (text.trim().isEmpty) return;
+      children.add(
+        markdown(
+          text,
+          style,
+          key: children.isEmpty ? const Key('pin-detail-markdown') : null,
+        ),
+      );
+    }
+
+    for (final line in pinLines(widget.pin.text)) {
+      if (!line.task) {
+        prose.add(line.raw);
+        continue;
+      }
+      flush();
+      final done = _pending[line.n] ?? line.done;
+      children.add(
+        Padding(
+          padding: EdgeInsets.only(left: 12.0 * line.indent),
+          child: Row(
+            children: [
+              Checkbox(
+                key: Key('pin-line-${line.n}'),
+                value: done,
+                semanticLabel: line.text,
+                onChanged: line.tickable && !_pending.containsKey(line.n)
+                    ? (v) => _tick(line, v ?? false)
+                    : null,
+              ),
+              Expanded(
+                child: markdown(
+                  line.text.isEmpty ? ' ' : line.text,
+                  done ? doneStyle : style,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    flush();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: MarkdownBody(
-        key: const Key('pin-detail-markdown'),
-        data: pin.text,
-        selectable: true,
-        softLineBreak: true,
-        styleSheet: style,
-        onTapLink: (text, href, title) => _openLink(context, ref, href),
-        imageBuilder: (uri, title, alt) => _PinImage(uri: uri, alt: alt),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
       ),
     );
   }
 
-  Future<void> _openLink(
-    BuildContext context,
-    WidgetRef ref,
-    String? href,
-  ) async {
+  Future<void> _openLink(String? href) async {
     final uri = href == null ? null : Uri.tryParse(href);
     final opened =
         uri != null && await ref.read(linkOpenerProvider).open(uri);
-    if (opened || !context.mounted) return;
+    if (opened || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
