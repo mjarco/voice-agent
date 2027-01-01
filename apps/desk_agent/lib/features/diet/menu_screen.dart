@@ -14,8 +14,8 @@ import 'package:desk_agent/features/diet/meal_dialogs.dart';
 
 /// Jadłospis — the menu from today for a week, by mealtime (A13 D3, the
 /// phone's menu): Dodaj on a day places an own meal at a mealtime, a click on
-/// an entry not eaten yet takes it off, asked first. Pushed from Jedzenie.
-/// A table of days and mealtimes with a sum per day (Z13); in a narrow window
+/// an entry not eaten yet shows what it needs and may take it off. Pushed from
+/// Jedzenie. A table of days and mealtimes with a sum per day (Z13); in a narrow window
 /// the days one under the other.
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
@@ -113,7 +113,7 @@ Future<void> _add(
   });
 }
 
-/// What [e] needs, and taking it off the menu, asked first.
+/// What [e] needs, and a button that takes it off the menu.
 Future<void> _remove(
   BuildContext context,
   WidgetRef ref,
@@ -131,28 +131,20 @@ Future<void> _remove(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Its ingredients, to answer one by one (N2).
-              NeedsPart(
-                kind: NeedSubjectKind.meal,
-                id: e.id,
-                wrap: (part) => Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: part,
-                ),
-              ),
-              const Text('Zdjąć z jadłospisu?'),
+              NeedsPart(kind: NeedSubjectKind.meal, id: e.id),
             ],
           ),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('Nie'),
-        ),
-        FilledButton(
           key: const Key('menu-remove-confirm'),
           onPressed: () => Navigator.pop(c, true),
-          child: const Text('Zdejmij'),
+          child: const Text('Zdejmij z jadłospisu'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Zamknij'),
         ),
       ],
     ),

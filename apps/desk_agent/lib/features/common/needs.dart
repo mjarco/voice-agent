@@ -137,6 +137,7 @@ class _NeedsPartState extends ConsumerState<NeedsPart> {
               controller: _text,
               focusNode: _focus,
               maxLength: needTextMaxLength,
+              textAlignVertical: TextAlignVertical.center,
               // Enter keeps the cursor, for the next one.
               onEditingComplete: () {},
               onSubmitted: (_) => _add(),
