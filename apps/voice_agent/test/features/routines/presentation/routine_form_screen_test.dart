@@ -298,6 +298,32 @@ void main() {
       expect(find.text('popped rtn-1'), findsOneWidget);
     });
 
+    testWidgets('a reworded step stays the same step, its recipe with it, '
+        'and the description is edited', (tester) async {
+      repo.detail = sampleRoutine(
+        description: 'Stary opis',
+        steps: const [
+          RoutineStep(text: 'Zupa', sortOrder: 0, id: 's1', done: true, recipeId: 'm1'),
+          RoutineStep(text: 'Chleb', sortOrder: 1, id: 's2'),
+        ],
+      );
+      await _pumpForm(tester, repo, editId: 'rtn-1');
+      await tester.enterText(
+          find.byKey(const Key('routine-form-step-0')), 'Rosół');
+      await tester.enterText(
+          find.byKey(const Key('routine-form-description')), 'Nowy opis');
+      await tester.tap(find.byKey(const Key('routine-form-save')));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastPatch!.toMap(), {
+        'description': 'Nowy opis',
+        'steps': [
+          {'id': 's1', 'text': 'Rosół', 'recipe_id': 'm1'},
+          {'id': 's2', 'text': 'Chleb', 'recipe_id': ''},
+        ],
+      });
+    });
+
     testWidgets('a past last day is not offered again', (tester) async {
       repo.detail = sampleRoutine(
           id: 'rtn-1', name: 'Pranie', lastDay: '2026-10-20', ended: true);

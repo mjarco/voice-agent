@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/app/router.dart';
 import 'package:voice_agent/core/config/app_config.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
@@ -146,6 +147,8 @@ class _AppState extends ConsumerState<App> {
   Widget build(BuildContext context) {
     // Openings that waited on the device go out at the start.
     ref.watch(openingsLogProvider);
+    // What changed in personal-agent shows on the screens that are open.
+    ref.watch(paChangesBridgeProvider);
     // Warm-path notification taps (ADR-PLATFORM-008). Routes every emission
     // for the lifetime of the app.
     ref.listen<AsyncValue<String>>(notificationTapStreamProvider, (prev, next) {

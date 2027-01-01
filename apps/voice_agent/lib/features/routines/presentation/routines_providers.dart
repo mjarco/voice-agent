@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/not_done.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
+import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:pa_core/features/routines/data/api_routines_repository.dart';
 import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
 import 'package:pa_core/features/routines/domain/routine_form_state.dart';
@@ -31,6 +33,14 @@ final routineDetailNotifierProvider = StateNotifierProvider.autoDispose
         (ref, routineId) {
   final repository = ref.watch(routinesRepositoryProvider);
   return RoutineDetailNotifier(repository, routineId);
+});
+
+/// The days a one-off was moved to (ADR-CORE-165 of personal-agent), newest
+/// first; read again after each change of it.
+final postponementsProvider =
+    FutureProvider.autoDispose.family<List<Postponement>, String>((ref, id) {
+  ref.watch(progressChangesProvider);
+  return ref.watch(routinesRepositoryProvider).fetchPostponements(id);
 });
 
 /// The routine form: `null` creates a routine, an id edits that routine.

@@ -10,16 +10,19 @@ import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/notifications/agenda_notification_scheduler.dart';
 import 'package:voice_agent/core/providers/agenda_changes_provider.dart';
 import 'package:voice_agent/core/providers/session_active_provider.dart';
+import 'package:pa_core/features/agenda/domain/agenda_days_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_state.dart';
 
 class AgendaNotifier extends StateNotifier<AgendaState> {
   AgendaNotifier(
     this._repository, {
+    required AgendaDaysRepository days,
     required AgendaNotificationScheduler scheduler,
     required AppConfigService configService,
     required Ref ref,
-  })  : _scheduler = scheduler,
+  })  : _days = days,
+        _scheduler = scheduler,
         _configService = configService,
         _ref = ref,
         super(const AgendaInitial()) {
@@ -29,6 +32,7 @@ class AgendaNotifier extends StateNotifier<AgendaState> {
   }
 
   final AgendaRepository _repository;
+  final AgendaDaysRepository _days;
   final AgendaNotificationScheduler _scheduler;
   final AppConfigService _configService;
   final Ref _ref;
@@ -97,7 +101,7 @@ class AgendaNotifier extends StateNotifier<AgendaState> {
     state = AgendaLoading(cached: cached);
 
     try {
-      final response = await _repository.fetchAgenda(_dateString);
+      final response = await _fetchDay();
       state = AgendaLoaded(
         response: response,
         fetchedAt: DateTime.now(),
@@ -120,6 +124,25 @@ class AgendaNotifier extends StateNotifier<AgendaState> {
       // Stale-data reconciliation could fire reminders for items that no
       // longer exist on the server.
     }
+  }
+
+  /// Today from the agenda's own route, which the reminders are planned from.
+  /// Another day from `/agenda/days` (ADR-API-162 of personal-agent): the old
+  /// route shows on every later day what is overdue now, this one only what
+  /// falls on that day. An older personal-agent has no such route.
+  Future<AgendaResponse> _fetchDay() async {
+    final date = _dateString;
+    if (!isToday) {
+      try {
+        final days = await _days.fetchDays(date, 1);
+        for (final d in days.days) {
+          if (d.date == date) return d;
+        }
+      } on AgendaException catch (e) {
+        if (e.statusCode != 404) rethrow;
+      }
+    }
+    return _repository.fetchAgenda(date);
   }
 
   Future<void> _safeReconcile(

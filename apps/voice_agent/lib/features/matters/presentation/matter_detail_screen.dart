@@ -12,12 +12,14 @@ import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
+import 'package:voice_agent/core/providers/conversation_summary_provider.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matter_dialogs.dart';
 import 'package:voice_agent/features/matters/presentation/matter_tasks_notifier.dart';
+import 'package:voice_agent/features/matters/presentation/matter_tree.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 
 /// One matter as a place to act from (04 of the discussion
@@ -97,13 +99,25 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
         ),
         actions: [
           if (state is MatterDetailLoaded &&
-              state.detail.matter.status != MatterStatus.proposed)
+              state.detail.matter.status != MatterStatus.proposed) ...[
+            GlassIconButton(
+              key: const Key('matter-pin-today'),
+              icon: state.detail.matter.standing
+                  ? Icons.push_pin
+                  : Icons.push_pin_outlined,
+              tooltip: state.detail.matter.standing
+                  ? 'Odepnij z Dziś'
+                  : 'Przypnij na Dziś',
+              onPressed: () => _pin(!state.detail.matter.standing),
+            ),
+            const SizedBox(width: 8),
             GlassIconButton(
               key: const Key('matter-delete'),
               icon: Icons.delete_outline,
               tooltip: 'Usuń sprawę',
-              onPressed: _confirmDelete,
+              onPressed: () => _confirmDelete(state.detail.matter),
             ),
+          ],
           const SizedBox(width: 14),
         ],
       ),
@@ -157,6 +171,8 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
               onDrop: _drop,
             ),
           ),
+        if (m.path.isNotEmpty)
+          MatterPathBar(path: m.path, onOpen: _openMatter),
         // The state of the matter on one glass card (off-roadmap S3).
         GlassList(
           children: [
@@ -165,17 +181,22 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
                 statusLine(m, _now()),
                 key: const Key('matter-status'),
               ),
-              subtitle: m.moved == null ? null : MovedLine(m.moved!),
+              subtitle: m.moved == null && m.progress.isEmpty
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MatterProgressView(matter: m),
+                        if (m.moved case final moved?) MovedLine(moved),
+                      ],
+                    ),
               trailing: proposed
                   ? null
                   : PopupMenuButton<MatterStatus>(
                       key: const Key('matter-status-menu'),
                       icon: const Icon(Icons.swap_horiz),
                       tooltip: 'Zmień status',
-                      onSelected: (s) => _write(
-                        'zmienić statusu',
-                        () => _notifier.setStatus(s),
-                      ),
+                      onSelected: (s) => _setStatus(detail, s),
                       itemBuilder: (_) => [
                         for (final s in const [
                           MatterStatus.active,
@@ -204,6 +225,13 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
               value: m.waitingFor,
               onSave: _notifier.setWaitingFor,
             ),
+            if (m.standing)
+              _field(
+                key: 'state-line',
+                title: 'Stan na Dziś',
+                value: m.stateLine,
+                onSave: _notifier.setStateLine,
+              ),
           ],
         ),
         if (!proposed)
@@ -222,6 +250,12 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
             },
           ),
         if (!proposed) ..._agenda(),
+        if (detail.miniMatters.isNotEmpty) ...[
+          const _Header(text: 'Mini sprawy'),
+          GlassList(
+            children: [for (final c in detail.miniMatters) _miniTile(c)],
+          ),
+        ],
         _Header(
           text: 'Historia',
           action: TextButton.icon(
@@ -464,6 +498,19 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
                 'Rozmowa: ${l.label.isEmpty ? '…' : l.label}${l.turns > 0 ? ' (${l.turns})' : ''}',
             conversation: l,
           ),
+      // Of the matters below, named by theirs; unlinked on their own page.
+      for (final l in detail.miniConversations)
+        if (!l.missing)
+          _StoryLine(
+            at: l.lastAt ?? l.createdAt,
+            day: l.day ?? '',
+            text: [
+              'Rozmowa: ${l.label.isEmpty ? '…' : l.label}',
+              if (l.matterTitle case final t?) 'w: $t',
+            ].join(' · '),
+            conversation: l,
+            mini: true,
+          ),
     ];
     lines.sort((a, b) {
       final ta = a.at, tb = b.at;
@@ -498,6 +545,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
         ),
       ),
       title: Text(s.text),
+      subtitle: c == null ? null : ConversationSummaryLine(link: c),
       trailing: c != null
           ? const Icon(Icons.chevron_right)
           : e != null && e.removable && e.kind == MatterEntryKind.note
@@ -511,8 +559,61 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
       onTap: c == null
           ? null
           : () => context.push('/conversation/${c.targetId}'),
-      onLongPress: c == null ? null : () => _unlink(c),
+      onLongPress: c == null || s.mini ? null : () => _unlink(c),
     );
+  }
+
+  Widget _miniTile(MatterSummary c) => ListTile(
+    key: Key('matter-mini-${c.id}'),
+    title: Text(c.title),
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          [
+            c.status.label,
+            if (c.children.isNotEmpty) miniMattersCount(c.children.length),
+          ].join(' · '),
+        ),
+        MatterProgressView(matter: c),
+      ],
+    ),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => _openMatter(c.id),
+  );
+
+  /// Over this page; what changed there shows here on the way back.
+  Future<void> _openMatter(String id) async {
+    await context.push('/matter/$id');
+    if (mounted) unawaited(_refresh());
+  }
+
+  Future<void> _pin(bool on) async {
+    await _write(
+      on ? 'przypiąć' : 'odpiąć',
+      () => _notifier.setStanding(on),
+    );
+    // Dziś shows the pinned ones; it stays alive under this page.
+    if (mounted) ref.read(progressChangesProvider.notifier).state++;
+  }
+
+  /// Closing takes the mini matters and the open tasks with it, which is
+  /// asked first when there are any.
+  Future<void> _setStatus(MatterDetail detail, MatterStatus status) async {
+    final takes = status == MatterStatus.closed ? closingTakes(detail) : null;
+    if (takes != null) {
+      final yes = await confirmMatterAction(
+        context,
+        key: const Key('matter-close-dialog'),
+        title: 'Zamknąć sprawę?',
+        content: takes,
+        action: 'Zamknij',
+      );
+      if (yes != true || !mounted) return;
+    }
+    await _write('zmienić statusu', () => _notifier.setStatus(status));
+    // Its tasks are held or back.
+    if (mounted) unawaited(_refresh());
   }
 
   Widget _pinTile(MatterLink l) => ListTile(
@@ -580,7 +681,17 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
     }
   }
 
-  Future<void> _confirmDelete() async {
+  Future<void> _confirmDelete(MatterSummary m) async {
+    if (m.children.isNotEmpty) {
+      // personal-agent refuses it (`has_mini_matters`).
+      showMatterError(
+        context,
+        'usunąć sprawy',
+        'ma ${miniMattersCount(m.children.length)}. Zamknij ją albo usuń '
+            'najpierw to, co pod nią.',
+      );
+      return;
+    }
     final confirmed = await confirmMatterAction(
       context,
       key: const Key('matter-delete-dialog'),
@@ -669,12 +780,85 @@ class _StoryLine {
     required this.text,
     this.entry,
     this.conversation,
+    this.mini = false,
   });
   final DateTime? at;
   final String day;
   final String text;
   final MatterEntry? entry;
   final MatterLink? conversation;
+
+  /// A conversation of a matter below this one.
+  final bool mini;
+}
+
+/// A joined conversation's summary: the kept one, or "Streść" to have it
+/// written; "Odśwież" when the conversation went on since.
+class ConversationSummaryLine extends ConsumerStatefulWidget {
+  const ConversationSummaryLine({super.key, required this.link});
+
+  final MatterLink link;
+
+  @override
+  ConsumerState<ConversationSummaryLine> createState() =>
+      _ConversationSummaryLineState();
+}
+
+class _ConversationSummaryLineState
+    extends ConsumerState<ConversationSummaryLine> {
+  String? _written;
+  bool _busy = false;
+
+  @override
+  void didUpdateWidget(ConversationSummaryLine old) {
+    super.didUpdateWidget(old);
+    // The conversation went on: the one written here is not its last word.
+    if (old.link.turns != widget.link.turns) _written = null;
+  }
+
+  Future<void> _ask(SummarizeConversation ask) async {
+    final l = widget.link;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _busy = true);
+    try {
+      final s = await ask(
+        l.targetId,
+        fromEventId: l.fromEventId,
+        toEventId: l.toEventId,
+      );
+      if (mounted) setState(() => _written = s.text);
+    } on Object catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Bez streszczenia: $e')));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.link;
+    final ask = ref.watch(summarizeConversationProvider);
+    final kept = l.summary;
+    final text = _written ?? kept?.text;
+    final stale = _written == null && !(kept?.current ?? false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (text != null) Text(text),
+        if (_busy)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('Piszę streszczenie…'),
+          )
+        else if (ask != null && stale)
+          TextButton(
+            key: Key('matter-summary-${l.targetId}'),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: () => _ask(ask),
+            child: Text(text == null ? 'Streść' : 'Odśwież streszczenie'),
+          ),
+      ],
+    );
+  }
 }
 
 /// The matter's state as a sentence: "W toku · ostatnio wczoraj". An active
@@ -687,7 +871,13 @@ String statusLine(MatterSummary m, DateTime now) {
     MatterStatus.active => recent ? 'W toku' : 'Aktywna',
     MatterStatus.waiting => 'Czeka',
     MatterStatus.paused => 'Wstrzymana',
-    MatterStatus.closed => 'Zamknięta',
+    // Why, when personal-agent says: a mini matter closes with the one above
+    // it, or when its last task is done.
+    MatterStatus.closed => switch (m.closedReason) {
+      'parent' => 'Zamknięta razem ze sprawą wyżej',
+      'last_task' => 'Zamknięta: ostatnie zadanie zrobione',
+      _ => 'Zamknięta',
+    },
     MatterStatus.proposed => 'Do przejrzenia',
     MatterStatus.unknown => 'Sprawa',
   };
@@ -720,7 +910,14 @@ String relativeDay(DateTime? at, String fallback, DateTime now) {
 String storyText(MatterEntry e) {
   String polish(String t) => t
       .replaceFirst(RegExp(r'^routine: '), 'zadanie: ')
-      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ');
+      .replaceFirst(RegExp(r'^pin: '), 'pinezka: ')
+      .replaceFirst(RegExp(r'^mini matter: '), 'mini sprawa: ');
+  // "Dołączone zadanie", but "Dołączona pinezka", "Dołączona mini sprawa".
+  String joined(String verb, String t) {
+    final feminine = t.startsWith('pin: ') || t.startsWith('mini matter: ');
+    return '$verb${feminine ? 'a' : 'e'} ${polish(t)}';
+  }
+
   return switch (e.kind) {
     MatterEntryKind.note => e.text,
     MatterEntryKind.opened =>
@@ -731,8 +928,8 @@ String storyText(MatterEntry e) {
       e.text.isEmpty ? 'Już na nic nie czeka' : 'Czeka na: ${e.text}',
     MatterEntryKind.status =>
       'Status: ${MatterStatus.fromJson(e.text) == MatterStatus.unknown ? e.text : MatterStatus.fromJson(e.text).label}',
-    MatterEntryKind.joined => 'Dołączone ${polish(e.text)}',
-    MatterEntryKind.left => 'Odłączone ${polish(e.text)}',
+    MatterEntryKind.joined => joined('Dołączon', e.text),
+    MatterEntryKind.left => joined('Odłączon', e.text),
     MatterEntryKind.tick =>
       e.text
           .replaceFirst(RegExp(r'^done: '), '✓ ')

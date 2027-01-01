@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:pa_core/features/agenda/domain/agenda_days_repository.dart';
 import 'package:voice_agent/core/config/app_config_provider.dart';
 import 'package:voice_agent/core/config/app_config_service.dart';
 import 'package:pa_core/core/models/agenda.dart';
@@ -15,6 +16,22 @@ import 'package:pa_core/features/agenda/domain/agenda_repository.dart';
 import 'package:pa_core/features/agenda/domain/agenda_state.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_notifier.dart';
 import 'package:voice_agent/features/agenda/presentation/agenda_providers.dart';
+
+/// `/agenda/days`; an older personal-agent (404) unless [day] is set.
+class _Days implements AgendaDaysRepository {
+  AgendaResponse? day;
+  Object? error;
+  final asked = <String>[];
+
+  @override
+  Future<AgendaDays> fetchDays(String from, int days) async {
+    asked.add('$from $days');
+    if (error != null) throw error!;
+    final d = day;
+    if (d == null) throw AgendaException('no route', statusCode: 404);
+    return AgendaDays(today: '2026-11-01', days: [d]);
+  }
+}
 
 class _MockRepository implements AgendaRepository {
   AgendaResponse? nextFetchResult;
@@ -152,6 +169,7 @@ void main() {
   });
 
   late _MockRepository repo;
+  late _Days days;
   late _FakeNotificationService notifications;
   late AppConfigService configService;
   late ProviderContainer container;
@@ -161,6 +179,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
 
     repo = _MockRepository();
+    days = _Days();
     notifications = _FakeNotificationService();
     configService = AppConfigService();
     final scheduler = AgendaNotificationScheduler(
@@ -171,6 +190,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         agendaRepositoryProvider.overrideWithValue(repo),
+        agendaDaysRepositoryProvider.overrideWithValue(days),
         notificationServiceProvider.overrideWithValue(notifications),
         agendaNotificationSchedulerProvider.overrideWithValue(scheduler),
         appConfigServiceProvider.overrideWithValue(configService),
@@ -224,6 +244,35 @@ void main() {
       final errorState = notifier.state as AgendaError;
       expect(errorState.cached, isNotNull);
       expect(errorState.cached!.response.routineItems, hasLength(2));
+    });
+
+    test('another day is read from /agenda/days, today is not', () async {
+      final notifier = buildNotifier();
+      await Future<void>.delayed(Duration.zero);
+      expect(days.asked, isEmpty);
+
+      days.day = repo._defaultResponse('2030-04-20');
+      repo.fetchCount = 0;
+      notifier.selectDate(DateTime(2030, 4, 20));
+      await Future<void>.delayed(Duration.zero);
+      expect(days.asked, ['2030-04-20 1']);
+      expect(repo.fetchCount, 0);
+      expect(
+        (notifier.state as AgendaLoaded).response.date,
+        '2030-04-20',
+      );
+    });
+
+    test('a failure other than a missing route is not hidden by the old one',
+        () async {
+      final notifier = buildNotifier();
+      await Future<void>.delayed(Duration.zero);
+      days.error = AgendaException('offline');
+      repo.fetchCount = 0;
+      notifier.selectDate(DateTime(2030, 4, 20));
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.fetchCount, 0);
+      expect(notifier.state, isA<AgendaError>());
     });
 
     test('selectDate changes date and triggers reload', () async {

@@ -32,6 +32,20 @@ class PinDetailNotifier extends StateNotifier<PinDetailState> {
 
   Future<void> refresh() => load();
 
+  /// Reads the pin again behind the one shown, which stays when it cannot be
+  /// read.
+  Future<void> reread() async {
+    if (state is! PinDetailLoaded) return load();
+    try {
+      final pin = await _repository.fetchPin(_recordId);
+      if (mounted) state = PinDetailLoaded(pin: pin);
+    } on PinNotFoundException catch (e) {
+      if (mounted) state = PinDetailError(message: e.toString(), gone: true);
+    } catch (_) {
+      // What was read is still worth showing.
+    }
+  }
+
   /// Shows the pin as the server answered a save, with no second read.
   void show(PinDetail pin) {
     lastActionError = null;

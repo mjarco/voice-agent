@@ -43,6 +43,15 @@ class MatterDetailNotifier extends StateNotifier<MatterDetailState> {
   Future<bool> setWaitingFor(String text) =>
       _write(() => _repository.editMatter(_id, waitingFor: text));
 
+  /// Pins the matter on Dziś or takes it off (ADR-CORE-158 of
+  /// personal-agent).
+  Future<bool> setStanding(bool standing) =>
+      _write(() => _repository.editMatter(_id, standing: standing));
+
+  /// A pinned matter's line on Dziś; an empty [text] clears it.
+  Future<bool> setStateLine(String text) =>
+      _write(() => _repository.editMatter(_id, stateLine: text));
+
   Future<bool> setKeywords(String text) =>
       _write(() => _repository.editMatter(_id, keywords: text));
 

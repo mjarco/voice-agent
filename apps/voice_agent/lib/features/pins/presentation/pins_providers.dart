@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
+import 'package:pa_core/features/pins/data/api_pin_line_ticker.dart';
 import 'package:pa_core/features/pins/data/api_pins_repository.dart';
 import 'package:pa_core/features/pins/data/prefs_pin_draft_store.dart';
 import 'package:pa_core/features/pins/domain/pin_draft_store.dart';
+import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:pa_core/features/pins/domain/pins_state.dart';
 import 'package:voice_agent/features/pins/presentation/pin_detail_notifier.dart';
@@ -12,6 +14,10 @@ final pinsRepositoryProvider = Provider<PinsRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   return ApiPinsRepository(apiClient);
 });
+
+final pinLineTickerProvider = Provider<PinLineTicker>(
+  (ref) => ApiPinLineTicker(ref.watch(apiClientProvider)),
+);
 
 final pinDraftStoreProvider = Provider<PinDraftStore>(
   (ref) => PrefsPinDraftStore(),

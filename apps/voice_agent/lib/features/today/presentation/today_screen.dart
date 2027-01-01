@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/opened.dart';
+import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/core/models/today.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
@@ -15,6 +16,7 @@ import 'package:voice_agent/core/theme/app_colors.dart';
 import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/core/widgets/nature.dart';
+import 'package:voice_agent/core/widgets/not_done.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/features/today/presentation/day_story_view.dart';
 import 'package:voice_agent/features/today/presentation/today_notifier.dart';
@@ -27,9 +29,18 @@ import 'package:voice_agent/features/today/presentation/today_providers.dart';
 /// [field] is the conversation field; the app puts it here, as features do
 /// not import each other.
 class TodayScreen extends ConsumerWidget {
-  const TodayScreen({super.key, this.openFile, this.field, this.clock = DateTime.now});
+  const TodayScreen({
+    super.key,
+    this.openFile,
+    this.field,
+    this.money,
+    this.clock = DateTime.now,
+  });
 
   final Widget? field;
+
+  /// The ledger's line, put here by the app as [field] is.
+  final Widget? money;
 
   /// Opens a file of PA's tree; the app puts it here, as features do not
   /// import each other.
@@ -84,6 +95,7 @@ class TodayScreen extends ConsumerWidget {
                         _MovedBlock(open: open),
                         _OpenedBlock(open: open, openFile: openFile),
                         _ShoppingLine(shopping: view.shopping),
+                        ?money,
                       ],
                     ),
             ),
@@ -362,8 +374,9 @@ class _MeetingRow extends StatelessWidget {
   }
 }
 
-/// A task: right is done, left is skip; a tap opens the task. Undo is the
-/// snackbar's.
+/// A task: right is done; left is "Nie dziś" for a one-off, which asks for
+/// another day, and skips the day of a repeating one. A tap opens the task.
+/// Undo is the snackbar's.
 class _TaskRow extends ConsumerWidget {
   const _TaskRow({required this.item, required this.open});
 
@@ -380,6 +393,8 @@ class _TaskRow extends ConsumerWidget {
     final triage = item.routineId.isEmpty
         ? null
         : ref.watch(openTriagesProvider).valueOrNull?[item.routineId];
+    // An older server does not say the kind: its own skip call then.
+    final oneOff = item.routineKind == RoutineKind.oneOff && !item.isTriage;
 
     Future<bool> act(TodayAction? action, String said) async {
       if (action == null) return false;
@@ -415,15 +430,27 @@ class _TaskRow extends ConsumerWidget {
       secondaryBackground: _SwipeBackground(
         color: scheme.outline,
         onColor: scheme.surface,
-        icon: triage == null ? Icons.redo : Icons.schedule,
-        label: triage == null ? 'Pomiń' : 'Przełóż',
+        icon: triage == null && !oneOff ? Icons.redo : Icons.schedule,
+        label: triage != null
+            ? 'Przełóż'
+            : oneOff
+            ? 'Nie dziś'
+            : 'Pomiń',
         alignment: Alignment.centerRight,
       ),
       confirmDismiss: (direction) => direction == DismissDirection.startToEnd
           ? act(item.done, 'Zrobione')
           : triage != null
               ? postponeTriage(context, ref, triage)
-              : act(item.skip, 'Pominięte'),
+              : oneOff
+                  ? askNotDone(
+                      context,
+                      id: item.routineId,
+                      name: item.title,
+                      kind: RoutineKind.oneOff,
+                      day: item.scheduledFor,
+                    )
+                  : act(item.skip, 'Pominięte'),
       onDismissed: (_) => notifier.drop(item.key),
       child: GlassRow(
         key: triage == null ? null : Key('today-triage-${triage.id}'),
@@ -444,7 +471,14 @@ class _TaskRow extends ConsumerWidget {
                 triage.why(DateTime.now()),
                 if (triage.question.isNotEmpty) triage.question,
               ].join(' · '),
-        trailing: item.note.isEmpty ? null : Text(item.note),
+        trailing: item.note.isEmpty && item.steps == null
+            ? null
+            : Text(
+                [
+                  if (item.note.isNotEmpty) item.note,
+                  if (item.steps case final s?) stepsCount(s.done, s.total),
+                ].join(' · '),
+              ),
         footer: item.moved == null && triage == null && item.nature == null
             ? null
             : Column(

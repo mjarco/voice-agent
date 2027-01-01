@@ -23,6 +23,18 @@ class ConversationsNotifier extends StateNotifier<ChatListState> {
 
   Future<void> refresh() => load();
 
+  /// Reads the list again behind the one shown, which stays when it cannot be
+  /// read.
+  Future<void> reread() async {
+    if (state is! ChatListLoaded) return load();
+    try {
+      final conversations = await _repository.listConversations();
+      if (mounted) state = ChatListLoaded(_sort(conversations));
+    } catch (_) {
+      // What was read is still worth showing.
+    }
+  }
+
   List<Conversation> _sort(List<Conversation> conversations) {
     final withActivity = conversations
         .where((c) => c.lastEventAt != null)

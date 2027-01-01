@@ -8,6 +8,8 @@ import 'package:pa_core/core/models/triage.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:pa_core/core/network/nature_port.dart';
 import 'package:voice_agent/core/widgets/nature.dart';
+import 'package:voice_agent/core/widgets/not_done.dart';
+import 'package:voice_agent/core/widgets/step_ticks.dart';
 import 'package:voice_agent/core/widgets/progress.dart';
 import 'package:voice_agent/core/providers/open_triages_provider.dart';
 import 'package:voice_agent/core/widgets/triage_actions.dart';
@@ -196,11 +198,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                             for (final item in routineItems)
                               _RoutineItemTile(
                                 item: item,
+                                ahead: !notifier.isToday,
                                 triage: triages[item.routineId],
-                                onSkip: () => _handleResolve(
-                                  item,
-                                  OccurrenceStatus.skipped,
-                                ),
                                 onComplete: () =>
                                     _handleResolve(item, OccurrenceStatus.done),
                                 onEdit: () => _handleEdit(item),
@@ -558,8 +557,8 @@ class _MeetingTile extends StatelessWidget {
 }
 
 /// A routine due: a recurring one's day or a one-off task in its window.
-/// Swiping skips it; the expanded row lists its steps, ticks it off and
-/// opens its form.
+/// Swiping asks a one-off for another day and skips the day of a repeating
+/// one; the expanded row ticks its steps, ticks it off and opens its form.
 /// A task's subtitle with what moved lately under it.
 class _WithMoved extends StatelessWidget {
   const _WithMoved({required this.moved, required this.child});
@@ -580,17 +579,21 @@ class _WithMoved extends StatelessWidget {
 class _RoutineItemTile extends ConsumerWidget {
   const _RoutineItemTile({
     required this.item,
-    required this.onSkip,
     required this.onComplete,
     required this.onEdit,
+    this.ahead = false,
     this.triage,
   });
   final AgendaRoutineItem item;
 
+  /// On a day to come: a repeating one cannot be done before its day
+  /// (personal-agent refuses it), a one-off can.
+  final bool ahead;
+  bool get _canTick => !ahead || item.isOneOff;
+
   /// The triage this task is the commitment of (ADR-CORE-138 of
   /// personal-agent): Skip becomes "Przełóż", and "Porozmawiaj" opens its talk.
   final Triage? triage;
-  final VoidCallback onSkip;
   final VoidCallback onComplete;
   final VoidCallback onEdit;
 
@@ -598,6 +601,14 @@ class _RoutineItemTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final window = item.dueWindow;
     final triage = this.triage;
+    final word = notDoneWord(item.kind, day: item.scheduledFor);
+    Future<void> ask() => askNotDone(
+      context,
+      id: item.routineId,
+      name: item.routineName,
+      kind: item.kind,
+      day: item.scheduledFor,
+    );
     return Dismissible(
       key: Key('routine-dismiss-${item.routineId}'),
       direction: DismissDirection.endToStart,
@@ -606,15 +617,24 @@ class _RoutineItemTile extends ConsumerWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 16),
         child: Text(
-          triage == null ? 'Skip' : 'Przełóż',
+          triage == null ? word : 'Przełóż',
           style: TextStyle(color: AppColors.of(context).onWarning),
         ),
       ),
       confirmDismiss: (_) async {
         if (triage != null) {
           await postponeTriage(context, ref, triage);
+        } else if (item.isTriage) {
+          // Its triage is not read yet; a day of its own is not for a swipe.
+        } else if (item.isOneOff) {
+          await ask();
         } else {
-          onSkip();
+          await skipDay(
+            context,
+            id: item.routineId,
+            name: item.routineName,
+            day: item.scheduledFor,
+          );
         }
         return false;
       },
@@ -653,6 +673,7 @@ class _RoutineItemTile extends ConsumerWidget {
                   title: item.routineName,
                   nature: item.nature,
                 ),
+              if (stepsLine(item.steps) case final line?) Text(line),
               if (item.isOneOff && window != null)
                 Text(
                   window.describeFrom(item.scheduledFor),
@@ -667,13 +688,13 @@ class _RoutineItemTile extends ConsumerWidget {
           ),
         ),
         children: [
-          ...item.steps.map(
-            (t) => ListTile(
-              dense: true,
-              leading: const Icon(Icons.subdirectory_arrow_right, size: 16),
-              title: Text(t.text),
+          if (item.steps.isNotEmpty)
+            StepTicks(
+              commitmentId: item.routineId,
+              steps: item.steps,
+              canTick: _canTick,
+              day: item.isOneOff ? null : item.scheduledFor,
             ),
-          ),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Wrap(
@@ -709,16 +730,17 @@ class _RoutineItemTile extends ConsumerWidget {
                 ],
                 ElevatedButton.icon(
                   key: Key('routine-complete-${item.routineId}'),
-                  onPressed: onComplete,
+                  onPressed: _canTick ? onComplete : null,
                   icon: const Icon(Icons.check),
                   label: const Text('Done'),
                 ),
-                if (triage == null)
+                // PA's own triage is put off as a triage, not as a task.
+                if (triage == null && !item.isTriage)
                   OutlinedButton.icon(
                     key: Key('routine-skip-${item.routineId}'),
-                    onPressed: onSkip,
-                    icon: const Icon(Icons.skip_next),
-                    label: const Text('Skip'),
+                    onPressed: ask,
+                    icon: Icon(notDoneIcon(item.kind)),
+                    label: Text(word),
                   ),
                 OutlinedButton.icon(
                   key: Key('routine-edit-${item.routineId}'),

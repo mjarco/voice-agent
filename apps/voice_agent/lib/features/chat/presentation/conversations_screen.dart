@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,7 @@ class ConversationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(conversationsNotifierProvider);
     final notifier = ref.read(conversationsNotifierProvider.notifier);
+    listenToArea(ref, 'conversations', () => notifier.reread());
 
     return Scaffold(
       appBar: AppBar(

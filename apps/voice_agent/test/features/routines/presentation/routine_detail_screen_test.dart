@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:voice_agent/core/providers/routine_changes_provider.dart';
+import 'package:pa_core/core/models/not_done.dart';
+import 'package:pa_core/core/network/commitment_port.dart';
+import 'package:pa_core/features/routines/data/routines_commitment_port.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_screen.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
@@ -48,6 +51,7 @@ Future<void> _pumpScreen(
     ProviderScope(
       overrides: [
         routinesRepositoryProvider.overrideWithValue(repo),
+        commitmentPortProvider.overrideWithValue(RoutinesCommitmentPort(repo)),
         routinesClockProvider.overrideWithValue(() => DateTime(2026, 10, 27)),
       ],
       child: MaterialApp.router(routerConfig: router),
@@ -78,8 +82,8 @@ void main() {
       expect(find.byKey(const Key('detail-missed-chip')), findsOneWidget);
       expect(find.text('every day · at 08:00'), findsOneWidget);
       expect(find.text('Next: 2026-10-28'), findsOneWidget);
-      expect(find.text('- Meditate'), findsOneWidget);
-      expect(find.text('- Exercise'), findsOneWidget);
+      expect(find.text('Meditate'), findsOneWidget);
+      expect(find.text('Exercise'), findsOneWidget);
     });
 
     testWidgets('lists the ticks, each with Undo; no Start, no versions',
@@ -240,15 +244,47 @@ void main() {
           (routineId: 'rtn-1', day: null, status: OccurrenceStatus.done));
     });
 
-    testWidgets('a some-day routine can be skipped', (tester) async {
+    testWidgets('a some-day routine can be let go', (tester) async {
       repo.detail = sampleRoutine(kind: RoutineKind.someday);
       await _pumpScreen(tester, repo);
 
       expect(find.text('some day'), findsWidgets);
       await tester.tap(find.byKey(const Key('detail-skip-button')));
       await tester.pumpAndSettle();
+      expect(repo.lastResolve, isNull, reason: 'it asks first');
+      await tester.tap(find.byKey(const Key('not-done-skip')));
+      await tester.pumpAndSettle();
 
       expect(repo.lastResolve!.status, OccurrenceStatus.skipped);
+    });
+
+    testWidgets('a task shows its description, its moves and its steps, '
+        'ticked in place', (tester) async {
+      repo.detail = sampleRoutine(
+        dueOn: '2026-10-27',
+        description: 'Numer w portfelu',
+        steps: const [RoutineStep(text: 'Zadzwonić', sortOrder: 0, id: 's1')],
+      );
+      repo.postponements = const [
+        Postponement(
+          id: 'p1',
+          from: '2026-10-25',
+          to: '2026-10-27',
+          why: NotDoneWhy(NotDoneReason.noTime),
+        ),
+      ];
+      await _pumpScreen(tester, repo);
+
+      expect(find.text('Numer w portfelu'), findsOneWidget);
+      expect(
+        find.text('Przełożone z 2026-10-25 na 2026-10-27 · brak czasu'),
+        findsOneWidget,
+      );
+      expect(find.text('Steps · 0 of 1'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('step-tick-0')));
+      await tester.pumpAndSettle();
+      expect(repo.calls, contains('tick s1 null'));
+      expect(find.text('Steps · 1 of 1'), findsOneWidget);
     });
 
     testWidgets('a ticked task shows its tick and Undo', (tester) async {
