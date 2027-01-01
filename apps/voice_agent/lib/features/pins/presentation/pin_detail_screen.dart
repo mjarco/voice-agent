@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:voice_agent/core/providers/pa_changes_provider.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
@@ -33,6 +34,7 @@ class _PinDetailScreenState extends ConsumerState<PinDetailScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(pinDetailNotifierProvider(_recordId));
     final notifier = ref.read(pinDetailNotifierProvider(_recordId).notifier);
+    listenToArea(ref, 'pins', () => notifier.reread());
 
     return Scaffold(
       appBar: AppBar(

@@ -23,6 +23,18 @@ class PinsNotifier extends StateNotifier<PinsListState> {
 
   Future<void> refresh() => load();
 
+  /// Reads the list again behind the one shown, which stays when it cannot be
+  /// read.
+  Future<void> reread() async {
+    if (state is! PinsListLoaded) return load();
+    try {
+      final pins = await _repository.fetchPins();
+      if (mounted) state = PinsListLoaded(pins: pins);
+    } catch (_) {
+      // What was read is still worth showing.
+    }
+  }
+
   /// Unpin a reference. On success removes the row from the loaded list and
   /// returns true; on failure records [lastActionError] and returns false
   /// (the screen surfaces it via a SnackBar — no state change on failure, but
