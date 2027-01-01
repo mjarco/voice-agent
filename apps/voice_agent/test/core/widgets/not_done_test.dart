@@ -93,6 +93,53 @@ void main() {
     expect(repo.calls, ['resolve r1 null skipped (other mam już)']);
   });
 
+  testWidgets('the answer is stored when the row left under the sheet', (
+    tester,
+  ) async {
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          commitmentPortProvider.overrideWithValue(
+            RoutinesCommitmentPort(repo),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, on, _) => !on
+                  ? const SizedBox()
+                  : Builder(
+                      builder: (context) => TextButton(
+                        onPressed: () => askNotDone(
+                          context,
+                          id: 'r1',
+                          name: 'Kupić farbę',
+                          kind: RoutineKind.oneOff,
+                          day: '2027-01-01',
+                          clock: () => DateTime(2027, 1, 1, 9),
+                        ),
+                        child: const Text('ask'),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    // A live refresh reads the list again.
+    shown.value = false;
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('not-done-in-1')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, ['postpone r1 2027-01-02']);
+    expect(find.text('Przełożone na 02.01: Kupić farbę'), findsOneWidget);
+  });
+
   testWidgets('closing the sheet changes nothing', (tester) async {
     await _pump(tester, repo, RoutineKind.oneOff);
     await tester.tapAt(const Offset(10, 10));

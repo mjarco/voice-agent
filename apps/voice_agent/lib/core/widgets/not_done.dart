@@ -33,7 +33,15 @@ Future<bool> skipDay(
   required String id,
   required String name,
   required String? day,
-}) => _store(context, id, name, RoutineKind.recurring, day, const _Skip());
+}) => _store(
+  ProviderScope.containerOf(context, listen: false),
+  ScaffoldMessenger.maybeOf(context),
+  id,
+  name,
+  RoutineKind.recurring,
+  day,
+  const _Skip(),
+);
 
 /// Asks why, and a one-off for its new day, and stores the answer with a
 /// "Cofnij"; true when it was stored.
@@ -45,6 +53,10 @@ Future<bool> askNotDone(
   String? day,
   DateTime Function() clock = DateTime.now,
 }) async {
+  // Taken before the question: the row may be gone by the answer, as the list
+  // is read again when personal-agent says something changed.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final messenger = ScaffoldMessenger.maybeOf(context);
   final answer = await showModalBottomSheet<_Answer>(
     context: context,
     // Over the floating tab bar, which would cover the sheet's buttons.
@@ -54,21 +66,19 @@ Future<bool> askNotDone(
     builder: (_) =>
         NotDoneSheet(name: name, kind: kind, day: day, clock: clock),
   );
-  if (answer == null || !context.mounted) return false;
-  return _store(context, id, name, kind, day, answer);
+  if (answer == null) return false;
+  return _store(container, messenger, id, name, kind, day, answer);
 }
 
 Future<bool> _store(
-  BuildContext context,
+  ProviderContainer container,
+  ScaffoldMessengerState? messenger,
   String id,
   String name,
   RoutineKind kind,
   String? day,
   _Answer answer,
 ) async {
-  // The row, or its page, may be gone by the answer.
-  final container = ProviderScope.containerOf(context, listen: false);
-  final messenger = ScaffoldMessenger.maybeOf(context);
   final port = container.read(commitmentPortProvider);
   final of = kind == RoutineKind.recurring ? day : null;
   final (said, call, undo) = switch (answer) {
