@@ -330,12 +330,10 @@ void main() {
       expect(find.text('dziś: kupiłem farbę'), findsOneWidget);
       await press(t, LogicalKeyboardKey.keyL, meta: true);
       t.testTextInput.enterText('umówiłem malarza');
-      // Enter makes a new line there (Z16).
-      await press(t, LogicalKeyboardKey.enter);
-      await t.testTextInput.receiveAction(TextInputAction.newline);
-      await t.pumpAndSettle();
+      // ⇧Enter is left to the field, which makes a new line; Enter saves.
+      await press(t, LogicalKeyboardKey.enter, shift: true);
       expect(progress.calls, isEmpty);
-      await press(t, LogicalKeyboardKey.enter, meta: true);
+      await hold(t, LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
       await t.tap(find.text('Cofnij'));
       await t.pumpAndSettle();
