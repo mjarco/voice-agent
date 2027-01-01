@@ -219,6 +219,26 @@ String? resolveTreeLink(String from, String target) {
   return out.join('/');
 }
 
+/// The link to the tree path [to] as written in the file at [from]: relative,
+/// so it holds outside the app too; [resolveTreeLink] reads it back. What
+/// would end a markdown link early is escaped.
+String relativeTreeLink(String from, String to) {
+  final base = _dirOf(from);
+  final target = to.split('/').where((s) => s.isNotEmpty).toList();
+  var same = 0;
+  while (same < base.length &&
+      same < target.length - 1 &&
+      base[same] == target[same]) {
+    same++;
+  }
+  return [
+    for (var i = same; i < base.length; i++) '..',
+    for (final s in target.skip(same)) Uri.encodeComponent(s)
+        .replaceAll('(', '%28')
+        .replaceAll(')', '%29'),
+  ].join('/');
+}
+
 List<String> _dirOf(String path) {
   final segs = path.split('/').where((s) => s.isNotEmpty).toList();
   if (segs.isNotEmpty) segs.removeLast();

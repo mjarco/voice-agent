@@ -55,6 +55,7 @@ class _Body extends ConsumerWidget {
     final agree = r.accounts.where((a) => a.compliant).length;
     final toDo = r.accounts.length - agree;
     return SignalColumns(
+      name: 'gem',
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       leftFlex: 3,
       rightFlex: 2,

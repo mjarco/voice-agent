@@ -20,7 +20,11 @@ class FilePreview extends ConsumerWidget {
     required this.entry,
     required this.imageHeight,
     this.whole = false,
+    this.onOpenPath,
   });
+
+  /// Where a link of the note goes; null: to the page of what it names.
+  final void Function(String path)? onOpenPath;
 
   final String path;
   final FileEntry entry;
@@ -91,7 +95,8 @@ class FilePreview extends ConsumerWidget {
                 path: path,
                 text: start,
                 selectable: false,
-                onOpenPath: (p) => openTreePath(context, ref, p),
+                onOpenPath:
+                    onOpenPath ?? (p) => openTreePath(context, ref, p),
               ),
               if (start.length < text.length)
                 Padding(

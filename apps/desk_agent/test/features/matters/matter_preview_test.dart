@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +19,7 @@ import 'package:desk_agent/features/common/files/file_pages.dart';
 import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
-import 'package:desk_agent/features/matters/matter_preview.dart';
+import 'package:desk_agent/features/common/files/preview_card.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import '../../app/keys.dart';
 
@@ -246,7 +248,7 @@ void main() {
     await t.pumpAndSettle();
     final box = t.getRect(key('matter-preview'));
     expect(box.top, greaterThanOrEqualTo(0));
-    expect(box.height, greaterThanOrEqualTo(MatterPreview.height));
+    expect(box.height, greaterThanOrEqualTo(PreviewCard.height));
     expect(box.bottom, lessThanOrEqualTo(1000));
   });
 
@@ -399,6 +401,8 @@ void main() {
     // Dropped where it no longer has a reason to be: gone at once.
     t.view.physicalSize = const Size(800, 1000);
     await t.pumpAndSettle();
+    await t.ensureVisible(shown(key('routine-discard')));
+    await t.pumpAndSettle();
     await t.tap(shown(key('routine-discard')));
     await t.pumpAndSettle();
     expect(key('matter-preview'), findsNothing);
@@ -502,5 +506,59 @@ void main() {
 
     await press(t, LogicalKeyboardKey.arrowDown);
     expect(shown(key('routine-skip')), findsOneWidget);
+  });
+
+  testWidgets('folders of the files open in place, and what is in them is '
+      'previewed', (t) async {
+    await open(t);
+    files.put('matters/m1/hydraulik/oferta.md', '# Oferta'.codeUnits);
+    container.invalidate(ownerFolderProvider(const MatterFilesOwner('m1')));
+    await t.pumpAndSettle();
+    expect(key('files-row-oferta.md'), findsNothing);
+    await t.ensureVisible(key('files-row-plan.pdf'));
+    await t.pumpAndSettle();
+    await t.tap(key('files-row-hydraulik'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(key('files-row-oferta.md'));
+    await t.pumpAndSettle();
+    await t.tap(key('files-row-oferta.md'));
+    await t.pumpAndSettle();
+    expect(title(t), 'oferta.md');
+    expect(shown(find.text('Oferta')), findsOneWidget);
+    await t.tap(key('files-row-hydraulik'));
+    await t.pumpAndSettle();
+    expect(key('files-row-oferta.md'), findsNothing);
+    expect(find.byType(FilePage), findsNothing);
+  });
+
+  testWidgets('the columns and the preview go with the edge dragged', (
+    t,
+  ) async {
+    await open(t);
+    await t.tap(key('matter-task-r1'));
+    await t.pumpAndSettle();
+    Future<void> drag(String name, Offset by) async {
+      await t.timedDrag(key(name), by, const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+    }
+
+    final left = t.getSize(key('matter-page-list')).width;
+    await drag('resize-columns.matter', const Offset(-120, 0));
+    expect(t.getSize(key('matter-page-list')).width, closeTo(left - 120, 25));
+    final edge = t.getCenter(key('resize-matter.preview')).dy;
+    await drag('resize-matter.preview', const Offset(0, -100));
+    expect(
+      t.getCenter(key('resize-matter.preview')).dy,
+      closeTo(edge - 100, 25),
+    );
+    // Two fingers over an edge scroll; they do not resize.
+    final width = t.getSize(key('matter-page-list')).width;
+    await t.drag(
+      key('resize-columns.matter'),
+      const Offset(150, 0),
+      kind: PointerDeviceKind.trackpad,
+    );
+    await t.pumpAndSettle();
+    expect(t.getSize(key('matter-page-list')).width, width);
   });
 }

@@ -113,6 +113,7 @@ class DeskCommands {
       DeskCommand.favourite =>
         _targets.resolve((s) => s.scope.onFavourite) != null,
       DeskCommand.side => _targets.resolve((s) => s.scope.onSide) != null,
+      DeskCommand.link => _targets.resolve((s) => s.scope.onLink) != null,
       DeskCommand.copyAnswer => _lastAnswer != null,
       // Selected text (the focus in its selection area) copies itself.
       DeskCommand.copyItem =>
@@ -340,6 +341,8 @@ class DeskCommands {
         _targets.resolve((s) => s.scope.onFavourite)?.call();
       case DeskCommand.side:
         _targets.resolve((s) => s.scope.onSide)?.call();
+      case DeskCommand.link:
+        _targets.resolve((s) => s.scope.onLink)?.call();
       case DeskCommand.back:
         goBack(_ref);
       case DeskCommand.forward:
@@ -499,6 +502,8 @@ class DeskCommands {
         (keys(DeskCommand.favourite), label),
       if (_targets.resolve((s) => s.scope.onSide) != null)
         (keys(DeskCommand.side), 'Panel obok: pokaż albo schowaj'),
+      if (_targets.resolve((s) => s.scope.onLink) != null)
+        (keys(DeskCommand.link), 'Wstaw link do notatki albo wpisu'),
       if (_targets.resolve((s) => s.scope.onStep) != null)
         ('← →', 'Wcześniej, później'),
       if (list != null) ...[

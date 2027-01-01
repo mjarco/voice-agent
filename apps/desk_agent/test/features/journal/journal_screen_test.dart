@@ -10,6 +10,7 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -22,6 +23,8 @@ import 'package:desk_agent/features/journal/journal_preview.dart';
 import 'package:desk_agent/features/journal/journal_screen.dart';
 import 'package:desk_agent/features/journal/journal_side.dart';
 import 'package:desk_agent/features/journal/journal_week.dart';
+
+import '../../app/keys.dart';
 
 const _w53 = 'matters/dziennik/2026/2026-W53.md';
 const _w52 = 'matters/dziennik/2026/2026-W52.md';
@@ -110,7 +113,9 @@ void main() {
     await t.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: Scaffold(body: JournalScreen())),
+        child: const MaterialApp(
+          home: DeskKeys(child: Scaffold(body: JournalScreen())),
+        ),
       ),
     );
     await t.pumpAndSettle();
@@ -857,5 +862,57 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('⇧⌘K puts a link in; in the preview it opens in the panel; the '
+      'name of the file lists the recent ones', (t) async {
+    const plan = 'matters/remont/plan łazienki.md';
+    const other = 'matters/remont/inne.md';
+    final repo = _Files(
+      files: {_w53: file, plan: '# Plan\n\n[inne](inne.md)', other: '# Inne'},
+    );
+    await pump(t, repo);
+    final text = field(t);
+    text.selection = TextSelection.collapsed(offset: text.text.length);
+    final before = text.text;
+    await press(t, LogicalKeyboardKey.keyK, meta: true, shift: true);
+    await t.enterText(find.byKey(const Key('link-search')), 'pln laz');
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.enter);
+    expect(find.byKey(const Key('link-picker')), findsNothing);
+    expect(
+      field(t).text,
+      '$before[plan łazienki](../../remont/plan%20%C5%82azienki.md)',
+    );
+    await saved(t);
+
+    final link = find.textContaining('plan łazienki', findRichText: true);
+    await t.tapOnText(find.textRange.ofSubstring('plan łazienki'));
+    await t.pumpAndSettle();
+    expect(link, findsWidgets);
+    expect(find.text('Plan'), findsOneWidget);
+    expect(find.byType(JournalScreen), findsOneWidget);
+    await t.tapOnText(find.textRange.ofSubstring('inne'));
+    await t.pumpAndSettle();
+    expect(find.text('Inne'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('journal-material-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('journal-recent-$plan')));
+    await t.pumpAndSettle();
+    expect(find.text('Plan'), findsOneWidget);
+  });
+
+  testWidgets('a link over a whole line leaves the line\'s end', (t) async {
+    const note = 'matters/remont/plan.md';
+    await pump(t, _Files(files: {_w53: file, note: '# Plan'}));
+    final text = field(t);
+    text.text = 'raz dwa\n## środa\n';
+    text.selection = const TextSelection(baseOffset: 0, extentOffset: 8);
+    await press(t, LogicalKeyboardKey.keyK, meta: true, shift: true);
+    await t.tap(find.byKey(const Key('link-$note')));
+    await t.pumpAndSettle();
+    expect(field(t).text, '[raz dwa](../../remont/plan.md)\n## środa\n');
+    await saved(t);
   });
 }

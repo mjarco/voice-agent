@@ -8,7 +8,6 @@ import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
 import 'package:desk_agent/config/token_store.dart';
@@ -133,7 +132,6 @@ Future<Widget> _host(
   );
   return ProviderScope(
     overrides: [
-      foldOpenProvider('matter-history').overrideWith((_) => true),
       deskConfigServiceProvider.overrideWithValue(service),
       mattersRepositoryProvider.overrideWithValue(repo),
       mattersClockProvider.overrideWithValue(() => _today),
@@ -997,6 +995,8 @@ void main() {
 
     testWidgets('the status, the fields and the title are changed', (t) async {
       final repo = await open(t);
+      await t.ensureVisible(find.byKey(const Key('matter-status-menu')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('matter-status-menu')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('matter-status-waiting')));
@@ -1042,6 +1042,14 @@ void main() {
       await t.tap(find.byKey(const Key('matter-text-save')));
       await t.pumpAndSettle();
       expect(find.text('Glazurnik oddzwoni'), findsOneWidget);
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.byKey(const Key('matter-story-filter-notes')),
+            )
+            .selected,
+        isTrue,
+      );
 
       await t.tap(find.byKey(const Key('matter-entry-delete-e1')));
       await t.pumpAndSettle();

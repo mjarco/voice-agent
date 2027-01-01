@@ -16,6 +16,9 @@ import 'package:pa_core/testing/fake_progress.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pa_core/features/files/domain/files_repository.dart';
+import 'package:pa_core/testing/fake_files_repository.dart';
+import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
@@ -327,7 +330,10 @@ void main() {
       expect(find.text('dziś: kupiłem farbę'), findsOneWidget);
       await press(t, LogicalKeyboardKey.keyL, meta: true);
       t.testTextInput.enterText('umówiłem malarza');
-      await t.testTextInput.receiveAction(TextInputAction.done);
+      // ⇧Enter is left to the field, which makes a new line; Enter saves.
+      await press(t, LogicalKeyboardKey.enter, shift: true);
+      expect(progress.calls, isEmpty);
+      await hold(t, LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
       await t.tap(find.text('Cofnij'));
       await t.pumpAndSettle();
@@ -361,4 +367,32 @@ void main() {
       );
     });
   }
+
+  testWidgets('the page of a task shows the file chosen under its files', (
+    t,
+  ) async {
+    const owner = CommitmentFilesOwner('r1');
+    final files = FakeFilesRepository(
+      files: {'matters/r1/a.md': '# Pierwsza', 'matters/r1/b.md': '# Druga'},
+    )..ownerFolders[owner] = 'matters/r1';
+    t.view.physicalSize = const Size(1200, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = FakeRoutinesRepository()
+      ..detail = sampleRoutine(id: 'r1', name: 'Leki');
+    await _pump(t, FakeProgress(), const RoutineDetailScreen(routineId: 'r1'), [
+      routinesRepositoryProvider.overrideWithValue(repo),
+      routinesClockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
+      filesRepositoryProvider.overrideWithValue(files),
+    ]);
+    await t.tap(find.byKey(const Key('files-row-a.md')));
+    await t.pumpAndSettle();
+    expect(find.text('Pierwsza'), findsOneWidget);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(find.text('Druga'), findsOneWidget);
+    expect(find.text('Pierwsza'), findsNothing);
+    await t.tap(find.byKey(const Key('matter-preview-close')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('matter-preview')), findsNothing);
+  });
 }

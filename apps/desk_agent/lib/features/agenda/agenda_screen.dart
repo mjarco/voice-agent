@@ -317,6 +317,7 @@ class _AgendaBodyState extends ConsumerState<_AgendaBody> {
     }
 
     return SignalColumns(
+      name: 'agenda',
       left: [
         SectionCard(
           icon: Icons.checklist_outlined,

@@ -259,6 +259,7 @@ class _BodyState extends State<_Body> {
     final whole = FinancePeriod.of(_days(null));
     final total = r.total;
     return SignalColumns(
+      name: 'finance',
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       leftFlex: 3,
       rightFlex: 2,

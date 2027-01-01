@@ -7,7 +7,6 @@ import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/network/sse_client.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 
-import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
@@ -103,7 +102,6 @@ Future<(ProviderContainer, _Chat)> _app(
   });
   final container = ProviderContainer(
     overrides: [
-      foldOpenProvider('matter-history').overrideWith((_) => true),
       chatRepositoryProvider.overrideWithValue(chat),
       matterDetailProvider.overrideWith(
         (ref, id) async => MatterDetail(
@@ -209,8 +207,8 @@ void main() {
     expect(chat.sent, hasLength(1));
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pump();
-    // In a narrow window the box and the long history share one list.
-    t.view.physicalSize = const Size(900, 900);
+    // In a narrow window the box and the blocks share one list.
+    t.view.physicalSize = const Size(900, 300);
     await t.pumpAndSettle();
     expect(chat.sent, hasLength(1));
     final column = t.state<ScrollableState>(
@@ -221,14 +219,18 @@ void main() {
           )
           .first,
     );
+    // The box stands last there.
     column.position.jumpTo(column.position.maxScrollExtent);
     await t.pumpAndSettle();
     expect(
       column.position.pixels,
-      greaterThan(2000),
-      reason: 'far past the box, where a lazy list lets go of it',
+      greaterThan(1000),
+      reason: 'far from the top, where a lazy list lets go of the box',
     );
     column.position.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('chat-panel')).hitTestable(), findsNothing);
+    column.position.jumpTo(column.position.maxScrollExtent);
     await t.pumpAndSettle();
     expect(chat.sent, hasLength(1));
     expect(_inBox(find.textContaining('Dlaczego ta sprawa stoi?')), findsOne);

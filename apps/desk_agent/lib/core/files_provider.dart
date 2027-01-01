@@ -24,6 +24,46 @@ final folderListingProvider = FutureProvider.autoDispose
       },
     );
 
+/// A file of `matters` found by [matterFilesProvider].
+typedef TreeFile = ({String path, FileEntry entry});
+
+/// Every file of `matters`, for finding one by name (Z16): the folders are
+/// read one level after another, as personal-agent lists one at a time. Kept
+/// until a file changes. A folder that cannot be read is left out, unless it
+/// is the top one.
+final matterFilesProvider = FutureProvider<List<TreeFile>>((ref) async {
+  watchAreas(ref, [PaArea.files]);
+  final repo = ref.watch(filesRepositoryProvider);
+  final files = <TreeFile>[];
+  var level = ['matters'];
+  // No tree is that deep: a loop of links would be.
+  for (var depth = 0; level.isNotEmpty && depth < 12; depth++) {
+    final next = <String>[];
+    for (var i = 0; i < level.length; i += _listedAtOnce) {
+      await Future.wait([
+        for (final folder in level.skip(i).take(_listedAtOnce))
+          () async {
+            final FolderListing l;
+            try {
+              l = await repo.list(folder);
+            } on Exception {
+              if (depth == 0) rethrow;
+              return;
+            }
+            for (final e in l.entries) {
+              final path = joinTreePath(folder, e.name);
+              e.isDir ? next.add(path) : files.add((path: path, entry: e));
+            }
+          }(),
+      ]);
+    }
+    level = next;
+  }
+  return files;
+});
+
+const _listedAtOnce = 6;
+
 /// The folder of a matter or a commitment (path null while it has none).
 final ownerFolderProvider = FutureProvider.autoDispose
     .family<OwnerFolder, FilesOwner>(

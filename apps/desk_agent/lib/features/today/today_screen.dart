@@ -260,7 +260,8 @@ class _TodayBody extends ConsumerWidget {
         ],
       ],
     ];
-    return SignalColumns(left: left, right: right);
+    return SignalColumns(
+      name: 'today',left: left, right: right);
   }
 
   static const _recentFold = 'today-recent';

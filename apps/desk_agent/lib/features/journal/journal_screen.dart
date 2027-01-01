@@ -9,6 +9,7 @@ import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/panel_sizes.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/files/writing_field.dart';
 import 'package:desk_agent/features/common/section_view.dart';
@@ -17,6 +18,7 @@ import 'package:desk_agent/features/journal/journal_preview.dart';
 import 'package:desk_agent/features/journal/journal_side.dart';
 import 'package:desk_agent/features/journal/journal_text.dart';
 import 'package:desk_agent/features/journal/journal_week.dart';
+import 'package:desk_agent/features/journal/link_picker.dart';
 
 /// Dziennik (Z6.1): this week's file with the caret under today's heading,
 /// saved by itself; earlier weeks by ‹ › or ← →, a day by its tile. Beside it
@@ -116,6 +118,36 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     if (_sideOver) return _toField();
     setState(() => _sideOver = true);
     _field.unfocus();
+  }
+
+  /// A link to another file at the caret, or around the words selected (Z16).
+  Future<void> _insertLink() async {
+    final week = _week;
+    if (!week.loaded || week.resolving) return;
+    final to = await pickLinkTarget(context, from: week.path);
+    if (!mounted) return;
+    // Another week came meanwhile, or the text is being settled.
+    if (to == null || week != _week || week.resolving) return _toField();
+    final c = week.controller;
+    final at = c.selection.isValid
+        ? c.selection
+        : TextSelection.collapsed(offset: c.text.length);
+    // The line's end a triple click takes along stays where it is, or the next
+    // line, a day's heading, would join this one.
+    final picked = at.textInside(c.text);
+    final words = picked.trim();
+    final start = words.isEmpty ? at.start : at.start + picked.indexOf(words);
+    final end = words.isEmpty ? start : start + words.length;
+    final link = markdownLink(
+      week.path,
+      to,
+      words.isEmpty ? linkLabel(to) : words,
+    );
+    c.value = TextEditingValue(
+      text: c.text.replaceRange(start, end, link),
+      selection: TextSelection.collapsed(offset: start + link.length),
+    );
+    _toField();
   }
 
   /// A window left open over midnight writes under the new day.
@@ -256,6 +288,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       onFocusField: _toField,
       onStep: _step,
       onSide: _toggleSide,
+      onLink: week.loaded && !week.resolving ? _insertLink : null,
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): week.save,
@@ -267,6 +300,16 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               title: 'Dziennik',
               onRefresh: _reread,
               actions: [
+                TextFieldTapRegion(
+                  child: IconButton(
+                    key: const Key('journal-link'),
+                    tooltip: 'Wstaw link do notatki albo wpisu (⇧⌘K)',
+                    icon: const Icon(Icons.add_link),
+                    onPressed: week.loaded && !week.resolving
+                        ? _insertLink
+                        : null,
+                  ),
+                ),
                 // Part of the text field: a click does not take the keyboard.
                 TextFieldTapRegion(
                   child: IconButton(
@@ -342,6 +385,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       ),
     );
     final open = ref.watch(journalSideProvider.select((s) => s.open));
+    ref.watch(panelSizesProvider);
     final side = KeyedSubtree(
       key: _beside,
       child: JournalSidePanel(
@@ -373,22 +417,31 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               ],
             );
           }
-          final half = (box.maxWidth - 12) / 2;
+          const name = 'columns.journal';
+          final room = box.maxWidth - ResizeHandle.thickness;
+          final share = columnShare(ref, name, initial: 0.5, width: room);
           return Stack(
             children: [
               Positioned(
                 left: 0,
                 top: 0,
                 bottom: 0,
-                width: open ? half : box.maxWidth,
+                width: open ? room * share : box.maxWidth,
                 child: editor,
               ),
+              if (open)
+                Positioned(
+                  left: room * share,
+                  top: 0,
+                  bottom: 0,
+                  child: ColumnHandle(name: name, share: share, width: room),
+                ),
               if (_sideMade)
                 Positioned(
                   right: 0,
                   top: 0,
                   bottom: 0,
-                  width: half,
+                  width: room * (1 - share),
                   child: Offstage(
                     offstage: !open,
                     child: ExcludeFocus(excluding: !open, child: side),

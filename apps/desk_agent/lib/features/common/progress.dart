@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/moved.dart';
 import 'package:pa_core/core/network/progress_port.dart';
@@ -56,7 +57,14 @@ class ProgressField extends StatefulWidget {
     this.focusNode,
     this.initial = '',
     this.onTyped,
+    this.lines = 1,
+    this.maxLength = progressMaxLength,
   });
+
+  /// Its height in lines; above one it grows with the text and ⇧Enter makes a
+  /// new line (Z16).
+  final int lines;
+  final int maxLength;
 
   /// Typed before and not sent yet.
   final String initial;
@@ -104,20 +112,57 @@ class _ProgressFieldState extends State<ProgressField> {
     }
   }
 
+  /// Enter keeps the sentence in a field of several lines too (the owner's
+  /// "shift+enter robił nową linię a enter zapisywał"); ⇧Enter, and an Enter
+  /// that ends a composed character, go on to the field.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final enter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final keys = HardwareKeyboard.instance;
+    if (!enter ||
+        event is KeyUpEvent ||
+        keys.isShiftPressed ||
+        keys.isMetaPressed ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        (_text.value.composing.isValid && !_text.value.composing.isCollapsed)) {
+      return KeyEventResult.ignored;
+    }
+    // Held down, it saves once and adds no empty lines.
+    if (event is KeyDownEvent) _say();
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final many = widget.lines > 1;
+    final field = _field(context, many);
+    if (!many) return field;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: field,
+    );
+  }
+
+  Widget _field(BuildContext context, bool many) {
     return SubmitScope(
       onSubmit: _busy ? null : _say,
       child: TextField(
         key: const Key('progress-text'),
         controller: _text,
         focusNode: widget.focusNode,
-        maxLength: progressMaxLength,
-        textAlignVertical: TextAlignVertical.center,
+        maxLength: widget.maxLength,
+        minLines: widget.lines,
+        maxLines: many ? 10 : 1,
+        keyboardType: many ? TextInputType.multiline : null,
+        textAlignVertical: many ? null : TextAlignVertical.center,
         textCapitalization: TextCapitalization.sentences,
         // Enter keeps the sentence and the cursor stays for the next one.
-        onEditingComplete: () {},
-        onSubmitted: (_) => _say(),
+        onEditingComplete: many ? null : () {},
+        onSubmitted: many ? null : (_) => _say(),
         decoration: InputDecoration(
           hintText: whatMoved,
           counterText: '',
@@ -125,7 +170,7 @@ class _ProgressFieldState extends State<ProgressField> {
           prefixIcon: Icon(Icons.trending_up, color: movedColor(context)),
           suffixIcon: IconButton(
             key: const Key('progress-save'),
-            tooltip: 'Zapisz',
+            tooltip: many ? 'Zapisz (Enter); nowa linia: ⇧Enter' : 'Zapisz',
             icon: const Icon(Icons.check),
             onPressed: _busy ? null : _say,
           ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:desk_agent/core/chat_panel.dart';
@@ -15,11 +16,13 @@ void main() {
     addTearDown(t.view.reset);
     await width(1200);
     await t.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: ChatBeside(
-            chat: TextField(key: Key('box')),
-            child: TextField(key: Key('search')),
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ChatBeside(
+              chat: TextField(key: Key('box')),
+              child: TextField(key: Key('search')),
+            ),
           ),
         ),
       ),
