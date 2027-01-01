@@ -12,6 +12,7 @@ import 'package:desk_agent/features/common/progress.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
+import 'package:desk_agent/features/matters/matter_order.dart';
 import 'package:desk_agent/features/matters/matter_page.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -48,6 +49,8 @@ class MattersScreen extends ConsumerWidget {
             onRefresh: () => ref.invalidate(mattersProvider),
             busy: matters.isLoading,
             actions: [
+              const MatterOrderButton(),
+              const SizedBox(width: 8),
               FilledButton.icon(
                 key: const Key('matters-new'),
                 onPressed: () => _newMatter(context, ref),
@@ -140,7 +143,10 @@ class _MattersBody extends ConsumerWidget {
     // waits for the owner's yes, what waits for somebody and, folded, what is
     // paused or closed on the right. A mini matter stays under its top-level
     // matter, whatever its own state.
-    final roots = buildMatterTree(items);
+    final roots = inOrder(
+      buildMatterTree(items),
+      ref.watch(matterOrderProvider),
+    );
     bool resting(MatterTreeNode n) =>
         n.matter.status == MatterStatus.paused ||
         n.matter.status == MatterStatus.closed;
@@ -239,6 +245,7 @@ class _MattersBody extends ConsumerWidget {
           );
     final wait = toneColors(context, SignalTone.waiting)!;
     return SignalColumns(
+      name: 'matters',
       left: [
         if (proposedFirst) ?toReview,
         // Keyed: the proposals coming over it leave its branches as folded.
