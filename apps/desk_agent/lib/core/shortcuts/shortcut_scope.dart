@@ -27,6 +27,7 @@ class ShortcutScope extends ConsumerStatefulWidget {
     this.onFavourite,
     this.favouriteLabel,
     this.onSide,
+    this.onLink,
     this.stopAnswer,
     this.lastAnswer,
     this.newLabel,
@@ -86,6 +87,9 @@ class ShortcutScope extends ConsumerStatefulWidget {
 
   /// ⌘\: the panel beside the text, shown or hidden (Z14).
   final VoidCallback? onSide;
+
+  /// ⇧⌘K: a link to another file into the text (Z16).
+  final VoidCallback? onLink;
 
   /// Esc, first: stops an answer being written; true when there was one.
   final bool Function()? stopAnswer;

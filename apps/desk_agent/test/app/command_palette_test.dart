@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
 
+import 'package:desk_agent/core/fuzzy_search.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/command_palette.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';

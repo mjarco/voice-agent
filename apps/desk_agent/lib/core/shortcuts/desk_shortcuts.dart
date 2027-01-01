@@ -36,6 +36,9 @@ enum DeskCommand {
   /// ⌘\: the panel beside what is written, shown or hidden (Dziennik, Z14).
   side,
 
+  /// ⇧⌘K: a link to another file into what is written (Dziennik, Z16).
+  link,
+
   /// Back to the previous view (⌘[): the page under, else the section
   /// shown before (A28 D3).
   back,
@@ -320,6 +323,17 @@ final List<DeskShortcut> deskShortcuts = [
     ),
     DeskIntent(DeskCommand.side),
     'Dziennik: panel obok (podgląd, materiał)',
+    DeskShortcutGroup.section,
+  ),
+  const DeskShortcut(
+    SingleActivator(
+      LogicalKeyboardKey.keyK,
+      meta: true,
+      shift: true,
+      includeRepeats: false,
+    ),
+    DeskIntent(DeskCommand.link),
+    'Dziennik: wstaw link do notatki albo wpisu',
     DeskShortcutGroup.section,
   ),
   const DeskShortcut(

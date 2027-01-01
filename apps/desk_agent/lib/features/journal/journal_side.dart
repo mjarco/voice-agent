@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,7 +54,7 @@ class JournalSideController extends StateNotifier<JournalSide> {
   }
 
   static const prefsKey = 'desk_journal_side';
-  static const _recentKept = 5;
+  static const _recentKept = 10;
 
   final Future<SharedPreferences> Function() _prefs;
 
@@ -136,6 +137,18 @@ class JournalSidePanel extends ConsumerWidget {
       current: side.material,
     );
     if (path != null) ref.read(journalSideProvider.notifier).lay(path);
+  }
+
+  /// A link of the preview or of the material: what the panel can show opens
+  /// in it (Z16; the owner's "w tym samym podglądzie"), the rest, and any with
+  /// ⌘, on its page.
+  void _follow(BuildContext context, WidgetRef ref, String path) {
+    final shown = isMarkdownName(path) || isImageName(path);
+    if (shown && !HardwareKeyboard.instance.isMetaPressed) {
+      ref.read(journalSideProvider.notifier).lay(path);
+    } else {
+      openTreePath(context, ref, path);
+    }
   }
 
   Future<void> _openFile(
@@ -229,14 +242,59 @@ class JournalSidePanel extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Tooltip(
-                      message: '/$material',
-                      child: Text(
-                        baseTreeName(material),
-                        key: const Key('journal-material-name'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+                    child: PopupMenuButton<String>(
+                      key: const Key('journal-material-menu'),
+                      tooltip: '/$material\nOstatnie pliki',
+                      position: PopupMenuPosition.under,
+                      onSelected: (p) => p.isEmpty
+                          ? _pick(context, ref)
+                          : ref.read(journalSideProvider.notifier).lay(p),
+                      itemBuilder: (_) => [
+                        for (final p in side.recent)
+                          CheckedPopupMenuItem(
+                            key: Key('journal-recent-$p'),
+                            value: p,
+                            checked: p == material,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  baseTreeName(p),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '/${parentTreePath(p)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(
+                          key: Key('journal-recent-other'),
+                          value: '',
+                          child: Text('Inny plik…'),
+                        ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                baseTreeName(material),
+                                key: const Key('journal-material-name'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                            const Icon(Icons.arrow_drop_down, size: 20),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -258,7 +316,7 @@ class JournalSidePanel extends ConsumerWidget {
                   key: previewKey,
                   path: week.path,
                   controller: week.controller,
-                  onOpenPath: (p) => openTreePath(context, ref, p),
+                  onOpenPath: (p) => _follow(context, ref, p),
                   onResume: onResume,
                 ),
                 if (material == null)
@@ -282,7 +340,11 @@ class JournalSidePanel extends ConsumerWidget {
                     ),
                   )
                 else
-                  _Material(key: ValueKey(material), path: material),
+                  _Material(
+                    key: ValueKey(material),
+                    path: material,
+                    onOpenPath: (p) => _follow(context, ref, p),
+                  ),
               ],
             ),
           ),
@@ -294,9 +356,10 @@ class JournalSidePanel extends ConsumerWidget {
 
 /// Another file, to read and copy from.
 class _Material extends StatelessWidget {
-  const _Material({super.key, required this.path});
+  const _Material({super.key, required this.path, required this.onOpenPath});
 
   final String path;
+  final void Function(String path) onOpenPath;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -309,6 +372,7 @@ class _Material extends StatelessWidget {
         entry: FileEntry(name: baseTreeName(path), isDir: false),
         imageHeight: (box.maxHeight - 32).clamp(120, 1600),
         whole: true,
+        onOpenPath: onOpenPath,
       ),
     ),
   );

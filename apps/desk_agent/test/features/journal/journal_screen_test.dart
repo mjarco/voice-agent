@@ -23,6 +23,8 @@ import 'package:desk_agent/features/journal/journal_screen.dart';
 import 'package:desk_agent/features/journal/journal_side.dart';
 import 'package:desk_agent/features/journal/journal_week.dart';
 
+import '../../app/keys.dart';
+
 const _w53 = 'matters/dziennik/2026/2026-W53.md';
 const _w52 = 'matters/dziennik/2026/2026-W52.md';
 const _title = '# Dziennik, tydzień 53 (28 grudnia – 3 stycznia)';
@@ -857,5 +859,49 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('⇧⌘K puts a link in; in the preview it opens in the panel; the '
+      'name of the file lists the recent ones', (t) async {
+    const plan = 'matters/remont/plan łazienki.md';
+    const other = 'matters/remont/inne.md';
+    final repo = _Files(
+      files: {_w53: file, plan: '# Plan\n\n[inne](inne.md)', other: '# Inne'},
+    );
+    final c = await pump(t, repo);
+    final text = field(t);
+    text.selection = TextSelection.collapsed(offset: text.text.length);
+    final before = text.text;
+    c.read(shortcutTargetsProvider).resolve((s) => s.scope.onLink)!();
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('link-search')), 'pln laz');
+    await t.pumpAndSettle();
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await press(t, LogicalKeyboardKey.enter);
+    if (find.byKey(const Key('link-picker')).evaluate().isNotEmpty) {
+      await t.tap(find.byKey(const Key('link-$plan')));
+      await t.pumpAndSettle();
+    }
+    expect(
+      field(t).text,
+      '$before[plan łazienki](../../remont/plan%20%C5%82azienki.md)',
+    );
+    await saved(t);
+
+    final link = find.textContaining('plan łazienki', findRichText: true);
+    await t.tapOnText(find.textRange.ofSubstring('plan łazienki'));
+    await t.pumpAndSettle();
+    expect(link, findsWidgets);
+    expect(find.text('Plan'), findsOneWidget);
+    expect(find.byType(JournalScreen), findsOneWidget);
+    await t.tapOnText(find.textRange.ofSubstring('inne'));
+    await t.pumpAndSettle();
+    expect(find.text('Inne'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('journal-material-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('journal-recent-$plan')));
+    await t.pumpAndSettle();
+    expect(find.text('Plan'), findsOneWidget);
   });
 }

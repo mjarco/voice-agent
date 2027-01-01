@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/app/desk_keys.dart' show openSettings;
 import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
+import 'package:desk_agent/core/fuzzy_search.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -36,19 +37,6 @@ class PaletteEntry {
   String get group => kind.split(' · ').first;
   String get keys => kind.contains(' · ') ? kind.split(' · ').last : '';
   final VoidCallback run;
-}
-
-/// Polish letters folded to plain ones and the case dropped, so "dzis"
-/// finds "Dziś" and "zolc" finds "żółć".
-String foldForSearch(String text) {
-  const from = 'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ';
-  const to = 'acelnoszzACELNOSZZ';
-  final out = StringBuffer();
-  for (final ch in text.split('')) {
-    final i = from.indexOf(ch);
-    out.write(i < 0 ? ch : to[i]);
-  }
-  return out.toString().toLowerCase();
 }
 
 /// The entries whose label holds every word of [query], those starting
