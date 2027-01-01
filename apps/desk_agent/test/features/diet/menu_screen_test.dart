@@ -81,7 +81,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menu-entry-e1')));
     await t.pumpAndSettle();
-    expect(find.text('Zdjąć z jadłospisu?'), findsOneWidget);
+    expect(find.text('Zdejmij z jadłospisu'), findsOneWidget);
     await t.tap(find.byKey(const Key('menu-remove-confirm')));
     await t.pumpAndSettle();
     expect(repo.calls, contains('unplan e1'));
@@ -93,7 +93,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menu-entry-e2')));
     await t.pumpAndSettle();
-    expect(find.text('Zdjąć z jadłospisu?'), findsNothing);
+    expect(find.text('Zdejmij z jadłospisu'), findsNothing);
   });
 
   group('wide: a table of days and mealtimes (Z13)', () {

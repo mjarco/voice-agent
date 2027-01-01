@@ -1,0 +1,53 @@
+import 'package:pa_core/core/models/needs.dart';
+
+/// The longest need personal-agent keeps, as a shopping item.
+const needTextMaxLength = 200;
+
+/// Port for what commitments, matters and planned meals need (ADR-CORE-167 of
+/// personal-agent). In `core/` as the pages of several features show it
+/// (ADR-ARCH-003); the adapter is `ApiNeeds` in `features/needs/data/`.
+/// Every call throws [NeedsException]; every write answers the whole board.
+abstract class NeedsPort {
+  Future<NeedBoard> of(NeedSubjectKind kind, String id);
+
+  /// A new need, or the owner's answer to the one with this text.
+  Future<NeedBoard> add(
+    NeedSubjectKind kind,
+    String id,
+    String text, {
+    NeedState? state,
+  });
+
+  /// Null leaves that part as it is.
+  Future<NeedBoard> edit(
+    String needId, {
+    String? text,
+    NeedState? state,
+    bool? front,
+  });
+
+  Future<NeedBoard> remove(String needId);
+
+  /// The switch: taken up, or not.
+  Future<NeedBoard> setBuying(
+    NeedSubjectKind kind,
+    String id, {
+    required bool on,
+  });
+
+  /// What waits behind the shopping list, by what needs it.
+  Future<List<NeedBoard>> background();
+}
+
+class NeedsException implements Exception {
+  NeedsException(this.message, {this.unsupported = false});
+
+  /// PA's own words when it refused.
+  final String message;
+
+  /// This personal-agent is older, or has no address yet: nothing to show.
+  final bool unsupported;
+
+  @override
+  String toString() => message;
+}
