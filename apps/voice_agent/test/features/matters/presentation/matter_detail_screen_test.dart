@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/models/routine.dart';
+import 'package:pa_core/core/models/conversation_summary.dart';
+import 'package:voice_agent/core/providers/conversation_summary_provider.dart';
 import 'package:voice_agent/core/providers/agent_turns_provider.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 import 'package:voice_agent/features/matters/presentation/matter_detail_screen.dart';
@@ -61,6 +63,7 @@ Future<FakeMattersRepository> _pump(
   WidgetTester tester, {
   MatterDetail? detail,
   List<Routine> tasks = const [],
+  SummarizeConversation? summarize,
 }) async {
   final repo = FakeMattersRepository(details: {'m1': detail ?? _detail()})
     ..tasks = {'m1': tasks};
@@ -84,6 +87,11 @@ Future<FakeMattersRepository> _pump(
         ),
       ),
       GoRoute(
+        path: '/matter/:id',
+        builder: (context, state) =>
+            Scaffold(body: Text('Matter ${state.pathParameters['id']}')),
+      ),
+      GoRoute(
         path: '/routine/:id',
         builder: (context, state) =>
             Scaffold(body: Text('Routine ${state.pathParameters['id']}')),
@@ -100,6 +108,7 @@ Future<FakeMattersRepository> _pump(
       overrides: [
         mattersRepositoryProvider.overrideWithValue(repo),
         mattersClockProvider.overrideWithValue(() => DateTime(2026, 11, 9, 12)),
+        summarizeConversationProvider.overrideWithValue(summarize),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -170,6 +179,134 @@ void main() {
 
       expect(repo.calls.single, contains('status=waiting'));
       expect(find.text('Czeka'), findsOneWidget);
+    });
+
+    group('a matter with mini matters', () {
+      MatterDetail tree() => MatterDetail.fromMap({
+            'id': 'm1',
+            'title': 'Remont',
+            'status': 'active',
+            'children': ['c1', 'c2'],
+            'progress': {'done': 2, 'open': 3, 'overdue': 1},
+            'mini_matters': [
+              {'id': 'c1', 'title': 'Kuchnia', 'status': 'active', 'parent_id': 'm1'},
+              {'id': 'c2', 'title': 'Okna', 'status': 'closed', 'parent_id': 'm1'},
+            ],
+          });
+
+      testWidgets('says what closing takes, and closes only on yes',
+          (tester) async {
+        final repo = await _pump(tester, detail: tree());
+        Future<void> close() async {
+          await tester.tap(find.byKey(const Key('matter-status-menu')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('matter-status-closed')));
+          await tester.pumpAndSettle();
+        }
+
+        await close();
+        expect(find.textContaining('1 mini sprawa'), findsOneWidget);
+        expect(find.textContaining('zadania (3)'), findsOneWidget);
+        await tester.tap(find.text('Anuluj'));
+        await tester.pumpAndSettle();
+        expect(repo.calls, isEmpty);
+
+        await close();
+        await tester.tap(find.byKey(const Key('matter-confirm')));
+        await tester.pumpAndSettle();
+        expect(repo.calls.single, contains('status=closed'));
+      });
+
+      testWidgets('shows its progress and its mini matters, each to open',
+          (tester) async {
+        await _pump(tester, detail: tree());
+        expect(find.text('2 z 5 zrobione · 1 zaległe'), findsOneWidget);
+        await _scrollTo(tester, find.byKey(const Key('matter-mini-c1')));
+        await tester.tap(find.text('Kuchnia'));
+        await tester.pumpAndSettle();
+        expect(find.text('Matter c1'), findsOneWidget);
+      });
+
+      testWidgets('is not deleted over them', (tester) async {
+        final repo = await _pump(tester, detail: tree());
+        await tester.tap(find.byKey(const Key('matter-delete')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('2 mini sprawy'), findsOneWidget);
+        expect(repo.calls, isEmpty);
+      });
+    });
+
+    testWidgets('one with nothing under it closes without a question',
+        (tester) async {
+      final repo = await _pump(tester);
+      await tester.tap(find.byKey(const Key('matter-status-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('matter-status-closed')));
+      await tester.pumpAndSettle();
+      expect(repo.calls.single, contains('status=closed'));
+    });
+
+    testWidgets('a mini matter leads back up its path', (tester) async {
+      await _pump(
+        tester,
+        detail: MatterDetail.fromMap({
+          'id': 'm1',
+          'title': 'Kuchnia',
+          'status': 'active',
+          'parent_id': 'p1',
+          'path': [
+            {'id': 'p1', 'title': 'Remont'},
+          ],
+        }),
+      );
+      await tester.tap(find.text('Remont'));
+      await tester.pumpAndSettle();
+      expect(find.text('Matter p1'), findsOneWidget);
+    });
+
+    testWidgets('a matter is pinned on Dziś and its line edited',
+        (tester) async {
+      final repo = await _pump(tester);
+      expect(find.byKey(const Key('matter-field-state-line')), findsNothing);
+      await tester.tap(find.byKey(const Key('matter-pin-today')));
+      await tester.pumpAndSettle();
+      expect(repo.calls.single, contains('standing=true'));
+      expect(find.byKey(const Key('matter-field-state-line')), findsOneWidget);
+    });
+
+    testWidgets('a conversation shows its kept summary and has a stale one '
+        'written again', (tester) async {
+      final asked = <String>[];
+      await _pump(
+        tester,
+        detail: MatterDetail.fromMap({
+          'id': 'm1',
+          'title': 'Remont',
+          'status': 'active',
+          'links': [
+            {
+              'id': 'l1',
+              'kind': 'conversation',
+              'target_id': 'c9',
+              'from_event_id': 'e1',
+              'label': 'Kafelki',
+              'summary': {'text': 'Stare streszczenie', 'current': false},
+            },
+          ],
+        }),
+        summarize: (id, {fromEventId, toEventId}) async {
+          asked.add('$id $fromEventId $toEventId');
+          return ConversationSummary(conversationId: id, text: 'Nowe');
+        },
+      );
+      final button = find.byKey(const Key('matter-summary-c9'));
+      await _scrollTo(tester, button);
+      expect(find.text('Stare streszczenie'), findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(asked, ['c9 e1 null']);
+      expect(find.text('Nowe'), findsOneWidget);
+      expect(button, findsNothing);
     });
 
     testWidgets('the next step is edited; an empty one clears it',

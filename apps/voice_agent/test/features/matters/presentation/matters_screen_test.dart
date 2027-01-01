@@ -143,6 +143,46 @@ void main() {
       }
     });
 
+    testWidgets('a mini matter shows on its parent, not as a matter of its '
+        'own', (tester) async {
+      await _pump(
+        tester,
+        FakeMattersRepository(
+          matters: [
+            for (final m in [
+              {
+                'id': 'm1',
+                'title': 'Remont',
+                'status': 'active',
+                'standing': true,
+                'children': ['c1'],
+                'progress': {
+                  'done': 1,
+                  'open': 3,
+                  'next': {
+                    'routine_id': 'r1',
+                    'name': 'Kupić farbę',
+                    'matter_id': 'c1',
+                    'matter_title': 'Kuchnia',
+                  },
+                },
+              },
+              {'id': 'c1', 'title': 'Kuchnia', 'status': 'active', 'parent_id': 'm1'},
+              // Its parent is not in the list: it stays.
+              {'id': 'c2', 'title': 'Sierota', 'status': 'active', 'parent_id': 'x'},
+            ])
+              MatterSummary.fromMap(m),
+          ],
+        ),
+      );
+      expect(find.byKey(const Key('matter-tile-c1')), findsNothing);
+      expect(find.byKey(const Key('matter-tile-c2')), findsOneWidget);
+      expect(find.text('aktywna · 1 mini sprawa'), findsOneWidget);
+      expect(find.text('1 z 4 zrobione'), findsOneWidget);
+      expect(find.text('Następne: Kupić farbę · w: Kuchnia'), findsOneWidget);
+      expect(find.byKey(const Key('matter-pinned-m1')), findsOneWidget);
+    });
+
     testWidgets('a standing-still matter says for how long', (tester) async {
       await _pump(
         tester,

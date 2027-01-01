@@ -39,7 +39,9 @@ import 'package:pa_core/core/network/pin_writer.dart';
 import 'package:pa_core/core/network/progress_port.dart';
 import 'package:pa_core/core/network/shopping_proposals_port.dart';
 import 'package:pa_core/core/network/triage_port.dart';
+import 'package:pa_core/features/chat/data/api_conversation_summaries.dart';
 import 'package:voice_agent/core/providers/api_client_provider.dart';
+import 'package:voice_agent/core/providers/conversation_summary_provider.dart';
 import 'package:voice_agent/core/providers/deep_link_providers.dart';
 import 'package:voice_agent/core/providers/progress_changes_provider.dart';
 import 'package:voice_agent/core/share/shared_text_channel.dart';
@@ -169,6 +171,10 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
         // feature-owned adapter.
         commitmentPortProvider.overrideWithValue(
           RoutinesCommitmentPort(ApiRoutinesRepository(core.api)),
+        ),
+        // A conversation's summary on a matter's page, from the chat feature.
+        summarizeConversationProvider.overrideWithValue(
+          ApiConversationSummaries(core.api).summary,
         ),
         // What moved: core port, feature-owned adapter; the recording
         // feature's button dictates into its field (ADR-AUDIO-018).

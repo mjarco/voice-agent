@@ -11,6 +11,7 @@ import 'package:voice_agent/core/widgets/app_bar_actions.dart';
 import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:pa_core/features/matters/domain/matters_state.dart';
 import 'package:voice_agent/features/matters/presentation/matter_dialogs.dart';
+import 'package:voice_agent/features/matters/presentation/matter_tree.dart';
 import 'package:voice_agent/features/matters/presentation/matters_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
 
@@ -86,6 +87,8 @@ class MattersScreen extends ConsumerWidget {
     }
 
     final now = DateTime.now();
+    // A mini matter shows on the page of the one it lives in.
+    final top = topMatters(matters);
     return RefreshIndicator(
       onRefresh: notifier.refresh,
       child: ListView(
@@ -123,7 +126,7 @@ class MattersScreen extends ConsumerWidget {
               ),
           ],
           for (final (status, label) in _groups)
-            if (matters.where((m) => m.status == status).toList()
+            if (top.where((m) => m.status == status).toList()
                 case final group when group.isNotEmpty) ...[
               _Header(text: label),
               for (final m in group)
@@ -262,16 +265,32 @@ class _MatterTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  matter.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        matter.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (matter.standing)
+                      Icon(
+                        Icons.push_pin,
+                        key: Key('matter-pinned-${matter.id}'),
+                        size: 16,
+                        color: muted,
+                        semanticLabel: 'Przypięta na Dziś',
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 3),
                 Text(
                   [
                     matter.status.label,
+                    if (matter.children.isNotEmpty)
+                      miniMattersCount(matter.children.length),
                     if (detail.isNotEmpty) detail,
                   ].join(' · '),
                   maxLines: 2,
@@ -283,6 +302,11 @@ class _MatterTile extends StatelessWidget {
                   id: matter.id,
                   title: matter.title,
                   nature: matter.nature,
+                ),
+                MatterProgressView(
+                  matter: matter,
+                  // One next step a card: the owner's own word first.
+                  next: matter.nextStep.isEmpty,
                 ),
                 if (matter.moved case final m?) MovedLine(m),
               ],
