@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/nature.dart';
 
+import 'package:desk_agent/core/panel_sizes.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
@@ -301,10 +302,8 @@ class WhenMark extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.end,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: tone?.ink ?? color,
-      ),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontWeight: FontWeight.w600, color: tone?.ink ?? color),
     );
     if (tone == null) return label;
     return Container(
@@ -341,9 +340,9 @@ class StepsMark extends StatelessWidget {
               minHeight: 6,
               borderRadius: BorderRadius.circular(3),
               color: color,
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest,
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest,
             ),
           ),
           const SizedBox(width: 6),
@@ -613,10 +612,8 @@ class NowLine extends StatelessWidget {
         ),
         child: Text(
           'teraz ${two(now.hour)}:${two(now.minute)}',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: scheme.onPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -752,9 +749,10 @@ class SignalTiles extends StatelessWidget {
 
 /// A page's two columns that scroll as one; in a narrow window one under the
 /// other.
-class SignalColumns extends StatefulWidget {
+class SignalColumns extends ConsumerStatefulWidget {
   const SignalColumns({
     super.key,
+    this.name,
     required this.left,
     required this.right,
     this.top = const [],
@@ -762,6 +760,10 @@ class SignalColumns extends StatefulWidget {
     this.rightFlex = 10,
     this.padding = const EdgeInsets.fromLTRB(24, 16, 24, 24),
   });
+
+  /// The page's name in [panelSizesProvider]: the edge between its columns is
+  /// dragged and stays (Z16). Null: the columns have their set shares.
+  final String? name;
 
   /// Over both columns (tiles).
   final List<Widget> top;
@@ -775,10 +777,10 @@ class SignalColumns extends StatefulWidget {
   static const double twoFrom = 900;
 
   @override
-  State<SignalColumns> createState() => _SignalColumnsState();
+  ConsumerState<SignalColumns> createState() => _SignalColumnsState();
 }
 
-class _SignalColumnsState extends State<SignalColumns> {
+class _SignalColumnsState extends ConsumerState<SignalColumns> {
   /// Each column moves whole between the two layouts, with what is typed or
   /// open in it.
   final _left = GlobalKey();
@@ -802,16 +804,39 @@ class _SignalColumnsState extends State<SignalColumns> {
             left,
             right,
           ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: widget.leftFlex, child: left),
-                const SizedBox(width: 16),
-                Expanded(flex: widget.rightFlex, child: right),
-              ],
-            ),
+            _two(box.maxWidth - widget.padding.horizontal, left, right),
         ]),
       ),
+    );
+  }
+
+  Widget _two(double width, Widget left, Widget right) {
+    const gap = ResizeHandle.thickness;
+    final flex = widget.leftFlex / (widget.leftFlex + widget.rightFlex);
+    final name = widget.name == null ? null : 'columns.${widget.name}';
+    final room = width - gap;
+    final share = name == null
+        ? flex
+        : columnShare(ref, name, initial: flex, width: room);
+    // The edge is as tall as the columns, which scroll with the page.
+    return Stack(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: room * share, child: left),
+            const SizedBox(width: gap),
+            Expanded(child: right),
+          ],
+        ),
+        if (name != null)
+          Positioned(
+            left: room * share,
+            top: 0,
+            bottom: 0,
+            child: ColumnHandle(name: name, share: share, width: room),
+          ),
+      ],
     );
   }
 }

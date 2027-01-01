@@ -14,7 +14,6 @@ import 'package:pa_core/testing/fake_matters_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:desk_agent/features/matters/matter_words.dart';
-import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/app/desk_keys.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/config/desk_config_service.dart';
@@ -150,7 +149,6 @@ Future<Widget> _host(
   );
   return ProviderScope(
     overrides: [
-      foldOpenProvider('matter-history').overrideWith((_) => true),
       deskConfigServiceProvider.overrideWithValue(service),
       mattersRepositoryProvider.overrideWithValue(repo),
       mattersClockProvider.overrideWithValue(() => _today),
@@ -486,6 +484,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Rozmowa: Co kupić na święta (4)'), findsNWidgets(2));
+    // No notes: the conversations come first, the rest is a filter away.
+    expect(find.textContaining('Podlać kwiaty'), findsNothing);
+    await t.tap(find.byKey(const Key('matter-story-filter-all')));
+    await t.pumpAndSettle();
     expect(find.textContaining('Podlać kwiaty'), findsNWidgets(2));
   });
 
@@ -531,7 +533,7 @@ void main() {
 
   // Z13: the look with signals.
   testWidgets('over the columns four tiles; late tasks under the current; the '
-      'history folded until asked for', (t) async {
+      'history over both, filtered by kind', (t) async {
     await _wide(t);
     final m = MatterSummary.fromMap({
       'id': 'm1',
@@ -559,7 +561,6 @@ void main() {
     );
     await t.pumpWidget(
       await _host(repo, null, [
-        foldOpenProvider('matter-history').overrideWith((_) => false),
         matterTasksProvider.overrideWith(
           (ref, id) async => [task('stare', overdue: true), task('nowe')],
         ),
@@ -575,10 +576,11 @@ void main() {
     expect(top('nowe'), lessThan(top('stare')));
 
     final talk = find.byKey(const Key('matter-story-conversation-l1'));
-    expect(talk, findsNothing);
-    expect(find.byKey(const Key('progress-text')), findsOneWidget);
-    await t.tap(find.byKey(const Key('fold-matter-history')));
-    await t.pumpAndSettle();
     expect(talk, findsOneWidget);
+    final field = find.byKey(const Key('progress-text'));
+    expect(t.getTopLeft(field).dy, lessThan(top('nowe')));
+    await t.tap(find.byKey(const Key('matter-story-filter-actions')));
+    await t.pumpAndSettle();
+    expect(talk, findsNothing);
   });
 }

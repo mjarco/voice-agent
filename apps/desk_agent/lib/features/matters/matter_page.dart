@@ -20,11 +20,10 @@ import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/chat_repository_provider.dart';
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
+import 'package:desk_agent/core/panel_sizes.dart';
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/commitment_actions.dart';
-import 'package:desk_agent/features/common/files/file_pages.dart';
-import 'package:desk_agent/features/common/files/file_preview.dart';
 import 'package:desk_agent/features/common/files/owner_files_card.dart';
 import 'package:desk_agent/features/common/nature.dart';
 import 'package:desk_agent/features/common/progress.dart';
@@ -34,7 +33,7 @@ import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/matters/conversation_summary_view.dart';
 import 'package:desk_agent/features/matters/matter_dialogs.dart';
-import 'package:desk_agent/features/matters/matter_preview.dart';
+import 'package:desk_agent/features/common/files/preview_card.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matter_words.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
@@ -186,15 +185,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     _scopeKey.currentState?.list.select(id);
   }
 
-  /// The file or the folder of the matter at [path].
-  FileEntry? _file(String path) {
-    final f = ref.read(ownerFolderProvider(MatterFilesOwner(_id))).valueOrNull;
-    final folder = f?.path;
-    if (f == null || folder == null) return null;
-    return f.entries
-        .where((e) => joinTreePath(folder, e.name) == path)
-        .firstOrNull;
-  }
+  /// The file or the folder of the matter at [path], in its tree.
+  FileEntry? _file(String path) =>
+      ownerFileAt(ref, MatterFilesOwner(_id), path);
 
   /// A click on the row [id]: the cursor, and the preview with it, goes
   /// there; a second one opens it. Enter on a row that has the keyboard's
@@ -213,11 +206,28 @@ class _MatterPageState extends ConsumerState<MatterPage> {
   /// The right column's top padding and the chat with its margin.
   static const double _columnTop = 8;
 
-  /// Lower beside a preview, so both fit the window with the chat's field in
-  /// sight (Z13).
-  double get _chatHeight => _previewShown && _twoColumns
-      ? MediaQuery.textScalerOf(context).scale(280).clamp(280, 420)
-      : 420;
+  /// The chat's height: the owner's, else what fits the column with the
+  /// preview under it, or alone.
+  double get _chatHeight {
+    final own = ref.read(panelSizesProvider)[_chatSize];
+    if (own != null) return own.clamp(_chatLeast, _chatMost);
+    if (!_twoColumns) return 420;
+    final previewed = _previewShown;
+    final room =
+        _columnHeight -
+        _columnTop -
+        _gap -
+        (previewed ? PreviewCard.heightOf(ref, _previewSize) + _gap : 0);
+    return room.clamp(previewed ? 280 : 420, 900);
+  }
+
+  static const _chatSize = 'matter.chat';
+  static const _previewSize = 'matter.preview';
+  static const double _chatLeast = 220;
+  static const double _chatMost = 1600;
+
+  /// How tall the right column is on the screen.
+  double _columnHeight = 0;
   bool _previewShown = false;
 
   /// What is typed in the history stays as the columns come and go.
@@ -230,7 +240,7 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (!mounted || !_rightScroll.hasClients) return;
     final p = _rightScroll.position;
     final top = _columnTop + (_hasChat ? _chatHeight + _gap : 0);
-    final bottom = top + MatterPreview.height + _gap;
+    final bottom = top + PreviewCard.heightOf(ref, _previewSize) + _gap;
     var to = p.pixels;
     if (to + p.viewportDimension < bottom) to = bottom - p.viewportDimension;
     if (to > top) to = top;
@@ -278,8 +288,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           child: KeyListScope.none(
             // Tab goes through it whole, not over to the left column.
             child: FocusTraversalGroup(
-            child: MatterPreview(
+            child: PreviewCard(
               id: id,
+              name: _previewSize,
               title: editor.nameField(
                 context,
                 until: task?.routine.name ?? '',
@@ -299,25 +310,15 @@ class _MatterPageState extends ConsumerState<MatterPage> {
         ),
       );
     }
-    ref.watch(ownerFolderProvider(MatterFilesOwner(_id)));
-    final entry = _file(id);
+    final entry = ownerFileAt(ref, MatterFilesOwner(_id), id, watch: true);
     if (entry == null) return null;
-    return MatterPreview(
-      id: id,
-      title: Text(
-        entry.name,
-        key: const Key('matter-preview-title'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      onOpen: () => openTreePath(context, ref, id, isDir: entry.isDir),
+    return filePreviewCard(
+      context,
+      ref,
+      name: _previewSize,
+      path: id,
+      entry: entry,
       onClose: close,
-      child: FilePreview(
-        path: id,
-        entry: entry,
-        imageHeight: MatterPreview.contentHeight,
-      ),
     );
   }
 
@@ -556,19 +557,19 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       key: _chatKey,
     );
     if (panel == null) return null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: _gap),
-      // Its height is read where the columns are known.
-      child: Builder(
-        builder: (context) => SizedBox(height: _chatHeight, child: panel),
-      ),
-    );
+    return panel;
   }
 
   Widget _body(MatterDetail d) {
     final proposed = d.matter.status == MatterStatus.proposed;
-    // Under the files, folded (Z13; the owner's "może zwinięta gdzieś").
+    // The columns and the panels as the owner sets them (Z16).
+    ref.watch(panelSizesProvider);
     final hasBox = _chatBoxGiven(d);
+    // It keeps what is typed in it when it is scrolled away.
+    final history = _KeptAlive(
+      key: _historyKey,
+      child: _history(d, talkHere: hasBox),
+    );
     final left = <Widget>[
       // A mini matter: the matters above it, each a link (A27).
       MatterPathBar(path: d.matter.path, onOpen: _openMatter),
@@ -582,28 +583,46 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           ),
         ),
       if (proposed) _stateCard(d),
+      // First (Z16; the owner's "pole co się ruszyło z historią to powinno
+      // być wyżej").
+      history,
       if (!proposed) ...[
         _agenda(d),
         _miniMatters(d),
         _pins(d),
         // Its folder in matters (F5): notes, uploads, a drop from Finder.
-        OwnerFilesCard(owner: MatterFilesOwner(_id), onTap: _tap),
+        OwnerFilesCard(
+          owner: MatterFilesOwner(_id),
+          onTap: _tap,
+          titles: {
+            for (final l in d.links)
+              if (l.kind == MatterLinkKind.routine && l.label.isNotEmpty)
+                l.targetId: l.label,
+            for (final m in d.miniMatters) m.id: m.title,
+          },
+        ),
         _stateCard(d),
         _offAgenda(d),
       ],
     ];
-    // It keeps what is typed in it when it is scrolled away.
-    final history = _KeptAlive(
-      key: _historyKey,
-      child: _history(d, talkHere: hasBox),
-    );
     final preview = _preview();
     _previewShown = preview != null;
     final chat = _chat(d);
     _hasChat = chat != null;
     List<Widget> right({required bool previews}) => [
       // Kept while scrolled away, so a talk in progress stays (A34 D2).
-      if (chat != null) _KeptAlive(key: const ValueKey('chat'), child: chat),
+      if (chat != null)
+        _KeptAlive(
+          key: const ValueKey('chat'),
+          child: ResizableHeight(
+            name: _chatSize,
+            // Read here, where the columns are known.
+            initial: _chatHeight,
+            min: _chatLeast,
+            max: _chatMost,
+            child: chat,
+          ),
+        ),
       if (previews && preview != null)
         _KeptAlive(key: const ValueKey('preview'), child: preview),
     ];
@@ -625,34 +644,43 @@ class _MatterPageState extends ConsumerState<MatterPage> {
                   _KeptAlive(key: const ValueKey('preview'), child: preview),
                 ...left,
                 ...right(previews: false),
-                history,
               ],
             ),
           );
         }
-        final columns = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              // Built whole: ↓ goes only to built rows, and would pass the
-              // files by when the blocks above them fill the window.
-              child: SingleChildScrollView(
-                key: const Key('matter-page-list'),
-                padding: const EdgeInsets.fromLTRB(24, _columnTop, 12, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [...left, history],
+        final columns = LayoutBuilder(
+          builder: (context, box) {
+            _columnHeight = box.maxHeight;
+            const name = 'columns.matter';
+            final room = box.maxWidth - ResizeHandle.thickness;
+            final share = columnShare(ref, name, initial: 0.5, width: room);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: room * share,
+                  // Built whole: ↓ goes only to built rows, and would pass the
+                  // files by when the blocks above them fill the window.
+                  child: SingleChildScrollView(
+                    key: const Key('matter-page-list'),
+                    padding: const EdgeInsets.fromLTRB(24, _columnTop, 4, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: left,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                controller: _rightScroll,
-                padding: const EdgeInsets.fromLTRB(12, _columnTop, 24, 24),
-                children: right(previews: true),
-              ),
-            ),
-          ],
+                ColumnHandle(name: name, share: share, width: room),
+                Expanded(
+                  child: ListView(
+                    controller: _rightScroll,
+                    padding: const EdgeInsets.fromLTRB(4, _columnTop, 24, 8),
+                    children: right(previews: true),
+                  ),
+                ),
+              ],
+            );
+          },
         );
         if (proposed) return columns;
         return Column(
@@ -1492,11 +1520,9 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     final story = _story(d);
     // The conversations' places in the key list, top to bottom, after the
     // left column's: the mini matters (A27), the tasks (A29), the files.
-    // The row that folds them stands first.
-    const fold = 2 * OwnerFilesCard.firstKeyIndex;
-    const first = fold + 1;
-    final open = ref.watch(foldOpenProvider('matter-history'));
-    final last = story.firstOrNull;
+    // So ↓ enters the page at the tasks, though the history stands over them.
+    const first = 2 * OwnerFilesCard.firstKeyIndex;
+    final shown = _storyShown(story);
     final index = <_StoryLine, int>{};
     for (final s in story) {
       if (s.conversation != null) index[s] = first + index.length;
@@ -1518,7 +1544,16 @@ class _MatterPageState extends ConsumerState<MatterPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: ProgressField(
-              onSay: (text) => sayOnMatter(context, ref, _id, text),
+              lines: 2,
+              maxLength: PaLimits.matterEntry,
+              onSay: (text) async {
+                final kept = await sayOnMatter(context, ref, _id, text);
+                // What was just written is in sight.
+                if (kept && mounted && _storyKind != null) {
+                  setState(() => _storyKind = _StoryKind.notes);
+                }
+                return kept;
+              },
             ),
           ),
         if (story.isEmpty)
@@ -1526,33 +1561,65 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             dense: true,
             title: Text('Nic się jeszcze nie wydarzyło.'),
           ),
-        if (last != null)
-          FoldRow(
-            fold: 'matter-history',
-            index: fold,
-            icon: Icons.history,
-            title: '${story.length} ${_entries(story.length)}',
-            line: open
-                ? ''
-                : '${relativeDay(last.at, last.day, _now())}: ${last.text}',
-          ),
-        if (open)
-          for (final (i, s) in story.indexed)
-            _storyRow(
-              s,
-              position: i,
-              conversationIndex: index[s],
-              talkHere: talkHere,
+        if (story.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final k in _StoryKind.values)
+                  ChoiceChip(
+                    key: Key('matter-story-filter-${k.name}'),
+                    label: Text('${k.label} ${story.where(k.takes).length}'),
+                    selected: k == shown,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _storyKind = k),
+                  ),
+              ],
             ),
+          ),
+          ResizableHeight(
+            name: 'matter.history',
+            initial: 220,
+            min: 96,
+            child: SingleChildScrollView(
+              key: ValueKey('matter-story-${shown.name}'),
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!story.any(shown.takes))
+                    const ListTile(dense: true, title: Text('Nic takiego.')),
+                  for (final (i, s) in story.indexed)
+                    if (shown.takes(s))
+                      _storyRow(
+                        s,
+                        position: i,
+                        conversationIndex: index[s],
+                        talkHere: talkHere,
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  static String _entries(int n) {
-    if (n == 1) return 'wpis';
-    final few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
-    return few ? 'wpisy' : 'wpisów';
-  }
+  /// The kind of the history's lines the owner picked; null for the first
+  /// that has any (the owner's "domyślnie … wpisów użytkownika, jeśli pusty to
+  /// chaty, jeśli puste to akcje systemowe").
+  _StoryKind? _storyKind;
+
+  _StoryKind _storyShown(List<_StoryLine> story) =>
+      _storyKind ??
+      _StoryKind.values.firstWhere(
+        (k) => story.any(k.takes),
+        orElse: () => _StoryKind.notes,
+      );
 
   List<_StoryLine> _story(MatterDetail d) {
     final lines = <_StoryLine>[
@@ -1844,6 +1911,30 @@ class _MatterPageState extends ConsumerState<MatterPage> {
     if (await confirmDrop(context) != true || !mounted) return;
     final navigator = Navigator.of(context);
     if (await _run('odrzucić', (r) => r.drop(_id))) navigator.pop();
+  }
+}
+
+/// What the history shows (Z16).
+enum _StoryKind {
+  notes('Notatki'),
+  talks('Rozmowy'),
+  actions('Akcje'),
+  all('Wszystko');
+
+  const _StoryKind(this.label);
+  final String label;
+
+  bool takes(_StoryLine s) {
+    final note = switch (s.entry?.kind) {
+      MatterEntryKind.note || MatterEntryKind.progress => true,
+      _ => false,
+    };
+    return switch (this) {
+      notes => note,
+      talks => s.conversation != null,
+      actions => s.conversation == null && !note,
+      all => true,
+    };
   }
 }
 

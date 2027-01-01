@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 
+import 'package:desk_agent/core/panel_sizes.dart';
+
 /// What a chat box embedded in a page talks about (A28 D7): a matter's page
 /// (the matter's subject) or Zakupy (the general one, every tool). The box
 /// starts a new conversation with the first message and goes on in it while
@@ -84,17 +86,17 @@ final panelTextProvider = Provider.family<TextEditingController, String>((
 /// 900 px of width, under it below that. With no box, the content alone.
 /// Both keep their state when the window crosses 900 px (a talk in
 /// progress, a search typed).
-class ChatBeside extends StatefulWidget {
+class ChatBeside extends ConsumerStatefulWidget {
   const ChatBeside({super.key, required this.child, required this.chat});
 
   final Widget child;
   final Widget? chat;
 
   @override
-  State<ChatBeside> createState() => _ChatBesideState();
+  ConsumerState<ChatBeside> createState() => _ChatBesideState();
 }
 
-class _ChatBesideState extends State<ChatBeside> {
+class _ChatBesideState extends ConsumerState<ChatBeside> {
   final _childKey = GlobalKey();
   final _chatKey = GlobalKey();
 
@@ -104,15 +106,29 @@ class _ChatBesideState extends State<ChatBeside> {
     final chat = widget.chat;
     if (chat == null) return child;
     final box = KeyedSubtree(key: _chatKey, child: chat);
+    final sizes = ref.watch(panelSizesProvider);
     return LayoutBuilder(
       builder: (context, size) {
         if (size.maxWidth >= 900) {
+          const least = 300.0;
+          final most = size.maxWidth - 480;
+          final width = (sizes['chat.width'] ?? 364).clamp(least, most);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: child),
+              ResizeHandle(
+                key: const Key('resize-chat.width'),
+                name: 'chat.width',
+                axis: Axis.horizontal,
+                size: width,
+                min: least,
+                max: most,
+                // To the left it grows.
+                scale: -1,
+              ),
               SizedBox(
-                width: 380,
+                width: width,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(0, 16, 24, 16),
                   child: box,
@@ -121,14 +137,25 @@ class _ChatBesideState extends State<ChatBeside> {
             ],
           );
         }
+        final most = (size.maxHeight - 200).clamp(200.0, 1600.0);
+        final height = (sizes['chat.height'] ?? 292).clamp(200.0, most);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: child),
+            ResizeHandle(
+              key: const Key('resize-chat.height'),
+              name: 'chat.height',
+              axis: Axis.vertical,
+              size: height,
+              min: 200,
+              max: most,
+              scale: -1,
+            ),
             SizedBox(
-              height: 300,
+              height: height,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                 child: box,
               ),
             ),

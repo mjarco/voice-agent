@@ -84,6 +84,7 @@ class _Body extends ConsumerWidget {
     // Its own reading: the month's numbers do not wait for it.
     final latest = ref.watch(monthMovementsProvider).valueOrNull ?? const [];
     return SignalColumns(
+      name: 'budget',
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
       leftFlex: 1,
       rightFlex: 1,

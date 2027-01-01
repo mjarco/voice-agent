@@ -10,6 +10,7 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:pa_core/features/routines/domain/routines_repository.dart';
 import 'package:desk_agent/core/navigation.dart';
+import 'package:desk_agent/core/panel_sizes.dart';
 import 'package:desk_agent/features/common/routines/routine_draft.dart';
 import 'package:desk_agent/features/common/routines/routine_fields.dart';
 import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
@@ -534,6 +535,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
       child: child,
     );
     return SignalColumns(
+      name: 'task',
       rightFlex: 13,
       top: [_tiles(context, r)],
       left: [
@@ -559,7 +561,10 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
         ),
         // Its folder in matters (F5), inside its matter's when it has
         // one, else in _loose.
-        kept('files', OwnerFilesCard(owner: CommitmentFilesOwner(routineId))),
+        kept(
+          'files',
+          OwnerFilesWithPreview(owner: CommitmentFilesOwner(routineId)),
+        ),
       ],
       right: [
         kept(
@@ -577,13 +582,15 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
           kept(
             'chat',
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: EdgeInsets.zero,
               // Its field is in sight in a window of the default size.
-              child: SizedBox(
-                height: MediaQuery.textScalerOf(context)
+              child: ResizableHeight(
+                name: 'task.chat',
+                initial: MediaQuery.textScalerOf(context)
                     .scale(330)
                     .clamp(330, 420)
                     .toDouble(),
+                min: 220,
                 child: chat,
               ),
             ),

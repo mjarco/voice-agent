@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The file or the task chosen on a matter's page, between its chat and
-/// Historia (Z9 D2; the owner's "podgląd plików i zadań między historią a
-/// chatem"). Of one height whatever it shows, so walking the rows does not
-/// move Historia; longer content scrolls inside. A task is edited in it (Z10).
-class MatterPreview extends StatelessWidget {
-  const MatterPreview({
+import 'package:desk_agent/core/panel_sizes.dart';
+
+/// The file or the task chosen on a matter's or a task's page (Z9 D2, Z16; the
+/// owner's "podgląd plików i zadań"). Of one height whatever it shows, set by
+/// its lower edge, so walking the rows moves nothing; longer content scrolls
+/// inside. A task is edited in it (Z10).
+class PreviewCard extends ConsumerWidget {
+  const PreviewCard({
     super.key,
     required this.id,
+    required this.name,
     required this.title,
     required this.onOpen,
     required this.onClose,
@@ -18,11 +22,20 @@ class MatterPreview extends StatelessWidget {
 
   static const double height = 440;
 
-  /// What of [height] is left under the title row and inside the padding.
-  static const double contentHeight = 360;
+  /// What the title row and the padding take of the height.
+  static const double frame = 80;
+
+  /// The height drawn for the card [name].
+  static double heightOf(WidgetRef ref, String name) =>
+      ResizableHeight.of(ref, name, height, min: least);
+  static const double least = 200;
+
+  /// Its name in [panelSizesProvider].
+  final String name;
 
   /// What is shown: another one starts at its top.
   final String id;
+
   /// Its name: a text, or a task's field.
   final Widget title;
 
@@ -36,12 +49,14 @@ class MatterPreview extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      key: const Key('matter-preview'),
-      margin: const EdgeInsets.only(bottom: 16),
-      child: SizedBox(
-        height: height,
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ResizableHeight(
+      name: name,
+      initial: height,
+      min: least,
+      child: Card(
+        key: const Key('matter-preview'),
+        margin: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -54,14 +69,14 @@ class MatterPreview extends StatelessWidget {
                   if (actions.isNotEmpty)
                     ...actions
                   else
-                  Tooltip(
-                    message: 'Enter albo dwuklik na wierszu',
-                    child: TextButton(
-                      key: const Key('matter-preview-open'),
-                      onPressed: onOpen,
-                      child: const Text('Otwórz'),
+                    Tooltip(
+                      message: 'Enter albo dwuklik na wierszu',
+                      child: TextButton(
+                        key: const Key('matter-preview-open'),
+                        onPressed: onOpen,
+                        child: const Text('Otwórz'),
+                      ),
                     ),
-                  ),
                   IconButton(
                     key: const Key('matter-preview-close'),
                     tooltip: 'Zamknij podgląd',

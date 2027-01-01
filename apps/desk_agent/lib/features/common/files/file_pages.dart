@@ -148,7 +148,23 @@ class FileEntryRow extends ConsumerWidget {
     required this.entry,
     required this.writable,
     this.onTap,
+    this.title,
+    this.depth = 0,
+    this.open = false,
+    this.onToggle,
   });
+
+  /// In place of the name: the title of the task or the matter whose folder
+  /// it is.
+  final String? title;
+
+  /// How deep in a tree of files it stands (Z16).
+  final int depth;
+
+  /// A folder of such a tree: what it holds is shown under it, and a click or
+  /// Enter shows or hides it. Null: it opens as any row.
+  final bool open;
+  final VoidCallback? onToggle;
 
   /// What a click does with the row's path and its opening; null opens it.
   final void Function(String path, VoidCallback open)? onTap;
@@ -162,7 +178,7 @@ class FileEntryRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final e = entry;
     final path = joinTreePath(folder, e.name);
-    void open() => openTreePath(context, ref, path, isDir: e.isDir);
+    void openIt() => openTreePath(context, ref, path, isDir: e.isDir);
     final anchor = switch (e.anchor?.kind) {
       'matter' => 'sprawa',
       'commitment' => 'zobowiązanie',
@@ -171,7 +187,7 @@ class FileEntryRow extends ConsumerWidget {
     return KeyRow(
       index: index,
       id: path,
-      onOpen: open,
+      onOpen: onToggle ?? openIt,
       // A note opens in its editor.
       onEdit: writable && e.isMarkdown
           ? () => openFile(context, ref, path, edit: true)
@@ -180,22 +196,47 @@ class FileEntryRow extends ConsumerWidget {
       child: ListTile(
         key: Key('files-row-${e.name}'),
         dense: true,
-        leading: Icon(_icon(e)),
-        title: Text(e.name),
+        contentPadding: EdgeInsets.only(left: 16 + 24.0 * depth, right: 16),
+        leading: onToggle == null
+            ? Icon(_icon(e))
+            : Semantics(
+                expanded: open,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      open
+                          ? Icons.keyboard_arrow_down
+                          : Icons.keyboard_arrow_right,
+                      size: 20,
+                    ),
+                    Icon(_icon(e)),
+                  ],
+                ),
+              ),
+        title: Text(title ?? e.name),
         subtitle: Text(
           [?anchor, if (!e.isDir) _size(e.size), _when(e.modified)].join(' · '),
         ),
-        onTap: onTap == null ? open : () => onTap!(path, open),
+        onTap:
+            onToggle ??
+            (onTap == null ? openIt : () => onTap!(path, openIt)),
         trailing: e.isDir && !writable
             ? null
             : PopupMenuButton<String>(
                 tooltip: 'Więcej',
                 icon: const Icon(Icons.more_horiz),
                 onSelected: (v) {
+                  if (v == 'open') openIt();
                   if (v == 'system') openInSystemApp(context, ref, path);
                   if (v == 'delete') deleteEntry(context, ref, folder, e);
                 },
                 itemBuilder: (_) => [
+                  if (onToggle != null)
+                    const PopupMenuItem(
+                      value: 'open',
+                      child: Text('Otwórz folder'),
+                    ),
                   if (!e.isDir)
                     const PopupMenuItem(
                       value: 'system',

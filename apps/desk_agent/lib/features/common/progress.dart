@@ -56,7 +56,14 @@ class ProgressField extends StatefulWidget {
     this.focusNode,
     this.initial = '',
     this.onTyped,
+    this.lines = 1,
+    this.maxLength = progressMaxLength,
   });
+
+  /// Its height in lines; above one it grows with the text and Enter makes a
+  /// new line, so ⌘↩ or the button keeps it (Z16).
+  final int lines;
+  final int maxLength;
 
   /// Typed before and not sent yet.
   final String initial;
@@ -106,18 +113,22 @@ class _ProgressFieldState extends State<ProgressField> {
 
   @override
   Widget build(BuildContext context) {
+    final many = widget.lines > 1;
     return SubmitScope(
       onSubmit: _busy ? null : _say,
       child: TextField(
         key: const Key('progress-text'),
         controller: _text,
         focusNode: widget.focusNode,
-        maxLength: progressMaxLength,
-        textAlignVertical: TextAlignVertical.center,
+        maxLength: widget.maxLength,
+        minLines: widget.lines,
+        maxLines: many ? 10 : 1,
+        keyboardType: many ? TextInputType.multiline : null,
+        textAlignVertical: many ? null : TextAlignVertical.center,
         textCapitalization: TextCapitalization.sentences,
         // Enter keeps the sentence and the cursor stays for the next one.
-        onEditingComplete: () {},
-        onSubmitted: (_) => _say(),
+        onEditingComplete: many ? null : () {},
+        onSubmitted: many ? null : (_) => _say(),
         decoration: InputDecoration(
           hintText: whatMoved,
           counterText: '',
@@ -125,7 +136,7 @@ class _ProgressFieldState extends State<ProgressField> {
           prefixIcon: Icon(Icons.trending_up, color: movedColor(context)),
           suffixIcon: IconButton(
             key: const Key('progress-save'),
-            tooltip: 'Zapisz',
+            tooltip: many ? 'Zapisz (⌘↩)' : 'Zapisz',
             icon: const Icon(Icons.check),
             onPressed: _busy ? null : _say,
           ),

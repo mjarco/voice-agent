@@ -317,6 +317,7 @@ class _DietBody extends StatelessWidget {
       builder: (context, box) {
         final narrow = box.maxWidth < SignalColumns.twoFrom;
         return SignalColumns(
+      name: 'diet',
           top: [if (narrow) left],
           left: [_MealsCard(day: day)],
           right: [if (!narrow) left, const _TomorrowCard()],
