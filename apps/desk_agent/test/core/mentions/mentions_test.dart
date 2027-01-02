@@ -239,12 +239,61 @@ void main() {
       picked
         ..add(f, 'Kran', _kitchen, 'Kran')
         ..wrote(f, 'Kranówka');
-      expect(picked.take(['Kranówka']), isEmpty);
-      picked
-        ..wrote(f, 'Kran')
-        ..add(f, 'Kran', _bigos, 'Kran');
+      // Personal-agent is asked, and says no.
+      expect(picked.take(['Kranówka']).single.asPicked, isFalse);
+      picked..add(f, 'Kran', _bigos, 'Kran');
       expect(picked.take(['Kran']).single.target, _bigos);
       expect(picked.isEmpty, isTrue);
+    });
+
+    test('an ending corrected before the save is for personal-agent to know; '
+        'words taken out are no failure', () async {
+      var failed = 0;
+      final (api, server, picked) = _client(
+        answers: {
+          '/mentions': (422, {'error': <String, Object?>{}}),
+        },
+        onFailed: () => failed++,
+      );
+      final f = field();
+      picked
+        ..add(f, 'Kuchnia', _kitchen, 'Lista\nKran do Kuchnia\nkoniec')
+        ..wrote(f, 'Lista\nKran do Kuchni\nkoniec')
+        ..wrote(f, 'Nowa\nLista\nKran do Kuchni\nkoniec');
+      await api.patch(
+        '/routines/k1',
+        data: {'description': 'Nowa\nLista\nKran do Kuchni\nkoniec'},
+      );
+      expect(server.sent.last, contains('"label":"Kuchnia"'));
+      expect(failed, 0);
+    });
+
+    test('the same line in two fields: the one written in last is saved', () {
+      final (_, _, picked) = _client();
+      final (step, item) = (field(), field());
+      picked
+        ..add(step, 'Kuchnia', _kitchen, 'Kuchnia')
+        ..wrote(item, 'Kuchnia');
+      expect(picked.take(['Kuchnia']), isEmpty);
+      picked.wrote(item, '');
+      expect(picked.take(['Kuchnia']), hasLength(1));
+    });
+
+    test('cut and undone it stays; written anew after a send it does not', () {
+      var now = DateTime(2027);
+      final (_, _, picked) = _client(now: () => now);
+      final f = field();
+      picked
+        ..add(f, 'Bigos', _bigos, 'zjeść Bigos')
+        ..wrote(f, '')
+        ..wrote(f, 'zjeść Bigos');
+      now = now.add(const Duration(minutes: 1));
+      expect(picked.take(['zjeść Bigos']), hasLength(1));
+      picked
+        ..add(f, 'Bigos', _bigos, 'zjeść Bigos')
+        ..wrote(f, '')
+        ..wrote(f, 'kupić Bigos');
+      expect(picked.take(['kupić Bigos']), isEmpty);
     });
 
     test('two forms with the same name keep a link each', () {

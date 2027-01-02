@@ -8,28 +8,51 @@ import 'package:pa_core/features/mentions/data/api_mentions.dart';
 import 'package:desk_agent/core/mentions/mention_words.dart';
 
 /// A link picked with @ in a field, until that field's text is saved.
-class _Pick {
-  _Pick(this.field, this.link, this.text);
+class MentionPick {
+  MentionPick._(this._field, this.label, this.target, this._line);
 
-  /// The controller of the field it was picked in.
-  Object field;
-  final PickedMention link;
+  final _Field _field;
+  final String label;
+  final MentionRef target;
 
-  /// The field's text, as it was last.
-  String text;
+  /// Of the field's lines, the one it was put in, as since edited.
+  int _line;
 
-  /// Set once the field is gone or emptied: how long its save may still come.
-  DateTime? until;
+  String get _words => _field.line(_line);
+
+  /// Whether its words stand as they were put in. Corrected ones ("do
+  /// Kuchni") are for personal-agent to know.
+  bool get asPicked => standsIn(_words, label);
 }
 
-/// The links picked with @ in texts not saved yet. A pick belongs to the text
-/// of its field and goes with that text only: the same words in another text
-/// are not linked, for the owner never said so.
+/// A text field with @: its text, and when it was last written in.
+class _Field {
+  _Field(this.controller);
+
+  Object controller;
+  List<String> lines = const [];
+  int turn = 0;
+
+  /// Set once it is gone or emptied: how long its save may still come.
+  DateTime? until;
+
+  String line(int i) => i < lines.length ? _bare(lines[i]) : '';
+  bool has(String bare) => lines.any((l) => _bare(l) == bare);
+}
+
+String _bare(String line) =>
+    line.trim().replaceFirst(RegExp(r'^- '), '').trim();
+
+/// The links picked with @ in texts not saved yet. A pick belongs to the line
+/// of its field it was put in and goes with that line only: the same words in
+/// another text are not linked, for the owner never said so.
 class PickedMentions {
   PickedMentions({DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   final DateTime Function() _now;
-  final _picks = <_Pick>[];
+  final _fields = <_Field>[];
+  final _picks = <MentionPick>[];
+  var _turn = 0;
 
   /// For a dialog that closes and then saves.
   static const _grace = Duration(seconds: 15);
@@ -37,91 +60,141 @@ class PickedMentions {
   /// More than this many picks back was never saved.
   static const _most = 50;
 
-  /// [label], now in [text] of [field], opens [target].
-  void add(Object field, String label, MentionRef target, String text) {
+  _Field _of(Object controller) =>
+      _fields.where((f) => identical(f.controller, controller)).firstOrNull ??
+      (_fields..add(_Field(controller))).last;
+
+  /// [label], now in [text] of the field, opens [target].
+  void add(Object controller, String label, MentionRef target, String text) {
+    wrote(controller, text);
+    final f = _of(controller);
+    final line = f.lines.indexWhere((l) => standsIn(l, label));
+    if (line < 0) return;
     _picks
-      ..removeWhere((p) => identical(p.field, field) && p.link.label == label)
-      ..add(_Pick(field, (label: label, target: target), text));
+      ..removeWhere((p) => p._field == f && p.label == label)
+      ..add(MentionPick._(f, label, target, line));
     if (_picks.length > _most) _picks.removeAt(0);
   }
 
-  /// The text of [field] changed. An emptied one was sent or given up.
-  void wrote(Object field, String text) {
-    for (final p in _picks.where((p) => identical(p.field, field))) {
-      if (p.until != null) continue;
-      if (text.trim().isEmpty) {
-        p.until = _now().add(_grace);
-      } else {
-        p.text = text;
+  /// The text of the field changed. An emptied one was sent or given up.
+  void wrote(Object controller, String text) {
+    final f = _of(controller);
+    if (text.trim().isEmpty) {
+      f.until ??= _now().add(_grace);
+      return;
+    }
+    final lines = text.split('\n');
+    // Another text after an emptied one: its picks are not this text's.
+    if (f.until != null && !_cameBack(f, lines)) {
+      _picks.removeWhere((p) => p._field == f);
+    }
+    for (final p in _picks.where((p) => p._field == f)) {
+      p._line = _follow(p, f.lines, lines);
+    }
+    f
+      ..until = null
+      ..turn = ++_turn
+      ..lines = lines;
+  }
+
+  /// Undone, or a message given back.
+  bool _cameBack(_Field f, List<String> lines) => _picks.any(
+    (p) =>
+        p._field == f &&
+        p._words.isNotEmpty &&
+        lines.any((l) => _bare(l) == p._words),
+  );
+
+  /// Where the line of [p] is after an edit.
+  static int _follow(MentionPick p, List<String> old, List<String> now) {
+    var head = 0;
+    while (head < old.length && head < now.length && old[head] == now[head]) {
+      head++;
+    }
+    var at = p._line;
+    if (at >= head) {
+      // Counted from the end when the edit was above it.
+      final back = old.length - at;
+      final same = back <= now.length && old[at] == now[now.length - back];
+      if (same) at = now.length - back;
+    }
+    if (at < now.length && standsIn(now[at], p.label)) return at;
+    final moved = now.indexWhere((l) => standsIn(l, p.label));
+    return moved < 0 ? at : moved;
+  }
+
+  /// The field is shown no more.
+  void left(Object controller) {
+    _of(controller).until ??= _now().add(_grace);
+    final now = _now();
+    _fields.removeWhere(
+      (f) =>
+          (f.until?.isBefore(now) ?? false) &&
+          !_picks.any((p) => p._field == f),
+    );
+  }
+
+  /// The field is shown, with [text]. With [draft] it takes up the picks of an
+  /// earlier field that was left with the same text.
+  void shown(Object controller, String text, {bool draft = false}) {
+    if (draft && text.trim().isNotEmpty) {
+      final lines = text.split('\n');
+      for (final f in _fields) {
+        if (f.until != null && listEquals(f.lines, lines)) {
+          f.controller = controller;
+        }
       }
     }
+    if (text.trim().isNotEmpty) wrote(controller, text);
   }
 
-  /// [field] is shown no more.
-  void left(Object field) {
-    for (final p in _picks.where((p) => identical(p.field, field))) {
-      p.until ??= _now().add(_grace);
-    }
-  }
-
-  /// [field] is shown, with [text]. Picks made in it before count again; with
-  /// [draft] also those of an earlier field that held the same text.
-  void shown(Object field, String text, {bool draft = false}) {
-    if (text.trim().isEmpty) return;
-    for (final p in _picks.where((p) => p.until != null)) {
-      final same = draft && p.text.trim() == text.trim();
-      if (!same && !(identical(p.field, field) && _saves(text, p))) continue;
-      p
-        ..field = field
-        ..text = text
-        ..until = null;
-    }
-  }
-
-  /// The picks whose text is among [saved], taken out; [putBack] returns them
-  /// when the save fails.
-  List<PickedMention> take(Iterable<String> saved) {
+  /// The picks whose line is among the texts [saved], taken out; [putBack]
+  /// returns them when the save fails.
+  List<MentionPick> take(Iterable<String> saved) {
     final now = _now();
-    final found = [
+    final count = <String, int>{};
+    for (final s in saved) {
+      for (final l in s.split('\n').map(_bare)) {
+        if (l.isNotEmpty) count[l] = (count[l] ?? 0) + 1;
+      }
+    }
+    // Two fields may hold the same line; the one written in last is saved.
+    final of = <String, Set<_Field>>{};
+    for (final MapEntry(key: line, value: n) in count.entries) {
+      final holders = [
+        for (final f in _fields)
+          if (!(f.until?.isBefore(now) ?? false) && f.has(line)) f,
+      ]..sort((a, b) => b.turn.compareTo(a.turn));
+      of[line] = holders.take(n).toSet();
+    }
+    final links = <String, MentionPick>{};
+    final found = {
       for (final p in _picks.reversed)
-        if (!(p.until?.isBefore(now) ?? false) &&
-            saved.any((s) => _saves(s, p)))
-          p,
-    ];
+        if (of[p._words]?.contains(p._field) ?? false) p,
+    };
     _picks.removeWhere(found.contains);
-    final links = <String, _Pick>{};
     for (final p in found) {
       // The words of one text open one thing: the last one picked.
-      links.putIfAbsent(p.link.label, () => p);
+      links.putIfAbsent(p.label, () => p);
     }
-    for (final p in links.values) {
-      _taken[p.link] = p;
+    // Saved, a field holds its lines no more, until it is written in again.
+    for (final f in of.values.expand((f) => f).toSet()) {
+      if (!_picks.any((p) => p._field == f) &&
+          found.every((p) => p._field != f)) {
+        f.lines = const [];
+      }
     }
-    return [for (final p in links.values) p.link];
+    return links.values.toList();
   }
 
-  final _taken = <PickedMention, _Pick>{};
-
-  void putBack(Iterable<PickedMention> links) {
-    for (final l in links) {
-      final p = _taken[l];
-      if (p != null && !_picks.contains(p)) _picks.add(p..until = null);
+  void putBack(Iterable<MentionPick> picks) {
+    for (final p in picks) {
+      if (!_picks.contains(p)) _picks.add(p);
+      if (!_fields.contains(p._field)) _fields.add(p._field);
     }
   }
 
   bool get isEmpty => _picks.isEmpty;
-
-  /// Whether [saved] is the text of the pick: it has the whole line with the
-  /// words. By lines, since a form may cut its text into steps.
-  static bool _saves(String saved, _Pick p) {
-    final lines = {for (final l in saved.split('\n')) _bare(l)};
-    return p.text
-        .split('\n')
-        .any((l) => standsIn(l, p.link.label) && lines.contains(_bare(l)));
-  }
-
-  static String _bare(String line) =>
-      line.trim().replaceFirst(RegExp(r'^- '), '').trim();
 }
 
 /// What a write changed, whose texts may hold links; null for a write whose
@@ -159,10 +232,7 @@ MentionRef? writtenThing(String method, String path, Object? answer) {
   return switch (at) {
     ['triages', _, 'moved'] => subject(),
     ['routines', _, 'progress'] => ref(MentionRef.commitment, 1),
-    ['matters', _, 'entries' || 'progress'] => ref(
-      MentionRef.matter,
-      1,
-    ),
+    ['matters', _, 'entries' || 'progress'] => ref(MentionRef.matter, 1),
     ['routines'] when !changed => ref(MentionRef.commitment, 1),
     ['routines', _] when changed => ref(MentionRef.commitment, 1),
     ['matters'] when !changed => ref(MentionRef.matter, 1),
@@ -240,13 +310,20 @@ class LinkingApiClient extends ApiClient {
     return result;
   }
 
-  /// Keeps [links] of the text of [source], just saved.
-  Future<void> keep(MentionRef source, List<PickedMention> links) async {
-    final others = [
-      for (final l in links)
-        if (l.target != source) l,
+  /// Keeps [picks] of the text of [source], just saved.
+  Future<void> keep(MentionRef source, List<MentionPick> picks) async {
+    final api = ApiMentions(this);
+    PickedMention link(MentionPick p) => (label: p.label, target: p.target);
+    final others = picks.where((p) => p.target != source);
+    final sure = [
+      for (final p in others)
+        if (p.asPicked) link(p),
     ];
-    if (others.isEmpty) return;
-    if (!await ApiMentions(this).add(source, others)) onFailed?.call();
+    var kept = sure.isEmpty || await api.add(source, sure);
+    for (final p in others.where((p) => !p.asPicked)) {
+      // Its words were corrected, or taken out and no link is wanted.
+      kept = await api.add(source, [link(p)], ifTheyStand: true) && kept;
+    }
+    if (!kept) onFailed?.call();
   }
 }

@@ -21,8 +21,13 @@ class ApiMentions {
   ];
 
   /// Keeps [links] put in the texts of [source], just saved. False when
-  /// personal-agent did not take them.
-  Future<bool> add(MentionRef source, List<PickedMention> links) async {
+  /// personal-agent did not take them; with [ifTheyStand] words that are not in
+  /// the text are no failure.
+  Future<bool> add(
+    MentionRef source,
+    List<PickedMention> links, {
+    bool ifTheyStand = false,
+  }) async {
     final r = await _api.postJson(
       '/mentions',
       data: {
@@ -32,7 +37,8 @@ class ApiMentions {
         ],
       },
     );
-    return r is ApiSuccess;
+    return r is ApiSuccess ||
+        (ifTheyStand && r is ApiPermanentFailure && r.statusCode == 422);
   }
 
   /// Takes the link off its words; false when it was not done.

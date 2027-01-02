@@ -73,7 +73,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   /// Keeps the links of the owner's message once PA has it.
   final LinkingApiClient? links;
-  List<PickedMention> _picks = const [];
+  List<MentionPick> _picks = const [];
 
   void _returnPicks() {
     links?.picked.putBack(_picks);
