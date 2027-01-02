@@ -88,6 +88,60 @@ enum NeedPlace {
   }
 }
 
+/// Whether a needed thing is probably at home.
+enum HomeAnswer { have, maybe, gone }
+
+/// What personal-agent knows of having a needed thing (its ADR-CORE-169): told
+/// from what was bought and what the owner said, as nobody counts what is used.
+class NeedHome {
+  const NeedHome({
+    required this.answer,
+    required this.thing,
+    this.since,
+    this.said = false,
+    this.doubt = false,
+    this.boughtFor,
+    this.days,
+  });
+
+  /// Null for what this version cannot read: nothing is said then.
+  static NeedHome? tryFromMap(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final thing = raw['thing'];
+    final answer = HomeAnswer.values
+        .where((a) => a.name == raw['answer'])
+        .firstOrNull;
+    if (answer == null || thing is! String || thing.isEmpty) return null;
+    return NeedHome(
+      answer: answer,
+      thing: thing,
+      since: DateTime.tryParse(raw['since'] as String? ?? '')?.toLocal(),
+      said: raw['how'] == 'said',
+      doubt: raw['doubt'] == true,
+      boughtFor: raw['bought_for'] as String?,
+      days: raw['lasting'] == true ? null : (raw['days'] as num?)?.toInt(),
+    );
+  }
+
+  final HomeAnswer answer;
+
+  /// The name it was bought under, which may differ from the need's.
+  final String thing;
+
+  /// When it was bought, or [said] to be there.
+  final DateTime? since;
+  final bool said;
+
+  /// The two names may not mean one thing.
+  final bool doubt;
+
+  /// What it was bought for, still to be done.
+  final String? boughtFor;
+
+  /// How long such a thing usually lasts; null for a lasting one.
+  final int? days;
+}
+
 class Need {
   const Need({
     required this.id,
@@ -95,6 +149,7 @@ class Need {
     required this.state,
     this.front = false,
     this.place,
+    this.home,
   });
 
   factory Need.fromMap(Map<String, dynamic> map) => Need(
@@ -103,6 +158,7 @@ class Need {
     state: NeedState.parse(map['state']),
     front: map['front'] == true,
     place: NeedPlace.tryParse(map['place']),
+    home: NeedHome.tryFromMap(map['home']),
   );
 
   /// Empty for an ingredient offered by a recipe and not answered yet.
@@ -113,6 +169,9 @@ class Need {
   /// Put on the list by hand, whether or not its subject is taken up.
   final bool front;
   final NeedPlace? place;
+
+  /// Null when nothing is known of having it.
+  final NeedHome? home;
 
   bool get isStored => id.isNotEmpty;
 }
@@ -160,7 +219,7 @@ class NeedBoard {
   /// Approved and not bought.
   final int missing;
 
-  /// Proposals not answered yet.
+  /// Proposals not answered yet, of things not known to be at home.
   final int waiting;
 
   /// Everything it needs is there.

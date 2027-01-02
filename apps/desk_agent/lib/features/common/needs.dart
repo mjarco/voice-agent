@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/needs_port.dart';
 
+import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/needs_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 
@@ -172,7 +174,7 @@ String? needsLine(NeedBoard b) {
 Future<bool> writeNeed(
   BuildContext context,
   NeedKey key,
-  Future<NeedBoard> Function(NeedsPort port) write,
+  Future<void> Function(NeedsPort port) write,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final container = ProviderScope.containerOf(context, listen: false);
@@ -185,7 +187,8 @@ Future<bool> writeNeed(
   }
   // Also after a refusal: what is shown may be out of date.
   container
-    ..invalidate(needBoardProvider(key))
+    // What is at home shows on every board.
+    ..invalidate(needBoardProvider)
     ..invalidate(needBackgroundProvider);
   return ok;
 }
@@ -268,7 +271,7 @@ class _NeedRowState extends State<NeedRow> {
 
   Need get _need => widget.need;
 
-  Future<void> _write(Future<NeedBoard> Function(NeedsPort port) write) async {
+  Future<void> _write(Future<void> Function(NeedsPort port) write) async {
     if (_busy) return;
     setState(() => _busy = true);
     await writeNeed(context, widget.subject, write);
@@ -295,6 +298,64 @@ class _NeedRowState extends State<NeedRow> {
     );
     if (text == null || text == _need.text || !mounted) return;
     await _write((port) => port.edit(_need.id, text: text));
+  }
+
+  /// What is known of having it; a tap offers the owner's corrections.
+  Widget _home(Need n, NeedHome home, TextStyle? style) {
+    final other = home.thing.toLowerCase() != n.text.toLowerCase();
+    final label = Text(homeLine(n, home), style: style);
+    if (!widget.live) return label;
+    return PopupMenuButton<VoidCallback>(
+      key: Key('need-home-${n.isStored ? n.id : n.text}'),
+      tooltip: 'Popraw, czy to masz',
+      enabled: !_busy,
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        if (home.doubt)
+          PopupMenuItem(
+            value: () => _write(
+              (port) => port.settleName(n.text, home.thing, same: true),
+            ),
+            child: const Text('Tak, to jest to'),
+          ),
+        if (other)
+          PopupMenuItem(
+            value: () => _write(
+              (port) => port.settleName(n.text, home.thing, same: false),
+            ),
+            child: const Text('To co innego'),
+          ),
+        if (home.answer != HomeAnswer.gone)
+          PopupMenuItem(
+            value: () => _write((port) => port.ranOut(home.thing)),
+            child: const Text('Już nie mam'),
+          ),
+        PopupMenuItem(
+          value: () => _life(home),
+          child: Text(
+            home.days == null
+                ? 'Nie zużywa się. Zmień…'
+                : 'Starcza na ${_days(home.days!)}. Zmień…',
+          ),
+        ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: label),
+          Icon(Icons.arrow_drop_down, size: 16, color: style?.color),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _life(NeedHome home) async {
+    final life = await showDialog<({int? days})>(
+      context: context,
+      builder: (_) => _LifeDialog(home: home),
+    );
+    if (life == null || life.days == home.days || !mounted) return;
+    await _write((port) => port.setLife(home.thing, days: life.days));
   }
 
   @override
@@ -337,6 +398,7 @@ class _NeedRowState extends State<NeedRow> {
               children: [
                 Text(n.text, style: theme.textTheme.bodyMedium),
                 Text(word, style: quiet),
+                if (n.home case final home?) _home(n, home, quiet),
               ],
             ),
           ),
@@ -394,6 +456,108 @@ class _NeedRowState extends State<NeedRow> {
       ),
     );
   }
+}
+
+String _days(int n) => n == 1 ? '1 dzień' : '$n dni';
+
+/// "może masz: bateria umywalkowa, kupione 5 listopada".
+String homeLine(Need n, NeedHome h) {
+  final since = h.since;
+  final when = since == null ? null : dayMonth(since);
+  final facts = [
+    if (h.thing.toLowerCase() != n.text.toLowerCase()) h.thing,
+    if (when != null)
+      switch ((h.answer, h.said)) {
+        (HomeAnswer.gone, true) => 'ostatnio było $when',
+        (HomeAnswer.gone, false) => 'ostatnio kupione $when',
+        (_, true) => 'mówisz, że jest, od $when',
+        (_, false) => 'kupione $when',
+      },
+    if (h.boughtFor case final what?) 'do: $what',
+  ];
+  final word = switch (h.answer) {
+    HomeAnswer.have => 'masz',
+    HomeAnswer.maybe => 'może masz',
+    HomeAnswer.gone => 'brak',
+  };
+  return facts.isEmpty ? word : '$word: ${facts.join(', ')}';
+}
+
+/// How long a thing usually lasts, in days or for good.
+class _LifeDialog extends StatefulWidget {
+  const _LifeDialog({required this.home});
+
+  final NeedHome home;
+
+  @override
+  State<_LifeDialog> createState() => _LifeDialogState();
+}
+
+class _LifeDialogState extends State<_LifeDialog> {
+  late bool _lasting = widget.home.days == null;
+  late final _text = TextEditingController(
+    text: widget.home.days?.toString() ?? '',
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final days = int.tryParse(_text.text.trim());
+    if (_lasting) {
+      Navigator.of(context).pop((days: null));
+    } else if (days != null && days >= 1 && days <= 3660) {
+      Navigator.of(context).pop((days: days));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Na ile starcza: ${widget.home.thing}'),
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('life-days'),
+            controller: _text,
+            autofocus: !_lasting,
+            enabled: !_lasting,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            onSubmitted: (_) => _save(),
+            decoration: const InputDecoration(labelText: 'Dni od zakupu'),
+          ),
+          CheckboxListTile(
+            key: const Key('life-lasting'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Nie zużywa się'),
+            value: _lasting,
+            onChanged: (on) => setState(() => _lasting = on ?? false),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Anuluj'),
+      ),
+      FilledButton(
+        key: const Key('life-save'),
+        onPressed: _save,
+        child: const Text('Zapisz'),
+      ),
+    ],
+  );
 }
 
 class _NeedTextDialog extends StatefulWidget {

@@ -37,6 +37,14 @@ abstract class NeedsPort {
 
   /// What waits behind the shopping list, by what needs it.
   Future<List<NeedBoard>> background();
+
+  /// The owner's word whether a need's name and a thing's mean one thing.
+  Future<void> settleName(String need, String thing, {required bool same});
+
+  /// The owner's word about a thing at home: it ran out, or how long such a
+  /// thing lasts ([days] null: it does not get used up).
+  Future<void> ranOut(String thing);
+  Future<void> setLife(String thing, {required int? days});
 }
 
 class NeedsException implements Exception {
