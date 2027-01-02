@@ -16,6 +16,9 @@ const _offers = [
   MentionRef(MentionRef.commitment, 'k1', 'Kupić kran'),
 ];
 
+/// What the form heard of the field.
+final heard = <String>[];
+
 Future<(ProviderContainer, TextEditingController, List<String>)> _field(
   WidgetTester t, {
   List<MentionRef>? offers = _offers,
@@ -23,6 +26,7 @@ Future<(ProviderContainer, TextEditingController, List<String>)> _field(
 }) async {
   final c = TextEditingController();
   final sent = <String>[];
+  heard.clear();
   final container = ProviderContainer(
     overrides: [mentionOffersProvider.overrideWithValue(offers)],
   );
@@ -40,6 +44,7 @@ Future<(ProviderContainer, TextEditingController, List<String>)> _field(
               controller: c,
               autofocus: true,
               onSubmitted: sent.add,
+              onChanged: heard.add,
               onEditingComplete: () {},
             ),
           ),
@@ -68,10 +73,10 @@ void main() {
     expect(find.text('Bigos'), findsNothing);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
-    expect(c.text, 'Blat, Kuchnia ');
+    expect((c.text, heard.last), ('Blat, Kuchnia ', 'Blat, Kuchnia '));
     expect(c.selection.baseOffset, c.text.length);
     expect(_menu, findsNothing);
-    final kept = container.read(pickedMentionsProvider).take(['o Kuchnia']);
+    final kept = container.read(pickedMentionsProvider).take(['Blat, Kuchnia']);
     expect(kept.single.target, _offers[0]);
   });
 
@@ -106,6 +111,20 @@ void main() {
     await _field(t, offers: null);
     await _type(t, '@');
     expect(_menu, findsNothing);
+  });
+
+  testWidgets('⌘ and Shift with Enter stay with the form', (t) async {
+    final (_, c, _) = await _field(t);
+    await _type(t, '@ku');
+    for (final k in [
+      LogicalKeyboardKey.metaLeft,
+      LogicalKeyboardKey.shiftLeft,
+    ]) {
+      await t.sendKeyDownEvent(k);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyUpEvent(k);
+      expect(c.text, startsWith('@ku'));
+    }
   });
 
   testWidgets('in a file the link is written out', (t) async {
@@ -165,5 +184,56 @@ void main() {
     final asked = container.read(pageRequestProvider);
     expect(asked, isA<MatterPageRequest>());
     expect((asked! as MatterPageRequest).matterId, 'm1');
+  });
+
+  testWidgets('a row drawn anew under a pressed mouse still opens the link', (
+    t,
+  ) async {
+    const item = MentionRef(MentionRef.shopping, 's1');
+    final container = ProviderContainer(
+      overrides: [
+        mentionsProvider.overrideWith(
+          (ref) async => [
+            Mention(
+              source: item,
+              target: _offers[0],
+              label: 'Kuchnia',
+              found: const ['Kuchnia'],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    var opened = 0;
+    late StateSetter redraw;
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, set) {
+                redraw = set;
+                return InkWell(
+                  onTap: () => opened++,
+                  // Not const: a new one with each drawing, as in a list.
+                  // ignore: prefer_const_constructors
+                  child: MentionText('Kuchnia', source: item),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final press = await t.startGesture(t.getCenter(find.byType(MentionText)));
+    redraw(() {});
+    await t.pump();
+    await press.up();
+    await t.pumpAndSettle();
+    expect(container.read(pageRequestProvider), isA<MatterPageRequest>());
+    expect(opened, 0);
   });
 }

@@ -308,6 +308,7 @@ class _PinFormState extends ConsumerState<PinForm> {
             const SizedBox(height: 12),
             Mentionable(
               controller: _title,
+              draft: true,
               child: TextField(
               key: const Key('pin-form-title'),
               controller: _title,
@@ -326,6 +327,7 @@ class _PinFormState extends ConsumerState<PinForm> {
             Expanded(
               child: Mentionable(
                 controller: _text,
+                draft: true,
                 child: TextField(
                 key: const Key('pin-form-text'),
                 controller: _text,

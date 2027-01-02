@@ -61,7 +61,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   ConversationChatController(
     this._repository, {
     required this.onAnswered,
-    this.onSaved,
+    this.links,
   })
       : super(const ChatIdle());
 
@@ -71,8 +71,14 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// when the frame does not name it), so the caller can re-fetch the turns.
   final void Function(String? conversationId) onAnswered;
 
-  /// The owner's message is kept in the conversation: its links may be too.
-  final void Function(String conversationId, String content)? onSaved;
+  /// Keeps the links of the owner's message once PA has it.
+  final LinkingApiClient? links;
+  List<PickedMention> _picks = const [];
+
+  void _returnPicks() {
+    links?.picked.putBack(_picks);
+    _picks = const [];
+  }
 
   /// The turn last sent; its stream may still run.
   ChatTurn? _turn;
@@ -93,6 +99,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   void Function(String pending)? _giveBack;
 
   void _fail(String message, String pending) {
+    _returnPicks();
     if (!mounted) return;
     _giveBack?.call(pending);
     state = ChatSendError(message: message, pending: pending);
@@ -134,17 +141,21 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   /// Sends [text] into the session [sessionId] held on [subject]; a session PA
   /// does not know yet starts a new conversation. [giveBack] gets the words
-  /// when the send fails or is stopped, whatever is shown by then.
+  /// when the send fails or is stopped, whatever is shown by then. [typed] is
+  /// what the owner wrote, when [text] says more.
   void sendTo({
     required String sessionId,
     required UtteranceSubject subject,
     required String text,
     void Function(String pending)? giveBack,
+    String? typed,
   }) {
     final content = text.trim();
     if (content.isEmpty || state is ChatSending) return;
 
     _giveBack = giveBack;
+    final picks = links?.picked.take([typed ?? text]) ?? const [];
+    _picks = picks;
     state = ChatSending(pending: content);
     lastActions = const [];
     // A stopped turn's stream is left to run (see [stop]); any other is cut.
@@ -182,7 +193,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             final id = _conversationIdOf(event.data);
             if (id != null) {
               conversationId = id;
-              onSaved?.call(id, content);
+              links?.keep(MentionRef(MentionRef.conversation, id), picks);
             }
             onAnswered(id);
             if (mounted) state = const ChatIdle();
@@ -229,6 +240,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
       idempotencyKey: turn.key,
       onRolledBack: onStopped,
     );
+    _returnPicks();
     _giveBack?.call(current.pending);
     state = ChatStopped(pending: current.pending);
   }
@@ -292,11 +304,9 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
     .family<ConversationChatController, ChatSendState, String>((ref, key) {
   final controller = ConversationChatController(
     ref.watch(chatRepositoryProvider),
-    onSaved: (id, content) {
-      final api = ref.read(apiClientProvider);
-      if (api is LinkingApiClient) {
-        api.keep(MentionRef(MentionRef.conversation, id), [content]);
-      }
+    links: switch (ref.watch(apiClientProvider)) {
+      final LinkingApiClient api => api,
+      _ => null,
     },
     onAnswered: (id) {
       final conversation = id ?? key;

@@ -114,6 +114,20 @@ void main() {
         'https://a.b/Kuchnia',
       );
       expect(markdownWithMentions('Kuchnia', const []), 'Kuchnia');
+      for (final kept in [
+        '``a Kuchnia``',
+        '[Kuchnia][k]',
+        '[k]: http://x Kuchnia',
+      ]) {
+        expect(markdownWithMentions(kept, links), kept);
+      }
+      const over = 'Zupa **krem**';
+      expect(
+        markdownWithMentions(over, [
+          _link(_bigos, ['Zupa **krem']),
+        ]),
+        over,
+      );
     });
   });
 
@@ -146,6 +160,7 @@ void main() {
       ('PATCH', '/routines/a', null, 'commitment/a'),
       ('POST', '/routines/a/progress', null, 'commitment/a'),
       ('POST', '/routines/a/resolve', null, 'null'),
+      ('POST', '/pins/suggest', null, 'null'),
       (
         'POST',
         '/matters',
@@ -197,50 +212,90 @@ void main() {
   });
 
   group('LinkingApiClient', () {
-    test('keeps the picks standing in a saved text, each once', () async {
+    Object field() => Object();
+
+    test('a pick goes with the text of its own field, once', () async {
       final (api, server, picked) = _client();
+      final f = field();
       picked
-        ..add('Kuchnia', _kitchen)
-        ..add('Bigos', _bigos);
-      await api.patch('/routines/k1', data: {'name': 'Kran do Kuchnia'});
+        ..add(f, 'Kuchnia', _kitchen, 'Kran do Kuchnia')
+        ..wrote(f, 'Nowy kran do Kuchnia ');
+      await api.postJson('/shopping/items', data: {'text': 'farba Kuchnia'});
+      await api.postJson('/pins/propose', data: {'t': 'Nowy kran do Kuchnia'});
+      expect(server.sent, hasLength(2));
+      await api.patch('/routines/k1', data: {'name': 'Nowy kran do Kuchnia'});
       expect(
         server.sent.last,
         'POST /mentions {"source":{"kind":"commitment","id":"k1"},'
         '"links":[{"label":"Kuchnia","target":{"kind":"matter","id":"m1"}}]}',
       );
-      await api.patch('/routines/k1', data: {'name': 'Kran do Kuchnia'});
-      expect(server.sent, hasLength(3));
+      await api.patch('/routines/k1', data: {'name': 'Nowy kran do Kuchnia'});
+      expect(server.sent, hasLength(5));
     });
 
-    test('a text in the steps counts, one not saved does not', () async {
+    test('whole words only, and the last pick of the same words', () async {
+      final (_, _, picked) = _client();
+      final f = field();
+      picked
+        ..add(f, 'Kran', _kitchen, 'Kran')
+        ..wrote(f, 'Kranówka');
+      expect(picked.take(['Kranówka']), isEmpty);
+      picked
+        ..wrote(f, 'Kran')
+        ..add(f, 'Kran', _bigos, 'Kran');
+      expect(picked.take(['Kran']).single.target, _bigos);
+      expect(picked.isEmpty, isTrue);
+    });
+
+    test('two forms with the same name keep a link each', () {
+      final (_, _, picked) = _client();
+      picked
+        ..add(field(), 'Dom', _kitchen, 'malowanie Dom')
+        ..add(field(), 'Dom', _bigos, 'obiad Dom');
+      expect(picked.take(['malowanie Dom']).single.target, _kitchen);
+      expect(picked.take(['obiad Dom']).single.target, _bigos);
+    });
+
+    test('a text cut into steps, and one not saved', () async {
       final (api, server, picked) = _client(
         answers: {
-          '/routines/bad': (422, {'error': <String, Object?>{}}),
+          '/diet/own-meals/bad': (422, {'error': <String, Object?>{}}),
         },
       );
-      picked.add('Bigos', _bigos);
-      await api.patch('/routines/bad', data: {'name': 'Bigos'});
+      picked.add(field(), 'Bigos', _bigos, 'Wyjąć Bigos\n- i Bigos podgrzać');
+      final data = {
+        'steps': ['Wyjąć Bigos\ni Bigos podgrzać'],
+      };
+      await api.request('PUT', '/diet/own-meals/bad', data: data);
       expect(server.sent, hasLength(1));
-      await api.patch(
-        '/routines/k1',
-        data: {
-          'steps': [
-            {'text': 'ugotować Bigos'},
-          ],
-        },
-      );
+      await api.request('PUT', '/diet/own-meals/r2', data: data);
       expect(server.sent, hasLength(3));
     });
 
-    test('a pick whose field is long gone links nothing', () async {
+    test('a field gone or emptied waits for its save a moment only', () {
       var now = DateTime(2027);
-      final (api, server, picked) = _client(now: () => now);
+      final (_, _, picked) = _client(now: () => now);
+      final a = field();
       picked
-        ..add('Bigos', _bigos)
-        ..expire(['Bigos']);
+        ..add(a, 'Bigos', _bigos, 'Bigos')
+        ..wrote(a, '');
+      expect(picked.take(['Bigos']), hasLength(1));
+      picked
+        ..add(a, 'Bigos', _bigos, 'Bigos')
+        ..left(a);
       now = now.add(const Duration(minutes: 1));
-      await api.patch('/routines/k1', data: {'name': 'Bigos'});
-      expect(server.sent, hasLength(1));
+      expect(picked.take(['Bigos']), isEmpty);
+      // The same field shown again, or a kept draft in a new one.
+      picked.shown(a, 'Bigos');
+      expect(picked.take(['Bigos']), hasLength(1));
+      picked
+        ..add(a, 'Bigos', _bigos, 'Bigos')
+        ..left(a);
+      now = now.add(const Duration(minutes: 1));
+      picked.shown(field(), 'Bigos');
+      expect(picked.take(['Bigos']), isEmpty);
+      picked.shown(field(), 'Bigos', draft: true);
+      expect(picked.take(['Bigos']), hasLength(1));
     });
 
     test('links not kept are told; the text is saved all the same', () async {
@@ -249,17 +304,32 @@ void main() {
         answers: {'/mentions': (500, null)},
         onFailed: () => failed++,
       );
-      picked.add('Bigos', _bigos);
+      picked.add(field(), 'Bigos', _bigos, 'Bigos');
       final r = await api.patch('/routines/k1', data: {'name': 'Bigos'});
       expect((r is ApiSuccess, failed), (true, 1));
     });
 
-    test('a thing is not linked to itself', () async {
-      final (api, server, picked) = _client();
-      picked.add('Kuchnia', _kitchen);
-      await api.patch('/matters/m1', data: {'title': 'Kuchnia'});
-      expect(server.sent, hasLength(1));
-    });
+    test(
+      'a thing is not linked to itself; a triage writes of its subject',
+      () async {
+        final (api, server, picked) = _client(
+          answers: {
+            '/triages/t/moved': (
+              200,
+              {
+                'data': {'subject_kind': 'task', 'subject_id': 'k9'},
+              },
+            ),
+          },
+        );
+        picked.add(field(), 'Kuchnia', _kitchen, 'Kuchnia');
+        await api.patch('/matters/m1', data: {'title': 'Kuchnia'});
+        expect(server.sent, hasLength(1));
+        picked.add(field(), 'Kuchnia', _kitchen, 'Kuchnia');
+        await api.postJson('/triages/t/moved', data: {'text': 'Kuchnia'});
+        expect(server.sent.last, contains('"id":"k9"'));
+      },
+    );
   });
 
   test('reads the links, and nothing from an older personal-agent', () async {

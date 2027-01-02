@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
@@ -23,6 +24,7 @@ import 'package:desk_agent/features/common/files/tree_markdown.dart';
 import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/mentionable.dart';
 
 // ── Opening ────────────────────────────────────────────────────────────────
@@ -1122,7 +1124,16 @@ class _FilePageState extends ConsumerState<FilePage> {
           constraints: const BoxConstraints(maxWidth: 860),
           child: ListView(
             padding: const EdgeInsets.all(24),
-            children: [preview(_saved)],
+            children: [
+              preview(_saved),
+              LinksPart(
+                thing: MentionRef(MentionRef.file, _path),
+                wrap: (part) => Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: part,
+                ),
+              ),
+            ],
           ),
         ),
       );

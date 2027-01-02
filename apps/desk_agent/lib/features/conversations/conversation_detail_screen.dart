@@ -264,6 +264,7 @@ class _ConversationDetailScreenState
           sessionId: _sessionId,
           subject: _subject,
           text: leadIn == null ? text : '$leadIn $text',
+          typed: text,
           giveBack: (pending) {
             // The page's lead-in comes off, so a resend does not carry it
             // twice (A31).

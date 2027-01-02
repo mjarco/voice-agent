@@ -29,18 +29,20 @@ class MentionText extends ConsumerStatefulWidget {
 }
 
 class _MentionTextState extends ConsumerState<MentionText> {
-  final _taps = <TapGestureRecognizer>[];
+  /// One for each thing, kept while the text is shown: a row drawn anew
+  /// between the press and the release must not lose the click.
+  final _taps = <MentionRef, TapGestureRecognizer>{};
 
-  void _drop() {
-    for (final t in _taps) {
-      t.dispose();
-    }
-    _taps.clear();
-  }
+  TapGestureRecognizer _tap(MentionRef target) => _taps.putIfAbsent(
+    target,
+    () => TapGestureRecognizer()..onTap = () => openMention(ref, target),
+  );
 
   @override
   void dispose() {
-    _drop();
+    for (final t in _taps.values) {
+      t.dispose();
+    }
     super.dispose();
   }
 
@@ -48,7 +50,6 @@ class _MentionTextState extends ConsumerState<MentionText> {
   Widget build(BuildContext context) {
     final links = ref.watch(mentionsOfProvider(widget.source));
     final pieces = cutByMentions(widget.text, links);
-    _drop();
     if (pieces.every((p) => p.target == null)) {
       return Text(
         widget.text,
@@ -67,12 +68,7 @@ class _MentionTextState extends ConsumerState<MentionText> {
                 text: p.text,
                 style: TextStyle(color: color),
                 mouseCursor: SystemMouseCursors.click,
-                recognizer: () {
-                  final tap = TapGestureRecognizer()
-                    ..onTap = () => openMention(ref, target);
-                  _taps.add(tap);
-                  return tap;
-                }(),
+                recognizer: _tap(target),
               )
             else
               TextSpan(text: p.text),
@@ -134,7 +130,13 @@ class LinksPart extends ConsumerWidget {
       children: [
         ...group('Linki', [
           for (final m in out)
-            chip(m.target, remove: () => _remove(ref, context, m)),
+            chip(
+              m.target,
+              // A file's link is in its text, and goes with it.
+              remove: thing.kind == MentionRef.file
+                  ? null
+                  : () => _remove(ref, context, m),
+            ),
         ]),
         if (out.isNotEmpty && inside.isNotEmpty) const SizedBox(height: 12),
         ...group('Wspomniane w', [for (final s in inside) chip(s)]),

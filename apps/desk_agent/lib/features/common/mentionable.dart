@@ -8,6 +8,7 @@ import 'package:pa_core/core/models/mention.dart';
 import 'package:desk_agent/core/api_client_provider.dart';
 import 'package:desk_agent/core/fuzzy_search.dart';
 import 'package:desk_agent/core/mentions/linking_api_client.dart';
+import 'package:desk_agent/core/mentions/mention_words.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';
 
 /// Lets the text field in [child] link with @ (N5): typing @ offers the
@@ -20,6 +21,7 @@ class Mentionable extends ConsumerStatefulWidget {
     required this.controller,
     required this.child,
     this.insert,
+    this.draft = false,
   });
 
   /// The field's.
@@ -29,6 +31,9 @@ class Mentionable extends ConsumerStatefulWidget {
   /// What is written for a target in a file, whose links are markdown; null
   /// writes the name and keeps the link beside the text.
   final String Function(MentionRef target)? insert;
+
+  /// The field takes up a text left unsaved in an earlier one.
+  final bool draft;
 
   @override
   ConsumerState<Mentionable> createState() => _MentionableState();
@@ -45,7 +50,6 @@ class _MentionableState extends ConsumerState<Mentionable> {
   List<MentionRef> _shown = const [];
   int _chosen = 0;
   Rect _caret = Rect.zero;
-  final _picks = <String>{};
   late final PickedMentions _picked;
 
   static const _most = 8;
@@ -55,7 +59,7 @@ class _MentionableState extends ConsumerState<Mentionable> {
   void initState() {
     super.initState();
     _picked = ref.read(pickedMentionsProvider);
-    widget.controller.addListener(_read);
+    _attach();
   }
 
   @override
@@ -63,20 +67,26 @@ class _MentionableState extends ConsumerState<Mentionable> {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
       old.controller.removeListener(_read);
-      widget.controller.addListener(_read);
+      _picked.left(old.controller);
+      _attach();
     }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_read);
-    // A dialog closes before its text is saved; one cancelled never is.
-    _picked.expire(_picks);
+    _picked.left(widget.controller);
     super.dispose();
+  }
+
+  void _attach() {
+    final c = widget.controller..addListener(_read);
+    _picked.shown(c, c.text, draft: widget.draft);
   }
 
   void _read() {
     final v = widget.controller.value;
+    _picked.wrote(widget.controller, v.text);
     final caret = v.selection.isValid && v.selection.isCollapsed
         ? v.selection.baseOffset
         : -1;
@@ -115,8 +125,7 @@ class _MentionableState extends ConsumerState<Mentionable> {
     return [for (final f in found.take(_most)) f.ref];
   }
 
-  /// The caret in the window; null when the field is not there.
-  Rect? _caretRect() {
+  EditableTextState? _field() {
     EditableTextState? field;
     void visit(Element e) {
       if (field != null) return;
@@ -128,7 +137,12 @@ class _MentionableState extends ConsumerState<Mentionable> {
     }
 
     (context as Element).visitChildElements(visit);
-    final box = field?.renderEditable;
+    return field;
+  }
+
+  /// The caret in the window; null when the field is not there.
+  Rect? _caretRect() {
+    final box = _field()?.renderEditable;
     if (box == null || !box.attached || _at! > widget.controller.text.length) {
       return null;
     }
@@ -151,20 +165,31 @@ class _MentionableState extends ConsumerState<Mentionable> {
     final space = rest.startsWith(RegExp(r'[\s.,;:!?)]')) ? '' : ' ';
     final text = '${v.text.substring(0, at)}$words$space$rest';
     _close();
-    if (widget.insert == null) {
-      _picked.add(name, target);
-      _picks.add(name);
-    }
-    widget.controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(
-        offset: at + words.length + space.length,
+    // As typed: the field's length limit holds and its form hears of it.
+    _field()?.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(
+          offset: at + words.length + space.length,
+        ),
       ),
+      SelectionChangedCause.keyboard,
     );
+    final now = widget.controller.text;
+    if (widget.insert == null && standsIn(now, name)) {
+      _picked.add(widget.controller, name, target, now);
+    }
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_menu.isShowing || _at == null || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (keys.isMetaPressed ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isShiftPressed) {
       return KeyEventResult.ignored;
     }
     switch (event.logicalKey) {

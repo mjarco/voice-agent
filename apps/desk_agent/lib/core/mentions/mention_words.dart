@@ -12,6 +12,15 @@ bool _whole(String text, int start, int end) {
   return !(word(start - 1) && word(start)) && !(word(end - 1) && word(end));
 }
 
+/// Whether [label] stands in [text] as whole words.
+bool standsIn(String text, String label) {
+  if (label.isEmpty) return false;
+  for (var i = text.indexOf(label); i >= 0; i = text.indexOf(label, i + 1)) {
+    if (_whole(text, i, i + label.length)) return true;
+  }
+  return false;
+}
+
 /// [text] cut where the words of [links] stand, as personal-agent found them
 /// ([Mention.found]); whole words only, the longest first.
 List<MentionPiece> cutByMentions(String text, List<Mention> links) {
@@ -44,14 +53,21 @@ List<MentionPiece> cutByMentions(String text, List<Mention> links) {
 }
 
 /// What is left as it is in markdown: code, links, images and addresses.
-final _kept = RegExp(r'`[^`]*`|!?\[[^\]]*\]\([^)]*\)|<[^>]*>|https?://\S+');
+final _kept = RegExp(
+  r'(`+)[\s\S]*?\1|!?\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|^ *\[[^\]]*\]:.*$'
+  r'|<[^>]*>|https?://\S+',
+  multiLine: true,
+);
+
+/// What would break a markdown link, or what stands around it.
+final _unfit = RegExp(r'[\n*_`\[\]\\]');
 
 /// Markdown [text] with the words of [links] as links (`pa:matter/…`).
 String markdownWithMentions(String text, List<Mention> links) {
   if (links.isEmpty) return text;
   String linked(String s) => [
     for (final p in cutByMentions(s, links))
-      if (p.target case final t?)
+      if (p.target case final t? when !p.text.contains(_unfit))
         '[${p.text}](pa:${t.kind}/${t.id})'
       else
         p.text,
