@@ -55,6 +55,7 @@ class _ShoppingSection extends ConsumerStatefulWidget {
 
 class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   final _text = TextEditingController();
+  final _homeText = TextEditingController();
   final _focus = FocusNode();
   final Set<String> _newTypes = {};
   final Set<String> _busyIds = {};
@@ -75,6 +76,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   @override
   void dispose() {
     _text.dispose();
+    _homeText.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -289,6 +291,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                 ),
                 child: _home
                     ? HomeThingsView(
+                        text: _homeText,
                         focusNode: _focus,
                         views: Padding(
                           padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
@@ -350,12 +353,13 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       ),
     ],
     selected: {shown},
-    onSelectionChanged: (s) {
-      final view = s.first;
-      setState(() => _home = view == null);
-      if (view != null) _controller.selectView(view);
-    },
+    onSelectionChanged: (s) => _show(s.first),
   );
+
+  void _show(ShoppingView? view) {
+    setState(() => _home = view == null);
+    if (view != null) _controller.selectView(view);
+  }
 
   /// The chat box and, with [recent], what was bought last under it.
   Widget? _beside({required bool recent}) {
@@ -367,7 +371,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
         Expanded(child: chat),
         if (recent)
           _RecentlyBought(
-            onOpen: () => _controller.selectView(ShoppingView.bought),
+            onOpen: () => _show(ShoppingView.bought),
           ),
       ],
     );

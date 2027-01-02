@@ -39,6 +39,7 @@ class ShoppingScreen extends ConsumerStatefulWidget {
 
 class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   final _text = TextEditingController();
+  final _homeText = TextEditingController();
   final _focus = FocusNode();
   final Set<String> _newTypes = {};
   final Set<String> _busyIds = {};
@@ -79,6 +80,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   @override
   void dispose() {
     _text.dispose();
+    _homeText.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -189,7 +191,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
         actions: const [AppBarActions()],
       ),
       body: _home
-          ? HomeThingsView(views: _views(null))
+          ? HomeThingsView(text: _homeText, views: _views(null))
           : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

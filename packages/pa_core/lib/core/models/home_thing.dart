@@ -57,7 +57,7 @@ class HomeThing {
   /// When its usual time ends; null for a lasting one.
   DateTime? get until {
     final (from, days) = (since, home?.days);
-    return from == null || days == null
+    return from == null || days == null || days == 0
         ? null
         : DateTime(from.year, from.month, from.day + days);
   }

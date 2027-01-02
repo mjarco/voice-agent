@@ -36,13 +36,14 @@ void main() {
     _thing('chleb', 'gone', days: 3),
     _thing('syfon', 'have', more: {'bought_for': 'Kuchnia'}),
     _thing('kabel', 'unread'),
+    _thing('taśma', 'gone', more: {'lasting': false}),
     _thing('coś', 'later'),
     'nonsense',
   ]);
 
   test('a later answer and nonsense are left out', () {
     expect(things.map((t) => t.name), isNot(contains('coś')));
-    expect(things, hasLength(6));
+    expect(things, hasLength(7));
   });
 
   test('the unsure stand first, the soonest to end before the rest', () {
@@ -55,7 +56,7 @@ void main() {
         'Może masz: mleko 2%, ser',
         'Masz: syfon, wiertarka',
         'Jeszcze nie ocenione: kabel',
-        'Brak: chleb',
+        'Brak: chleb, taśma',
       ],
     );
   });
@@ -69,6 +70,7 @@ void main() {
   test('a name as typed', () {
     expect(knowsThing(things, ' Mleko 2% '), isTrue);
     expect(knowsThing(things, 'mleko'), isFalse);
+    expect(knowsThing(things, 'tasma'), isFalse);
   });
 
   test('each says why', () {
@@ -78,6 +80,10 @@ void main() {
     expect(of('chleb'), 'ostatnio kupione 28 grudnia · zwykle starcza na 3 dni');
     expect(of('wiertarka'), 'mówisz, że jest, od 28 grudnia · nie zużywa się');
     expect(of('syfon'), 'kupione 28 grudnia · nie zużywa się · czeka na: Kuchnia');
+    expect(
+      of('taśma'),
+      'ostatnio kupione 28 grudnia · nie wiadomo, na ile starcza',
+    );
     expect(of('kabel'), 'kupione 28 grudnia · nie wiadomo, na ile starcza');
     expect(
       homeNamesLine(things.firstWhere((t) => t.name == 'mleko 2%')),

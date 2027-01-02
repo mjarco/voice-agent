@@ -45,6 +45,9 @@ abstract class NeedsPort {
   /// The owner's word about a thing at home: it ran out, or how long such a
   /// thing lasts ([days] null: it does not get used up).
   Future<void> ranOut(String thing);
+
+  /// Takes a mistaken [ranOut] back: what was believed before stands again.
+  Future<void> undoRanOut(String thing);
   Future<void> setLife(String thing, {required int? days});
 
   /// Everything believed to be or to have been at home (ADR-CORE-171).

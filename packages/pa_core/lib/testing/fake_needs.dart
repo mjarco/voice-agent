@@ -167,6 +167,9 @@ class FakeNeeds implements NeedsPort {
   Future<void> ranOut(String thing) async => _write('ranOut:$thing');
 
   @override
+  Future<void> undoRanOut(String thing) async => _write('undo:$thing');
+
+  @override
   Future<void> setLife(String thing, {required int? days}) async =>
       _write('life:$thing:${days ?? 'lasting'}');
 

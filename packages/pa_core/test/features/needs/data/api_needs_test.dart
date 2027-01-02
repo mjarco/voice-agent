@@ -117,10 +117,13 @@ void main() {
     expect((kabel.name, kabel.home, kabel.byHand), ('kabel', null, false));
     await api.have('rower');
     expect(client.sent, {'thing': 'rower'});
+    await api.undoRanOut('rower');
+    expect(client.sent, {'thing': 'rower', 'ran_out': false});
     await api.forgetThing('mleko 2%&co');
     expect(client.calls, [
       'GET /home/things',
       'POST /home/things',
+      'PATCH /home/things',
       'DELETE /home/things?thing=mleko+2%25%26co',
     ]);
   });

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/home_thing.dart';
@@ -14,10 +12,18 @@ import 'package:desk_agent/features/common/section_view.dart';
 /// at home and why, for the owner to check and correct. One field finds a
 /// thing and, when there is none of that name, adds it.
 class HomeThingsView extends ConsumerStatefulWidget {
-  const HomeThingsView({super.key, required this.views, this.focusNode});
+  const HomeThingsView({
+    super.key,
+    required this.views,
+    required this.text,
+    this.focusNode,
+  });
 
   /// The choice of the section's views, between the field and the list.
   final Widget views;
+
+  /// The section's, so what was typed survives a look at the list.
+  final TextEditingController text;
   final FocusNode? focusNode;
 
   @override
@@ -25,19 +31,21 @@ class HomeThingsView extends ConsumerStatefulWidget {
 }
 
 class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
-  final _text = TextEditingController();
+  TextEditingController get _text => widget.text;
   final _busy = <String>{};
   bool _gone = false;
+
+  void _typed() => setState(() {});
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(() => setState(() {}));
+    _text.addListener(_typed);
   }
 
   @override
   void dispose() {
-    _text.dispose();
+    _text.removeListener(_typed);
     super.dispose();
   }
 
@@ -52,10 +60,10 @@ class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
     return ok;
   }
 
-  void _say(String message, {SnackBarAction? action}) {
+  void _say(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), action: action));
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _add() async {
@@ -69,19 +77,35 @@ class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
     _say('Zapisane, że masz: $text');
   }
 
+  /// Cofnij may be pressed after the view is left, so it runs on what is taken
+  /// here and not on this state.
   Future<void> _ranOut(HomeThing t) async {
-    if (!await _write(t.name, (port) => port.ranOut(t.name)) || !mounted) {
-      return;
-    }
-    _say(
-      'Już nie masz: ${t.name}',
-      action: SnackBarAction(
-        label: 'Cofnij',
-        onPressed: () {
-          if (mounted) unawaited(_have(t));
-        },
-      ),
-    );
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _write(t.name, (port) => port.ranOut(t.name))) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Już nie masz: ${t.name}'),
+          action: SnackBarAction(
+            label: 'Cofnij',
+            onPressed: () async {
+              try {
+                await container.read(deskNeedsPortProvider).undoRanOut(t.name);
+              } on Object catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Nie cofnięto: $e')),
+                );
+              }
+              container
+                ..invalidate(homeThingsProvider)
+                ..invalidate(needBoardProvider)
+                ..invalidate(needBackgroundProvider);
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _have(HomeThing t) =>
@@ -92,8 +116,8 @@ class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
     final life = await askLife(
       context,
       t.name,
-      known: t.home != null,
-      days: days,
+      known: t.home != null && days != 0,
+      days: days == 0 ? null : days,
     );
     if (life == null || !mounted) return;
     if (t.home != null && life.days == days) return;
@@ -183,6 +207,7 @@ class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
       );
     }
     final searching = text.isNotEmpty;
+    final failed = read.hasError && !read.isLoading;
     final groups = homeGroups(things, text);
     Widget row(HomeThing t) => _ThingRow(
       key: ValueKey('home-thing-${t.name}'),
@@ -199,6 +224,14 @@ class _HomeThingsViewState extends ConsumerState<HomeThingsView> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       children: [
+        if (failed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Nie odświeżono, to poprzednia lista: ${read.error}',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         if (groups.isEmpty)
           Padding(
             padding: const EdgeInsets.all(32),
@@ -311,16 +344,33 @@ class _ThingRow extends StatelessWidget {
         if (t.byHand) item('Usuń z listy', onForget),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(child: words),
-          if (asks) ...[have, out],
-          if (group == HomeGroup.gone) have,
-          menu,
-        ],
-      ),
+    final answers = [
+      if (asks || group == HomeGroup.gone) have,
+      if (asks) out,
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Under the words where there is no room beside them.
+        final under =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(420);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: under
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [words, Wrap(children: answers)],
+                      )
+                    : words,
+              ),
+              if (!under) ...answers,
+              menu,
+            ],
+          ),
+        );
+      },
     );
   }
 }

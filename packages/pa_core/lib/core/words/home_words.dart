@@ -50,8 +50,9 @@ List<(HomeGroup, List<HomeThing>)> homeGroups(
 
 /// Whether [name] is on the list already, as typed.
 bool knowsThing(List<HomeThing> things, String name) {
-  final key = foldForSearch(name.trim());
-  return things.any((t) => foldForSearch(t.name) == key);
+  // With the Polish letters: "lód" is not "lod" for personal-agent either.
+  final key = name.trim().toLowerCase();
+  return things.any((t) => t.name.toLowerCase() == key);
 }
 
 /// Why a thing is believed to be there: "kupione 28 grudnia · starcza na 8
@@ -61,7 +62,8 @@ String homeThingLine(HomeThing t) {
   final until = t.until;
   return [
     ?sinceWords(home?.answer, t.since, said: t.said),
-    if (home == null)
+    // Ran out before anybody said how long it lasts: no days.
+    if (home == null || home.days == 0)
       'nie wiadomo, na ile starcza'
     else if (home.days case final days?)
       home.answer == HomeAnswer.gone || until == null

@@ -119,7 +119,7 @@ class NeedHome {
       said: raw['how'] == 'said',
       doubt: raw['doubt'] == true,
       boughtFor: raw['bought_for'] as String?,
-      days: raw['lasting'] == true ? null : (raw['days'] as num?)?.toInt(),
+      days: raw['lasting'] == true ? null : (raw['days'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -138,7 +138,8 @@ class NeedHome {
   /// What it was bought for, still to be done.
   final String? boughtFor;
 
-  /// How long such a thing usually lasts; null for a lasting one.
+  /// How long such a thing usually lasts; null for a lasting one, 0 when
+  /// nobody said it yet.
   final int? days;
 }
 

@@ -86,6 +86,11 @@ class ApiNeeds implements NeedsPort {
   );
 
   @override
+  Future<void> undoRanOut(String thing) async => _data(
+    await _api.patch('/home/things', data: {'thing': thing, 'ran_out': false}),
+  );
+
+  @override
   Future<void> setLife(String thing, {required int? days}) async => _data(
     await _api.patch(
       '/home/things',

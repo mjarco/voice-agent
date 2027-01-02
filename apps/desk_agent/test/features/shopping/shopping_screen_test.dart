@@ -276,7 +276,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Cofnij'));
     await t.pumpAndSettle();
-    expect(needs.calls, ['have:mleko 2%', 'ranOut:mleko 2%', 'have:mleko 2%']);
+    expect(needs.calls, ['have:mleko 2%', 'ranOut:mleko 2%', 'undo:mleko 2%']);
     needs.calls.clear();
     Future<void> choose(String thing, String label) async {
       final menu = find.byKey(Key('home-menu-$thing'));
@@ -324,10 +324,44 @@ void main() {
     expect(t.widget<TextField>(field).controller!.text, isEmpty);
   });
 
+  testWidgets('W domu: left and back', (t) async {
+    final needs = FakeNeeds()..things = home();
+    await open(t, needs);
+    await t.enterText(find.byKey(const Key('home-text')), 'mleko');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('home-out-mleko 2%')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shopping-view-to-buy')));
+    await t.pumpAndSettle();
+    // Cofnij works on the other list too.
+    await t.tap(find.text('Cofnij'));
+    await t.pumpAndSettle();
+    expect(needs.calls, ['ranOut:mleko 2%', 'undo:mleko 2%']);
+    await t.tap(find.byKey(const Key('shopping-view-home')));
+    await t.pumpAndSettle();
+    expect(
+      t.widget<TextField>(find.byKey(const Key('home-text'))).controller!.text,
+      'mleko',
+    );
+  });
+
+  testWidgets('W domu: a failed read again keeps the list and says so',
+      (t) async {
+    final needs = FakeNeeds()..things = home();
+    await open(t, needs);
+    needs.error = NeedsException('brak sieci');
+    ProviderScope.containerOf(
+      t.element(find.byType(ShoppingScreen)),
+    ).invalidate(homeThingsProvider);
+    await t.pumpAndSettle();
+    expect(find.textContaining('poprzednia lista'), findsOneWidget);
+    expect(find.text('mleko 2%'), findsOneWidget);
+  });
+
   testWidgets('W domu: fits with large text', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-    await open(t, FakeNeeds()..things = home(), width: 620);
+    await open(t, FakeNeeds()..things = home(), width: 420);
     expect(find.text('mleko 2%'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
@@ -955,6 +989,9 @@ void main() {
     ));
     await t.pumpAndSettle();
     expect(find.text('Kawa'), findsOneWidget);
+    // Also from "W domu".
+    await t.tap(find.byKey(const Key('shopping-view-home')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('shopping-recent')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('shopping-recent')), findsNothing);
