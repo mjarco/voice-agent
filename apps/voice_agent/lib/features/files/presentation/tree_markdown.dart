@@ -5,6 +5,8 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
 import 'package:voice_agent/core/widgets/agent_markdown_style.dart';
 import 'package:voice_agent/features/files/presentation/files_providers.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 
 /// A markdown file of the owner's tree, rendered (F7): a relative link opens
 /// the file or folder it names through the same routes; an image with a
@@ -42,6 +44,10 @@ class TreeMarkdown extends ConsumerWidget {
       ),
       onTapLink: (_, href, _) {
         if (href == null) return;
+        if (mentionOfHref(href) case final thing?) {
+          openMention(context, ref, thing);
+          return;
+        }
         final target = resolveTreeLink(path, href);
         if (target != null) {
           onOpenPath(target);

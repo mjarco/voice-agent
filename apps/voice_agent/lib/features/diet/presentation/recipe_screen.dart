@@ -7,6 +7,8 @@ import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
 import 'package:voice_agent/features/diet/presentation/recipe_plan_panel.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
 
 /// One recipe (assignment 2026-12-08-va-recipes, VA-1 and VA-2): kcal and
 /// portion, the tags, Zaplanuj and Zjedzone teraz, the ingredients with their
@@ -192,13 +194,20 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                         GlassPill('${i + 1}', minWidth: 28),
                         const SizedBox(width: 12),
                         // A step keeps its own lines ("\n"), as the web shows them.
-                        Expanded(child: Text(m.steps[i], style: theme.textTheme.bodyLarge)),
+                        Expanded(
+                          child: MentionText(
+                            m.steps[i],
+                            source: MentionRef(MentionRef.recipe, m.id),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ),
                       ],
                     ),
                   ),
               ],
             ),
           ),
+        LinksPart(thing: MentionRef(MentionRef.recipe, m.id)),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
           child: Align(

@@ -58,6 +58,11 @@ import 'package:pa_core/features/shopping/data/api_shopping_proposals.dart';
 import 'package:pa_core/features/triage/data/api_triages.dart';
 import 'package:voice_agent/features/recording/presentation/dictation_button.dart';
 import 'package:voice_agent/features/recording/presentation/recording_providers.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/features/needs/data/api_needs.dart';
+import 'package:pa_core/features/mentions/data/api_mentions.dart';
+import 'package:voice_agent/features/files/presentation/file_screens.dart';
 
 /// Optional hook for the dev flavor to wire telemetry between the
 /// storage init and `runApp`. The hook receives the live
@@ -181,6 +186,13 @@ Future<void> appMain({AfterStorageInit? afterStorageInit}) async {
         progressPortProvider.overrideWithValue(ApiProgress(core.api)),
         // Kinds and importance: core port, feature-owned adapter.
         naturePortProvider.overrideWithValue(ApiNature(core.api)),
+        // What things need, and the links in the owner's texts.
+        needsPortProvider.overrideWithValue(ApiNeeds(core.api)),
+        readMentionsProvider.overrideWithValue(ApiMentions(core.api).all),
+        openTreeFileProvider.overrideWithValue(
+          (context, ref, path) =>
+              unawaited(openTreePath(context, ref, path, isDir: false)),
+        ),
         // What the owner opens: the phone's queue, and the list on Dziś.
         openingsPortProvider.overrideWithValue(openings),
         openingsLogProvider.overrideWith(

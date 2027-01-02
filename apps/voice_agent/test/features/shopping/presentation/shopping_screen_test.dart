@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/testing/fake_needs.dart';
+import 'package:pa_core/core/models/needs.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/providers/shopping_list_changes_provider.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
@@ -444,6 +450,110 @@ void main() {
       expect(selected(tester, 'shopping-filter-electrical'), isTrue);
       // Out of the place, a type with nothing to buy has no chip again.
       expect(find.byKey(const Key('shopping-filter-grocery')), findsNothing);
+    });
+  });
+
+  group('linked things', () {
+    const kitchen = MentionRef(MentionRef.matter, 'm1', 'Kuchnia');
+    const tap = NeedSubject(
+      kind: NeedSubjectKind.commitment,
+      id: 'r1',
+      name: 'Wymienić kran',
+    );
+
+    Future<FakeShoppingRepository> pump(WidgetTester tester) async {
+      final repo = FakeShoppingRepository()
+        ..toBuy = [
+          sampleItem(
+            text: 'lampa do Kuchni',
+            reasons: const [
+              tap,
+              NeedSubject(
+                kind: NeedSubjectKind.meal,
+                id: 'e1',
+                name: 'Bigos',
+                day: '2027-01-03',
+              ),
+            ],
+          ),
+        ];
+      Widget page(BuildContext _, GoRouterState s) =>
+          Scaffold(appBar: AppBar(), body: Text('at ${s.uri}'));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            shoppingRepositoryProvider.overrideWithValue(repo),
+            shoppingNotifierProvider.overrideWith(
+              (ref) => ShoppingNotifier(
+                repo,
+                FakeShoppingProposals(),
+                rereadDelay: Duration.zero,
+              ),
+            ),
+            needsPortProvider.overrideWithValue(
+              FakeNeeds(const [
+                NeedBoard(
+                  subject: tap,
+                  needs: [
+                    Need(id: 'n', text: 'wężyk', state: NeedState.proposed),
+                  ],
+                ),
+              ]),
+            ),
+            readMentionsProvider.overrideWithValue(
+              () async => const [
+                Mention(
+                  source: MentionRef(MentionRef.shopping, 'i1'),
+                  target: kitchen,
+                  label: 'Kuchnia',
+                  found: ['Kuchni'],
+                ),
+              ],
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: GoRouter(
+              routes: [
+                GoRoute(path: '/', builder: (_, _) => const ShoppingScreen()),
+                GoRoute(path: '/matter/:id', builder: page),
+                GoRoute(path: '/routine/:id', builder: page),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('a row says what it is for; its sheet opens it, and Back '
+        'returns to the list', (tester) async {
+      await pump(tester);
+      expect(find.text('do: Wymienić kran, Bigos (03.01)'), findsOneWidget);
+
+      for (final (chip, address) in [
+        ('do: Wymienić kran', 'at /routine/r1'),
+        ('Sprawa: Kuchnia', 'at /matter/m1'),
+      ]) {
+        await tester.tap(find.byKey(const Key('shopping-item-i1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(chip));
+        await tester.pumpAndSettle();
+        expect(find.text(address), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('shopping-edit-text')), findsNothing);
+        expect(find.text('lampa do Kuchni'), findsOneWidget);
+      }
+    });
+
+    testWidgets('the background waits under the whole list, not under one '
+        'kind of shop', (tester) async {
+      await pump(tester);
+      expect(find.text('W tle (1)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shopping-filter-electrical')));
+      await tester.pumpAndSettle();
+      expect(find.text('W tle (1)'), findsNothing);
     });
   });
 }

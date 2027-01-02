@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_repository.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
@@ -9,6 +10,7 @@ ShoppingItem sampleItem({
   List<String> storeTypes = const ['electrical'],
   String? typesSource = 'model',
   DateTime? boughtAt,
+  List<NeedSubject> reasons = const [],
 }) =>
     ShoppingItem(
       id: id,
@@ -17,6 +19,7 @@ ShoppingItem sampleItem({
       storeTypes: storeTypes,
       typesSource: typesSource,
       boughtAt: boughtAt,
+      reasons: reasons,
     );
 
 const sampleCatalogue = ShoppingCatalogue(

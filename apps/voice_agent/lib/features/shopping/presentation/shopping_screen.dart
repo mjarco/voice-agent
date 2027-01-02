@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,14 @@ import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_notifier.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/core/words/need_words.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pa_core/core/models/needs.dart';
 
 class ShoppingScreen extends ConsumerStatefulWidget {
   const ShoppingScreen({super.key, this.placeTypes = const [], this.tap});
@@ -113,10 +123,18 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     final result = await showModalBottomSheet<_ItemSheetResult>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ItemSheet(item: item, catalogue: catalogue),
+      builder: (_) => _ItemSheet(
+        item: item,
+        catalogue: catalogue,
+        // The sheet closes first, so Back from the page returns to the list.
+        onSubject: (s) => () => unawaited(context.push(needSubjectRoute(s))),
+        onLink: (t) => () => openMention(context, ref, t),
+      ),
     );
     if (result == null || !mounted) return;
-    if (result.remove) {
+    if (result.open case final open?) {
+      open();
+    } else if (result.remove) {
       final confirmed = await _confirmRemove(item);
       if (confirmed && mounted) {
         await _act(item.id, () => notifier.remove(item.id));
@@ -319,8 +337,16 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     }
     final toBuy = state.view == ShoppingView.toBuy;
     final proposals = toBuy ? state.proposals : <ShoppingProposalRow>[];
+    // In a shop, or under one kind of shop, only what is to be bought there.
+    final background =
+        toBuy && state.filter == null && state.placeTypes.isEmpty;
     return RefreshIndicator(
-      onRefresh: notifier.load,
+      onRefresh: () {
+        ref
+          ..invalidate(needBackgroundProvider)
+          ..invalidate(mentionsProvider);
+        return notifier.load();
+      },
       child: state.items.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -335,6 +361,8 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                     textAlign: TextAlign.center,
                   ),
                 ),
+                if (background) const NeedsBackground(),
+                const SizedBox(height: 120),
               ],
             )
           : ListView(
@@ -350,6 +378,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                       _buildItem(item, state.catalogue, notifier),
                   ],
                 ),
+                if (background) const NeedsBackground(),
               ],
             ),
     );
@@ -390,7 +419,20 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                   : () => _act(item.id, () => notifier.markBought(item.id)),
             ),
       title: Text(item.text),
-      subtitle: _ItemTypes(item: item, catalogue: catalogue),
+      subtitle: item.reasons.isEmpty
+          ? _ItemTypes(item: item, catalogue: catalogue)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ItemTypes(item: item, catalogue: catalogue),
+                Text(
+                  'do: ${item.reasons.map(needSubjectName).join(', ')}',
+                  key: Key('shopping-for-${item.id}'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
       trailing: bought
           ? TextButton(
               key: Key('shopping-restore-${item.id}'),
@@ -481,11 +523,21 @@ class _ItemTypes extends StatelessWidget {
 }
 
 class _ItemSheetResult {
-  const _ItemSheetResult.edit({this.text, this.types}) : remove = false;
+  const _ItemSheetResult.edit({this.text, this.types})
+      : remove = false,
+        open = null;
   const _ItemSheetResult.remove()
       : text = null,
         types = null,
+        open = null,
         remove = true;
+  const _ItemSheetResult.open(VoidCallback this.open)
+      : text = null,
+        types = null,
+        remove = false;
+
+  /// Opens the page of a linked thing, once the sheet is closed.
+  final VoidCallback? open;
 
   /// The corrected text, null when it did not change.
   final String? text;
@@ -496,9 +548,17 @@ class _ItemSheetResult {
 }
 
 /// Corrects an item's text and store types; an item to buy can also be
-/// removed here.
+/// removed here. What it is bought for and its links open from here.
 class _ItemSheet extends StatefulWidget {
-  const _ItemSheet({required this.item, required this.catalogue});
+  const _ItemSheet({
+    required this.item,
+    required this.catalogue,
+    required this.onSubject,
+    required this.onLink,
+  });
+
+  final VoidCallback Function(NeedSubject subject) onSubject;
+  final VoidCallback Function(MentionRef target) onLink;
 
   final ShoppingItem item;
   final ShoppingCatalogue catalogue;
@@ -577,6 +637,33 @@ class _ItemSheetState extends State<_ItemSheet> {
                     }),
                   ),
               ],
+            ),
+            if (widget.item.reasons.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final s in widget.item.reasons)
+                      ActionChip(
+                        key: Key('shopping-open-${s.kind.name}-${s.id}'),
+                        label: Text(
+                          'do: ${needSubjectName(s)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPressed: () => Navigator.of(
+                          context,
+                        ).pop(_ItemSheetResult.open(widget.onSubject(s))),
+                      ),
+                  ],
+                ),
+              ),
+            LinksPart(
+              thing: MentionRef(MentionRef.shopping, widget.item.id),
+              padding: const EdgeInsets.only(top: 12),
+              onOpen: (t) => Navigator.of(
+                context,
+              ).pop(_ItemSheetResult.open(widget.onLink(t))),
             ),
             const SizedBox(height: 12),
             Row(

@@ -9,9 +9,12 @@ import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 import 'package:voice_agent/features/diet/presentation/diet_days.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
 import 'package:voice_agent/features/diet/presentation/recipe_search_field.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
+import 'package:pa_core/core/models/needs.dart';
 
 /// The menu (05 §3): the days from today on, by mealtime. An empty day says
-/// so and offers to place an own meal; a tap on an entry takes it off. Laying
+/// so and offers to place an own meal; a tap on an entry shows what it needs
+/// and can take it off. Laying
 /// a menu out with the agent goes through the conversation field of Dziś.
 class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
@@ -163,16 +166,12 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           onTap: e.eaten
               ? null
               : () async {
-                  final off = await showDialog<bool>(
+                  final off = await showModalBottomSheet<bool>(
                     context: context,
-                    builder: (c) => AlertDialog(
-                      title: Text(e.name),
-                      content: const Text('Zdjąć z jadłospisu?'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Nie')),
-                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Zdejmij')),
-                      ],
-                    ),
+                    isScrollControlled: true,
+                    showDragHandle: true,
+                    useSafeArea: true,
+                    builder: (_) => _EntrySheet(entry: e),
                   );
                   if (off == true) {
                     await _write(() => ref.read(dietRepositoryProvider).unplan(e.id), 'Zdjęte: ${e.name}');
@@ -182,6 +181,41 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         ]),
     ];
   }
+}
+
+/// A planned meal: what it needs, and taking it off the menu.
+class _EntrySheet extends StatelessWidget {
+  const _EntrySheet({required this.entry});
+
+  final DietMenuEntry entry;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.only(bottom: 16 + MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(entry.name, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        NeedsPart(kind: NeedSubjectKind.meal, id: entry.id),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('menu-entry-remove'),
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(Icons.event_busy_outlined),
+              label: const Text('Zdejmij z jadłospisu'),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _AddDialog extends StatefulWidget {

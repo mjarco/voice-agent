@@ -20,6 +20,8 @@ import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:pa_core/features/chat/domain/chat_state.dart';
 import 'package:voice_agent/features/chat/presentation/chat_providers.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
 
 class ThreadScreen extends ConsumerStatefulWidget {
   const ThreadScreen({
@@ -409,6 +411,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
                       role: event.role,
                       eventId: event.eventId,
                       canPin: canPin,
+                      conversationId: event.conversationId,
                       pinned: canPin && notifier.isPinned(event.eventId),
                       pinInFlight:
                           canPin && notifier.isPinInFlight(event.eventId),
@@ -480,6 +483,7 @@ class _MessageBubble extends StatelessWidget {
     required this.role,
     this.pending = false,
     this.eventId,
+    this.conversationId = '',
     this.canPin = false,
     this.pinned = false,
     this.pinInFlight = false,
@@ -492,6 +496,9 @@ class _MessageBubble extends StatelessWidget {
 
   /// Backend event id — present only for persisted messages (proposal 046).
   final String? eventId;
+
+  /// Whose links stand in the owner's words; empty while it has no id.
+  final String conversationId;
 
   /// Whether the pin affordance is shown. True only for agent messages that
   /// have a real server identity (an [eventId] + conversation id).
@@ -515,10 +522,17 @@ class _MessageBubble extends StatelessWidget {
 
     final Widget body;
     if (isUser) {
-      body = SelectableText(
+      body = MentionText(
         content,
         key: Key('bubble-$role'),
+        source: MentionRef(MentionRef.conversation, conversationId),
+        selectable: true,
         style: TextStyle(color: fgColor, height: 1.4),
+        // On the accent's own colour a link is told by the line under it.
+        linkStyle: TextStyle(
+          decoration: TextDecoration.underline,
+          decorationColor: fgColor,
+        ),
       );
     } else {
       body = MarkdownBody(
