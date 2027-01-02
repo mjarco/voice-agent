@@ -113,6 +113,42 @@ void main() {
     expect(_menu, findsNothing);
   });
 
+  testWidgets('the list stands at the @, also in a page beside panels', (
+    t,
+  ) async {
+    final c = TextEditingController();
+    addTearDown(c.dispose);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [mentionOffersProvider.overrideWithValue(_offers)],
+        child: MaterialApp(
+          home: Row(
+            children: [
+              const SizedBox(width: 300),
+              Expanded(
+                child: Navigator(
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      body: Mentionable(
+                        controller: c,
+                        child: TextField(controller: c, autofocus: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await _type(t, '@');
+    expect(t.getTopLeft(_menu).dx, closeTo(308, 2));
+    await _type(t, '${'długi tekst ' * 3}@');
+    expect(t.getTopRight(_menu).dx, lessThanOrEqualTo(800));
+  });
+
   testWidgets('⌘ and Shift with Enter stay with the form', (t) async {
     final (_, c, _) = await _field(t);
     await _type(t, '@ku');

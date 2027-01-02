@@ -50,6 +50,7 @@ class _MentionableState extends ConsumerState<Mentionable> {
   List<MentionRef> _shown = const [];
   int _chosen = 0;
   Rect _caret = Rect.zero;
+  Size _room = Size.zero;
   late final PickedMentions _picked;
 
   static const _most = 8;
@@ -140,14 +141,17 @@ class _MentionableState extends ConsumerState<Mentionable> {
     return field;
   }
 
-  /// The caret in the window; null when the field is not there.
+  /// The caret in the overlay the list is drawn in, which begins beside the
+  /// window's panels; null when the field is not there.
   Rect? _caretRect() {
     final box = _field()?.renderEditable;
     if (box == null || !box.attached || _at! > widget.controller.text.length) {
       return null;
     }
     final r = box.getLocalRectForCaret(TextPosition(offset: _at!));
-    return MatrixUtils.transformRect(box.getTransformTo(null), r);
+    final layer = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    _room = layer.size;
+    return MatrixUtils.transformRect(box.getTransformTo(layer), r);
   }
 
   void _close() {
@@ -231,13 +235,12 @@ class _MentionableState extends ConsumerState<Mentionable> {
 
   Widget _list(BuildContext context) {
     final theme = Theme.of(context);
-    final window = MediaQuery.sizeOf(context);
     final row = 20 + MediaQuery.textScalerOf(context).scale(20);
     final height = row * _shown.length + 8;
-    const width = 380.0;
-    final below = _caret.bottom + 4 + height <= window.height;
+    final width = math.min(380.0, _room.width - 16);
+    final below = _caret.bottom + 4 + height <= _room.height;
     return Positioned(
-      left: math.max(8, math.min(_caret.left, window.width - width - 8)),
+      left: math.max(8, math.min(_caret.left, _room.width - width - 8)),
       top: below ? _caret.bottom + 4 : math.max(8, _caret.top - 4 - height),
       width: width,
       height: height,
