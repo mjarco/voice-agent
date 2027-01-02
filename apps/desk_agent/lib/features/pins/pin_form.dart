@@ -10,6 +10,7 @@ import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
 import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// The form for a new pin and for an edit, the phone's `PinFormScreen` laid
 /// out on the right of Pinezki (A14 D1).
@@ -305,7 +306,10 @@ class _PinFormState extends ConsumerState<PinForm> {
                 ],
               ),
             const SizedBox(height: 12),
-            TextField(
+            Mentionable(
+              controller: _title,
+              draft: true,
+              child: TextField(
               key: const Key('pin-form-title'),
               controller: _title,
               enabled: !_saving,
@@ -318,10 +322,13 @@ class _PinFormState extends ConsumerState<PinForm> {
                 setState(() => _titleTyped = value.isNotEmpty);
                 _keepDraft();
               },
-            ),
+            ),),
             const SizedBox(height: 12),
             Expanded(
-              child: TextField(
+              child: Mentionable(
+                controller: _text,
+                draft: true,
+                child: TextField(
                 key: const Key('pin-form-text'),
                 controller: _text,
                 enabled: !_saving,
@@ -338,7 +345,7 @@ class _PinFormState extends ConsumerState<PinForm> {
                   border: OutlineInputBorder(),
                 ),
                 onChanged: _onTextChanged,
-              ),
+              ),),
             ),
             const SizedBox(height: 12),
             Row(

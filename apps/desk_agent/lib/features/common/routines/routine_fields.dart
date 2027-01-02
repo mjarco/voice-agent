@@ -9,6 +9,7 @@ import 'package:desk_agent/core/text_limit.dart';
 import 'package:desk_agent/features/common/routines/routine_draft.dart';
 import 'package:desk_agent/features/common/routines/routine_form_controller.dart';
 import 'package:desk_agent/features/common/routines/routine_words.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// The name of a routine or a task, up to personal-agent's limit.
 class RoutineNameField extends StatelessWidget {
@@ -32,20 +33,23 @@ class RoutineNameField extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => TextField(
-    key: const Key('routine-name'),
+  Widget build(BuildContext context) => Mentionable(
     controller: draft.name,
-    focusNode: focusNode,
-    style: style,
-    // By E or ⌘L the cursor comes to add, not to write it over.
-    selectAllOnFocus: false,
-    maxLength: PaLimits.commitmentName,
-    maxLengthEnforcement: MaxLengthEnforcement.none,
-    inputFormatters: [RuneLimit(PaLimits.commitmentName)],
-    buildCounter: nearLimitCounter,
-    autofocus: autofocus,
-    decoration: routineFieldDecoration('Nazwa', marked: marked),
-    onChanged: (_) => onChanged(),
+    child: TextField(
+      key: const Key('routine-name'),
+      controller: draft.name,
+      focusNode: focusNode,
+      style: style,
+      // By E or ⌘L the cursor comes to add, not to write it over.
+      selectAllOnFocus: false,
+      maxLength: PaLimits.commitmentName,
+      maxLengthEnforcement: MaxLengthEnforcement.none,
+      inputFormatters: [RuneLimit(PaLimits.commitmentName)],
+      buildCounter: nearLimitCounter,
+      autofocus: autofocus,
+      decoration: routineFieldDecoration('Nazwa', marked: marked),
+      onChanged: (_) => onChanged(),
+    ),
   );
 }
 
@@ -61,22 +65,25 @@ class RoutineDescriptionField extends StatelessWidget {
   final VoidCallback onChanged;
 
   @override
-  Widget build(BuildContext context) => TextField(
-    key: const Key('routine-description'),
+  Widget build(BuildContext context) => Mentionable(
     controller: draft.description,
-    selectAllOnFocus: false,
-    minLines: 2,
-    maxLines: null,
-    keyboardType: TextInputType.multiline,
-    maxLength: PaLimits.commitmentDescription,
-    maxLengthEnforcement: MaxLengthEnforcement.none,
-    inputFormatters: [RuneLimit(PaLimits.commitmentDescription)],
-    buildCounter: nearLimitCounter,
-    decoration: routineFieldDecoration(
-      'Opis',
-      hint: 'Co warto pamiętać: adres, ustalenia, o co zapytać',
-    ).copyWith(alignLabelWithHint: true),
-    onChanged: (_) => onChanged(),
+    child: TextField(
+      key: const Key('routine-description'),
+      controller: draft.description,
+      selectAllOnFocus: false,
+      minLines: 2,
+      maxLines: null,
+      keyboardType: TextInputType.multiline,
+      maxLength: PaLimits.commitmentDescription,
+      maxLengthEnforcement: MaxLengthEnforcement.none,
+      inputFormatters: [RuneLimit(PaLimits.commitmentDescription)],
+      buildCounter: nearLimitCounter,
+      decoration: routineFieldDecoration(
+        'Opis',
+        hint: 'Co warto pamiętać: adres, ustalenia, o co zapytać',
+      ).copyWith(alignLabelWithHint: true),
+      onChanged: (_) => onChanged(),
+    ),
   );
 }
 

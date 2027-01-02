@@ -8,6 +8,7 @@ import 'package:desk_agent/features/matters/matter_tree.dart';
 import 'package:desk_agent/features/matters/matters_providers.dart';
 import 'package:desk_agent/core/shortcuts/picker_search.dart';
 import 'package:desk_agent/core/text_limit.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 import 'package:pa_core/core/models/field_limits.dart';
 import 'package:flutter/services.dart';
 
@@ -160,7 +161,9 @@ class _TextDialogState extends State<_TextDialog> {
       title: Text(widget.title),
       content: SizedBox(
         width: 460,
-        child: TextField(
+        child: Mentionable(
+          controller: _controller,
+          child: TextField(
           key: const Key('matter-text-field'),
           controller: _controller,
           autofocus: true,
@@ -175,7 +178,7 @@ class _TextDialogState extends State<_TextDialog> {
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(hintText: widget.hint),
           onSubmitted: widget.multiline ? null : (_) => _save(),
-        ),
+        ),),
       ),
       actions: [
         TextButton(
@@ -256,7 +259,9 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            Mentionable(
+              controller: _title,
+              child: TextField(
               key: const Key('matter-form-title'),
               controller: _title,
               maxLength: PaLimits.matterTitle,
@@ -272,7 +277,7 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
               onChanged: (_) {
                 if (_titleMissing) setState(() => _titleMissing = false);
               },
-            ),
+            ),),
             const SizedBox(height: 12),
             TextField(
               key: const Key('matter-form-keywords'),
@@ -287,7 +292,9 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
+            Mentionable(
+              controller: _nextStep,
+              child: TextField(
               key: const Key('matter-form-next-step'),
               controller: _nextStep,
               maxLength: PaLimits.matterText,
@@ -297,7 +304,7 @@ class _NewMatterDialogState extends State<_NewMatterDialog> {
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Następny krok'),
               onSubmitted: (_) => _save(),
-            ),
+            ),),
           ],
         ),
       ),
@@ -420,7 +427,9 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
     bool first = false,
   }) => Padding(
     padding: EdgeInsets.only(top: first ? 0 : 12),
-    child: TextField(
+    child: Mentionable(
+      controller: controller,
+      child: TextField(
       key: Key('matter-edit-form-$key'),
       controller: controller,
       autofocus: first,
@@ -436,7 +445,7 @@ class _MatterEditDialogState extends State<_MatterEditDialog> {
           ? (_) => setState(() => _titleMissing = false)
           : null,
       onSubmitted: (_) => _save(),
-    ),
+    ),),
   );
 
   @override
@@ -560,7 +569,9 @@ class _TaskDialogState extends State<_TaskDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            Mentionable(
+              controller: _controller,
+              child: TextField(
               key: const Key('matter-task-name'),
               controller: _controller,
               maxLength: PaLimits.commitmentName,
@@ -571,7 +582,7 @@ class _TaskDialogState extends State<_TaskDialog> {
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(hintText: 'Co trzeba zrobić'),
               onSubmitted: (_) => _save(),
-            ),
+            ),),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,

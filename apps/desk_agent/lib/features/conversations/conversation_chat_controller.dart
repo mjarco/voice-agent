@@ -5,10 +5,13 @@ import 'package:flutter/widgets.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/core/mentions/linking_api_client.dart';
 import 'package:desk_agent/core/stopped_turn.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
@@ -55,7 +58,11 @@ class ChatSendError extends ChatSendState {
 /// conversation may not exist yet — the first turn of a new session creates
 /// it, and the result names it ([conversationId]).
 class ConversationChatController extends StateNotifier<ChatSendState> {
-  ConversationChatController(this._repository, {required this.onAnswered})
+  ConversationChatController(
+    this._repository, {
+    required this.onAnswered,
+    this.links,
+  })
       : super(const ChatIdle());
 
   final ChatRepository _repository;
@@ -63,6 +70,15 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// Called once a result lands, with the conversation PA answered in (null
   /// when the frame does not name it), so the caller can re-fetch the turns.
   final void Function(String? conversationId) onAnswered;
+
+  /// Keeps the links of the owner's message once PA has it.
+  final LinkingApiClient? links;
+  List<MentionPick> _picks = const [];
+
+  void _returnPicks() {
+    links?.picked.putBack(_picks);
+    _picks = const [];
+  }
 
   /// The turn last sent; its stream may still run.
   ChatTurn? _turn;
@@ -83,6 +99,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   void Function(String pending)? _giveBack;
 
   void _fail(String message, String pending) {
+    _returnPicks();
     if (!mounted) return;
     _giveBack?.call(pending);
     state = ChatSendError(message: message, pending: pending);
@@ -124,17 +141,21 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
 
   /// Sends [text] into the session [sessionId] held on [subject]; a session PA
   /// does not know yet starts a new conversation. [giveBack] gets the words
-  /// when the send fails or is stopped, whatever is shown by then.
+  /// when the send fails or is stopped, whatever is shown by then. [typed] is
+  /// what the owner wrote, when [text] says more.
   void sendTo({
     required String sessionId,
     required UtteranceSubject subject,
     required String text,
     void Function(String pending)? giveBack,
+    String? typed,
   }) {
     final content = text.trim();
     if (content.isEmpty || state is ChatSending) return;
 
     _giveBack = giveBack;
+    final picks = links?.picked.take([typed ?? text]) ?? const [];
+    _picks = picks;
     state = ChatSending(pending: content);
     lastActions = const [];
     // A stopped turn's stream is left to run (see [stop]); any other is cut.
@@ -170,7 +191,10 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             answered = true;
             _keepActions(event.data);
             final id = _conversationIdOf(event.data);
-            if (id != null) conversationId = id;
+            if (id != null) {
+              conversationId = id;
+              links?.keep(MentionRef(MentionRef.conversation, id), picks);
+            }
             onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
@@ -216,6 +240,7 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
       idempotencyKey: turn.key,
       onRolledBack: onStopped,
     );
+    _returnPicks();
     _giveBack?.call(current.pending);
     state = ChatStopped(pending: current.pending);
   }
@@ -279,6 +304,10 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
     .family<ConversationChatController, ChatSendState, String>((ref, key) {
   final controller = ConversationChatController(
     ref.watch(chatRepositoryProvider),
+    links: switch (ref.watch(apiClientProvider)) {
+      final LinkingApiClient api => api,
+      _ => null,
+    },
     onAnswered: (id) {
       final conversation = id ?? key;
       ref.invalidate(conversationEventsProvider(conversation));

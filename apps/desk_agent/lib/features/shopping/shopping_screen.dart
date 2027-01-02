@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/shopping_proposal.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
@@ -11,6 +12,7 @@ import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/needs_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
@@ -18,6 +20,7 @@ import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/common/store_kinds.dart';
 import 'package:desk_agent/features/shopping/shopping_controller.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// Zakupy — the owner's shopping list in personal-agent, written from the
 /// desk (A12 D1): an add field with store types on top; "Do kupienia" and
@@ -356,18 +359,21 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  key: const Key('shopping-text'),
+                child: Mentionable(
                   controller: _text,
-                  focusNode: _focus,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _save(),
-                  decoration: const InputDecoration(
-                    hintText: 'Dodaj do listy…  (⌘L)',
-                    counterText: '',
-                    isDense: true,
-                    border: OutlineInputBorder(),
+                  child: TextField(
+                    key: const Key('shopping-text'),
+                    controller: _text,
+                    focusNode: _focus,
+                    maxLength: 200,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _save(),
+                    decoration: const InputDecoration(
+                      hintText: 'Dodaj do listy…  (⌘L)',
+                      counterText: '',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
               ),
@@ -826,8 +832,9 @@ class _ItemRowState extends State<_ItemRow> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        MentionText(
           item.text,
+          source: MentionRef(MentionRef.shopping, item.id),
           style: theme.textTheme.bodyLarge?.copyWith(
             fontSize: 15,
             decoration: bought ? TextDecoration.lineThrough : null,
@@ -1034,18 +1041,21 @@ class _ItemDialogState extends State<_ItemDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('shopping-edit-text'),
+            Mentionable(
               controller: _text,
-              autofocus: true,
-              maxLength: 200,
-              decoration: const InputDecoration(
-                labelText: 'Rzecz',
-                counterText: '',
+              child: TextField(
+                key: const Key('shopping-edit-text'),
+                controller: _text,
+                autofocus: true,
+                maxLength: 200,
+                decoration: const InputDecoration(
+                  labelText: 'Rzecz',
+                  counterText: '',
+                ),
+                onSubmitted: (_) {
+                  if (canSave) Navigator.of(context).pop(_result());
+                },
               ),
-              onSubmitted: (_) {
-                if (canSave) Navigator.of(context).pop(_result());
-              },
             ),
             const SizedBox(height: 16),
             Text('Sklepy', style: Theme.of(context).textTheme.labelLarge),

@@ -8,6 +8,7 @@ import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/routines/routine_draft.dart';
 import 'package:desk_agent/features/common/routines/routines_providers.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// The steps on a commitment's page (Z5, edited in place since Z8 D2): the box
 /// or Space ticks one and takes the tick back, a step's recipe opens from its
@@ -143,22 +144,25 @@ class RoutineSteps extends ConsumerWidget {
                   ): () =>
                       _tab(i, -1),
                 },
-                child: TextField(
-                  key: Key('routine-step-$i'),
+                child: Mentionable(
                   controller: f.text,
-                  focusNode: f.focus,
-                  selectAllOnFocus: false,
-                  // Enter keeps the cursor for [_next].
-                  onEditingComplete: () {},
-                  onSubmitted: (_) => _next(i),
-                  onChanged: (_) => onChanged(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: 'Krok ${i + 1}',
-                    helperText: f.recipeId != null && f.recipeName == null
-                        ? 'Przepisu już nie ma'
-                        : null,
+                  child: TextField(
+                    key: Key('routine-step-$i'),
+                    controller: f.text,
+                    focusNode: f.focus,
+                    selectAllOnFocus: false,
+                    // Enter keeps the cursor for [_next].
+                    onEditingComplete: () {},
+                    onSubmitted: (_) => _next(i),
+                    onChanged: (_) => onChanged(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Krok ${i + 1}',
+                      helperText: f.recipeId != null && f.recipeName == null
+                          ? 'Przepisu już nie ma'
+                          : null,
+                    ),
                   ),
                 ),
               ),

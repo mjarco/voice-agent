@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
+import 'package:desk_agent/core/mentions/mention_words.dart';
+import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';
 
@@ -83,6 +86,14 @@ class _PinTextState extends ConsumerState<PinText> {
       ),
     );
 
+    final links = ref.watch(
+      mentionsOfProvider(MentionRef(MentionRef.pin, _pin.recordId)),
+    );
+    void openLink(String _, String? href, String _) {
+      final thing = href == null ? null : mentionOfHref(href);
+      if (thing != null) openMention(ref, thing);
+    }
+
     final children = <Widget>[];
     final prose = <String>[];
     void flush() {
@@ -91,7 +102,8 @@ class _PinTextState extends ConsumerState<PinText> {
       if (text.trim().isEmpty) return;
       children.add(
         MarkdownBody(
-          data: text,
+          data: markdownWithMentions(text, links),
+          onTapLink: openLink,
           selectable: true,
           softLineBreak: true,
           styleSheet: style,
@@ -124,7 +136,10 @@ class _PinTextState extends ConsumerState<PinText> {
               const SizedBox(width: 4),
               Expanded(
                 child: MarkdownBody(
-                  data: line.text.isEmpty ? ' ' : line.text,
+                  data: line.text.isEmpty
+                      ? ' '
+                      : markdownWithMentions(line.text, links),
+                  onTapLink: openLink,
                   selectable: true,
                   styleSheet: done ? doneStyle : style,
                   imageBuilder: inertMarkdownImage,

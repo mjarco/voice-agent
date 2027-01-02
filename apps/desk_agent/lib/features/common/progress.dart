@@ -6,6 +6,7 @@ import 'package:pa_core/core/network/progress_port.dart';
 
 import 'package:desk_agent/core/progress/progress_providers.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// Where the sentence is asked for, in every place of the app.
 const whatMoved = 'Co się ruszyło?';
@@ -150,7 +151,9 @@ class _ProgressFieldState extends State<ProgressField> {
   Widget _field(BuildContext context, bool many) {
     return SubmitScope(
       onSubmit: _busy ? null : _say,
-      child: TextField(
+      child: Mentionable(
+        controller: _text,
+        child: TextField(
         key: const Key('progress-text'),
         controller: _text,
         focusNode: widget.focusNode,
@@ -175,7 +178,7 @@ class _ProgressFieldState extends State<ProgressField> {
             onPressed: _busy ? null : _say,
           ),
         ),
-      ),
+      ),),
     );
   }
 }
@@ -255,7 +258,9 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
             children: [
               Text(widget.title),
               const SizedBox(height: 12),
-              TextField(
+              Mentionable(
+                controller: _text,
+                child: TextField(
                 key: const Key('what-moved-text'),
                 controller: _text,
                 autofocus: true,
@@ -270,7 +275,7 @@ class _WhatMovedDialogState extends State<_WhatMovedDialog> {
                   errorText: _error,
                   errorMaxLines: 3,
                 ),
-              ),
+              ),),
             ],
           ),
         ),

@@ -20,6 +20,7 @@ abstract final class PaArea {
   static const health = 'health';
   static const today = 'today';
   static const openings = 'openings';
+  static const mentions = 'mentions';
 }
 
 /// A counter per area, raised by every notice naming it. `*` is raised when
