@@ -18,11 +18,14 @@ class MentionPick {
   /// Of the field's lines, the one it was put in, as since edited.
   int _line;
 
+  /// The line as it was taken to be saved.
+  String _saved = '';
+
   String get _words => _field.line(_line);
 
-  /// Whether its words stand as they were put in. Corrected ones ("do
+  /// Whether its words were saved as they were put in. Corrected ones ("do
   /// Kuchni") are for personal-agent to know.
-  bool get asPicked => standsIn(_words, label);
+  bool get asPicked => standsIn(_saved, label);
 }
 
 /// A text field with @: its text, and when it was last written in.
@@ -79,6 +82,13 @@ class PickedMentions {
   /// The text of the field changed. An emptied one was sent or given up.
   void wrote(Object controller, String text) {
     final f = _of(controller);
+    final before = f.lines;
+    _read(controller, text);
+    if (!listEquals(before, f.lines)) f.turn = ++_turn;
+  }
+
+  void _read(Object controller, String text) {
+    final f = _of(controller);
     if (text.trim().isEmpty) {
       f.until ??= _now().add(_grace);
       return;
@@ -93,7 +103,6 @@ class PickedMentions {
     }
     f
       ..until = null
-      ..turn = ++_turn
       ..lines = lines;
   }
 
@@ -126,12 +135,11 @@ class PickedMentions {
   /// The field is shown no more.
   void left(Object controller) {
     _of(controller).until ??= _now().add(_grace);
-    final now = _now();
-    _fields.removeWhere(
-      (f) =>
-          (f.until?.isBefore(now) ?? false) &&
-          !_picks.any((p) => p._field == f),
-    );
+    // Kept a while, as a message in flight may come back to its field.
+    final idle = _fields
+        .where((f) => f.until != null && !_picks.any((p) => p._field == f))
+        .toList();
+    if (idle.length > _most) _fields.remove(idle.first);
   }
 
   /// The field is shown, with [text]. With [draft] it takes up the picks of an
@@ -145,7 +153,7 @@ class PickedMentions {
         }
       }
     }
-    if (text.trim().isNotEmpty) wrote(controller, text);
+    if (text.trim().isNotEmpty) _read(controller, text);
   }
 
   /// The picks whose line is among the texts [saved], taken out; [putBack]
@@ -175,7 +183,7 @@ class PickedMentions {
     _picks.removeWhere(found.contains);
     for (final p in found) {
       // The words of one text open one thing: the last one picked.
-      links.putIfAbsent(p.label, () => p);
+      links.putIfAbsent(p.label, () => p.._saved = p._words);
     }
     // Saved, a field holds its lines no more, until it is written in again.
     for (final f in of.values.expand((f) => f).toSet()) {
@@ -185,6 +193,13 @@ class PickedMentions {
       }
     }
     return links.values.toList();
+  }
+
+  /// The fields of [picks] hold them no more, until written in again.
+  void saved(Iterable<MentionPick> picks) {
+    for (final f in {for (final p in picks) p._field}) {
+      if (!_picks.any((p) => p._field == f)) f.lines = const [];
+    }
   }
 
   void putBack(Iterable<MentionPick> picks) {
@@ -312,6 +327,7 @@ class LinkingApiClient extends ApiClient {
 
   /// Keeps [picks] of the text of [source], just saved.
   Future<void> keep(MentionRef source, List<MentionPick> picks) async {
+    picked.saved(picks);
     final api = ApiMentions(this);
     PickedMention link(MentionPick p) => (label: p.label, target: p.target);
     final others = picks.where((p) => p.target != source);
@@ -322,7 +338,7 @@ class LinkingApiClient extends ApiClient {
     var kept = sure.isEmpty || await api.add(source, sure);
     for (final p in others.where((p) => !p.asPicked)) {
       // Its words were corrected, or taken out and no link is wanted.
-      kept = await api.add(source, [link(p)], ifTheyStand: true) && kept;
+      kept = await api.add(source, [link(p)], line: p._saved) && kept;
     }
     if (!kept) onFailed?.call();
   }

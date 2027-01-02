@@ -241,7 +241,7 @@ void main() {
         ..wrote(f, 'Kranówka');
       // Personal-agent is asked, and says no.
       expect(picked.take(['Kranówka']).single.asPicked, isFalse);
-      picked..add(f, 'Kran', _bigos, 'Kran');
+      picked.add(f, 'Kran', _bigos, 'Kran');
       expect(picked.take(['Kran']).single.target, _bigos);
       expect(picked.isEmpty, isTrue);
     });
@@ -265,6 +265,7 @@ void main() {
         data: {'description': 'Nowa\nLista\nKran do Kuchni\nkoniec'},
       );
       expect(server.sent.last, contains('"label":"Kuchnia"'));
+      expect(server.sent.last, contains('"in":"Kran do Kuchni"'));
       expect(failed, 0);
     });
 
@@ -277,6 +278,38 @@ void main() {
       expect(picked.take(['Kuchnia']), isEmpty);
       picked.wrote(item, '');
       expect(picked.take(['Kuchnia']), hasLength(1));
+    });
+
+    test('a field only shown, or saved and emptied, does not own a line', () {
+      final (_, _, picked) = _client();
+      final (step, item) = (field(), field());
+      picked
+        ..add(step, 'Kuchnia', _kitchen, 'Kuchnia')
+        ..shown(field(), 'Kuchnia')
+        ..add(item, 'Kuchnia', _bigos, 'Kuchnia');
+      final first = picked.take(['Kuchnia']);
+      expect(first.single.target, _bigos);
+      picked
+        ..saved(first)
+        ..wrote(item, '');
+      expect(picked.take(['Kuchnia']).single.target, _kitchen);
+    });
+
+    test('a message given back late keeps its links', () {
+      var now = DateTime(2027);
+      final (_, _, picked) = _client(now: () => now);
+      final chat = field();
+      picked
+        ..add(chat, 'Bigos', _bigos, 'o Bigos')
+        ..wrote(chat, '');
+      final sent = picked.take(['o Bigos']);
+      now = now.add(const Duration(minutes: 2));
+      picked
+        ..left(field())
+        ..wrote(chat, 'następna')
+        ..putBack(sent)
+        ..wrote(chat, 'o Bigos');
+      expect(picked.take(['o Bigos']), hasLength(1));
     });
 
     test('cut and undone it stays; written anew after a send it does not', () {
