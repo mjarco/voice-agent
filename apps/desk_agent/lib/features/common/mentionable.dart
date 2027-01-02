@@ -111,20 +111,8 @@ class _MentionableState extends ConsumerState<Mentionable> {
     });
   }
 
-  static List<MentionRef> _find(List<MentionRef> all, String query) {
-    if (query.trim().isEmpty) return all.take(_most).toList();
-    final found = <({MentionRef ref, int score, int order})>[];
-    for (final (i, r) in all.indexed) {
-      final s = fuzzyScore(query, r.name);
-      if (s != null) found.add((ref: r, score: s, order: i));
-    }
-    found.sort(
-      (a, b) => a.score != b.score
-          ? b.score.compareTo(a.score)
-          : a.order.compareTo(b.order),
-    );
-    return [for (final f in found.take(_most)) f.ref];
-  }
+  static List<MentionRef> _find(List<MentionRef> all, String query) =>
+      findBest(all, query, (r) => r.name).take(_most).toList();
 
   EditableTextState? _field() {
     EditableTextState? field;

@@ -4,8 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/conversation.dart';
 import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
 
+import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:desk_agent/core/mentions/mentions_provider.dart';
+import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';
 import 'package:desk_agent/app/command_palette.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -22,12 +27,16 @@ import 'keys.dart';
 
 /// The command palette, ⌘K (A32).
 
-Future<ProviderContainer> pumpApp(WidgetTester tester) async {
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  List<Override> more = const [],
+}) async {
   tester.view.physicalSize = const Size(1180, 760);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
+      ...more,
       mattersProvider.overrideWith(
         (ref) async => (
           proposed: const <MatterSummary>[],
@@ -242,5 +251,79 @@ void main() {
     await pumpApp(t);
     await palette(t, 'prezent');
     expect(shownLabels(t), ['Prezent dla mamy']);
+  });
+
+  group('what @ offers', () {
+    TreeFile file(String path) => (
+      path: path,
+      entry: FileEntry(name: baseTreeName(path), isDir: false),
+    );
+    final offers = [
+      mentionTargetsProvider.overrideWith(
+        (ref) async => const [
+          MentionRef(MentionRef.matter, 'm1', 'Remont łazienki'),
+          MentionRef(MentionRef.matter, 'm2', 'Kafelki'),
+          MentionRef(MentionRef.commitment, 'r1', 'Zamówić kafelki'),
+          MentionRef(MentionRef.recipe, 'om9', 'Leczo'),
+        ],
+      ),
+      matterFilesProvider.overrideWith(
+        (ref) async => [
+          file('matters/remont/Wycena kafelków.md'),
+          file('matters/remont/Plan.md'),
+        ],
+      ),
+    ];
+
+    testWidgets('everything is found by ⌘K too, each thing once', (t) async {
+      final container = await pumpApp(t, more: offers);
+      await palette(t, 'kafelk');
+      expect(shownLabels(t), [
+        'Kafelki — Remont łazienki',
+        'Zamówić kafelki',
+        'Wycena kafelków',
+      ]);
+      for (final o in container.read(mentionOffersProvider)!) {
+        await t.enterText(
+          find.byKey(const Key('command-palette-field')),
+          o.name,
+        );
+        await t.pumpAndSettle();
+        expect(
+          shownLabels(t).where((l) => l.startsWith(o.name)),
+          hasLength(1),
+          reason: o.name,
+        );
+      }
+    });
+
+    testWidgets('letters in order find it, as after @', (t) async {
+      await pumpApp(t, more: offers);
+      await palette(t, 'rmnt');
+      expect(shownLabels(t), contains('Remont łazienki'));
+    });
+
+    for (final (query, kind) in [
+      ('zamowic', RoutinePageRequest),
+      ('wycena', FilePageRequest),
+    ]) {
+      testWidgets('Enter opens it: $kind', (t) async {
+        final container = await pumpApp(t, more: offers);
+        final asked = <PageRequest?>[];
+        activeTabContainer(container).listen(
+          pageRequestProvider,
+          (_, r) => asked.add(r),
+        );
+        await palette(t, query);
+        await press(t, LogicalKeyboardKey.enter);
+        expect(asked.whereType<PageRequest>().single.runtimeType, kind);
+      });
+    }
+  });
+
+  test('scattered letters count only when no name holds the word', () {
+    expect(findBest(['karta na', 'kran'], 'kran', (s) => s), ['kran']);
+    expect(findBest(['karta na'], 'krna', (s) => s), ['karta na']);
+    expect(findBest(['b', 'a'], ' ', (s) => s), ['b', 'a']);
   });
 }
