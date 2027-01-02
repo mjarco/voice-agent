@@ -56,7 +56,8 @@ Future<bool> writeNeed(
   // Also after a refusal: what is shown may be out of date.
   container
     ..invalidate(needBoardProvider)
-    ..invalidate(needBackgroundProvider);
+    ..invalidate(needBackgroundProvider)
+    ..invalidate(homeThingsProvider);
   container.read(shoppingListChangesProvider.notifier).state++;
   return ok;
 }
@@ -309,10 +310,7 @@ class _NeedRowState extends State<NeedRow> {
   }
 
   Future<void> _life(NeedHome home) async {
-    final life = await showDialog<({int? days})>(
-      context: context,
-      builder: (_) => _LifeDialog(home: home),
-    );
+    final life = await askLife(context, home.thing, known: true, days: home.days);
     if (life == null || life.days == home.days || !mounted) return;
     await _write((port) => port.setLife(home.thing, days: life.days));
   }
@@ -516,20 +514,35 @@ class _NeedsBackgroundState extends ConsumerState<NeedsBackground> {
   }
 }
 
+/// Asks how long [thing] usually lasts; null when the owner left it, days null
+/// for good. [known] is whether [days] says anything yet.
+Future<({int? days})?> askLife(
+  BuildContext context,
+  String thing, {
+  required bool known,
+  int? days,
+}) => showDialog<({int? days})>(
+  context: context,
+  builder: (_) =>
+      _LifeDialog(thing: thing, days: days, lasting: known && days == null),
+);
+
 /// How long a thing usually lasts, in days or for good.
 class _LifeDialog extends StatefulWidget {
-  const _LifeDialog({required this.home});
+  const _LifeDialog({required this.thing, this.days, this.lasting = false});
 
-  final NeedHome home;
+  final String thing;
+  final int? days;
+  final bool lasting;
 
   @override
   State<_LifeDialog> createState() => _LifeDialogState();
 }
 
 class _LifeDialogState extends State<_LifeDialog> {
-  late bool _lasting = widget.home.days == null;
+  late bool _lasting = widget.lasting;
   late final _text = TextEditingController(
-    text: widget.home.days?.toString() ?? '',
+    text: widget.days?.toString() ?? '',
   );
 
   @override
@@ -549,7 +562,7 @@ class _LifeDialogState extends State<_LifeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Na ile starcza: ${widget.home.thing}'),
+    title: Text('Na ile starcza: ${widget.thing}'),
     scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/home_thing.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/needs_port.dart';
 import 'package:voice_agent/core/providers/pa_changes_provider.dart';
@@ -37,6 +38,21 @@ final needBackgroundProvider = FutureProvider.autoDispose<List<NeedBoard>>((
     return await port?.background() ?? const [];
   } on NeedsException catch (e) {
     if (e.unsupported) return const [];
+    rethrow;
+  }
+});
+
+/// What is believed to be at home, for the owner to check; null from an older
+/// personal-agent, which has no such list.
+final homeThingsProvider = FutureProvider.autoDispose<List<HomeThing>?>((
+  ref,
+) async {
+  final port = ref.watch(needsPortProvider);
+  rereadOnChange(ref, _areas);
+  try {
+    return await port?.homeThings();
+  } on NeedsException catch (e) {
+    if (e.unsupported) return null;
     rethrow;
   }
 });

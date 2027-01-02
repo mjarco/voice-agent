@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voice_agent/core/providers/needs_provider.dart';
 import 'package:voice_agent/core/providers/mentions_provider.dart';
 import 'package:pa_core/testing/fake_needs.dart';
+import 'package:pa_core/core/models/home_thing.dart';
 import 'package:pa_core/core/models/needs.dart';
+import 'package:pa_core/core/network/needs_port.dart';
 import 'package:pa_core/core/models/mention.dart';
 import 'package:go_router/go_router.dart';
 import 'package:voice_agent/core/providers/shopping_list_changes_provider.dart';
@@ -54,6 +56,155 @@ String _fieldText(WidgetTester tester) => tester
     .text;
 
 void main() {
+  List<HomeThing> home() => HomeThing.listFrom([
+    {
+      'thing': 'mleko 2%',
+      'answer': 'maybe',
+      'how': 'bought',
+      'since': '2026-12-28T12:00:00Z',
+      'lasting': false,
+      'days': 8,
+      'names': [
+        {'name': 'mleko'},
+      ],
+    },
+    {
+      'thing': 'wiertarka',
+      'answer': 'have',
+      'how': 'said',
+      'since': '2026-12-28T12:00:00Z',
+      'lasting': true,
+      'by_hand': true,
+    },
+    {
+      'thing': 'chleb',
+      'answer': 'gone',
+      'how': 'bought',
+      'since': '2026-12-20T12:00:00Z',
+      'lasting': false,
+      'days': 3,
+    },
+  ]);
+
+  Future<void> open(
+    WidgetTester t,
+    FakeNeeds needs, {
+    double width = 400,
+  }) async {
+    t.view.physicalSize = Size(width, 860);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final repo = FakeShoppingRepository();
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          shoppingRepositoryProvider.overrideWithValue(repo),
+          shoppingNotifierProvider.overrideWith(
+            (ref) => ShoppingNotifier(
+              repo,
+              FakeShoppingProposals(),
+              rereadDelay: Duration.zero,
+            ),
+          ),
+          needsPortProvider.overrideWithValue(needs),
+        ],
+        child: const MaterialApp(home: ShoppingScreen()),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('At home'));
+    await t.pumpAndSettle();
+  }
+
+
+  testWidgets('W domu: what is believed, and why', (t) async {
+    final needs = FakeNeeds()..things = home();
+    await open(t, needs);
+    expect(find.text('mleko 2%'), findsOneWidget);
+    expect(
+      find.text('kupione 28 grudnia · starcza na 8 dni, do 5 stycznia'),
+      findsOneWidget,
+    );
+    expect(find.text('to samo co: mleko'), findsOneWidget);
+    // What is gone is folded.
+    expect(find.text('chleb'), findsNothing);
+    final toggle = find.byKey(const Key('home-gone-toggle'));
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    expect(find.text('chleb'), findsOneWidget);
+  });
+
+  testWidgets('W domu: the owner answers', (t) async {
+    final needs = FakeNeeds()..things = home();
+    await open(t, needs);
+    await t.tap(find.byKey(const Key('home-have-mleko 2%')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('home-out-mleko 2%')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cofnij'));
+    await t.pumpAndSettle();
+    expect(needs.calls, ['have:mleko 2%', 'ranOut:mleko 2%', 'have:mleko 2%']);
+    needs.calls.clear();
+    Future<void> choose(String thing, String label) async {
+      final menu = find.byKey(Key('home-menu-$thing'));
+      await t.ensureVisible(menu);
+      await t.tap(menu);
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+
+    await choose('mleko 2%', '„mleko” to co innego');
+    await choose('wiertarka', 'Usuń z listy');
+    await choose('mleko 2%', 'Na ile starcza…');
+    await t.enterText(find.byKey(const Key('life-days')), '12');
+    await t.tap(find.byKey(const Key('life-save')));
+    await t.pumpAndSettle();
+    expect(needs.calls, [
+      'settle:mleko:mleko 2%:false',
+      'forget:wiertarka',
+      'life:mleko 2%:12',
+    ]);
+  });
+
+  testWidgets('W domu: one field finds and adds', (t) async {
+    final needs = FakeNeeds()..things = home();
+    await open(t, needs);
+    final field = find.byKey(const Key('home-text'));
+    FilledButton add() =>
+        t.widget<FilledButton>(find.byKey(const Key('home-add')));
+    await t.enterText(field, 'Chleb');
+    await t.pumpAndSettle();
+    expect(find.text('chleb'), findsOneWidget);
+    expect(find.text('wiertarka'), findsNothing);
+    expect(add().onPressed, isNull, reason: 'it is there already');
+    await t.enterText(field, 'rower');
+    await t.pumpAndSettle();
+    needs.failNext = NeedsException('nie teraz');
+    await t.tap(find.byKey(const Key('home-add')));
+    await t.pumpAndSettle();
+    expect(find.text('Nie zapisano: nie teraz'), findsOneWidget);
+    expect(t.widget<TextField>(field).controller!.text, 'rower');
+    await t.tap(find.byKey(const Key('home-add')));
+    await t.pumpAndSettle();
+    expect(needs.calls, ['have:rower', 'have:rower']);
+    expect(t.widget<TextField>(field).controller!.text, isEmpty);
+  });
+
+  testWidgets('W domu: fits with large text', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(t, FakeNeeds()..things = home(), width: 360);
+    expect(find.text('mleko 2%'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('W domu: an older personal-agent has no such list', (t) async {
+    await open(t, FakeNeeds()..error = NeedsException('404', unsupported: true));
+    expect(find.textContaining('jest starszy'), findsOneWidget);
+  });
+
   testWidgets('shows an item with its type labels', (tester) async {
     await _pump(tester, FakeShoppingRepository());
 

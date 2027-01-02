@@ -27,17 +27,9 @@ String daysPl(int n) => n == 1 ? '1 dzień' : '$n dni';
 
 /// "może masz: bateria umywalkowa, kupione 5 listopada".
 String homeLine(Need n, NeedHome h) {
-  final since = h.since;
-  final when = since == null ? null : '${since.day} ${_months[since.month - 1]}';
   final facts = [
     if (h.thing.toLowerCase() != n.text.toLowerCase()) h.thing,
-    if (when != null)
-      switch ((h.answer, h.said)) {
-        (HomeAnswer.gone, true) => 'ostatnio było $when',
-        (HomeAnswer.gone, false) => 'ostatnio kupione $when',
-        (_, true) => 'mówisz, że jest, od $when',
-        (_, false) => 'kupione $when',
-      },
+    ?sinceWords(h.answer, h.since, said: h.said),
     if (h.boughtFor case final what?) 'do: $what',
   ];
   final word = switch (h.answer) {
@@ -47,6 +39,22 @@ String homeLine(Need n, NeedHome h) {
   };
   return facts.isEmpty ? word : '$word: ${facts.join(', ')}';
 }
+
+/// "kupione 5 listopada", "mówisz, że jest, od 5 listopada"; null without a
+/// day.
+String? sinceWords(HomeAnswer? answer, DateTime? since, {required bool said}) {
+  if (since == null) return null;
+  final when = dayMonthPl(since);
+  return switch ((answer, said)) {
+    (HomeAnswer.gone, true) => 'ostatnio było $when',
+    (HomeAnswer.gone, false) => 'ostatnio kupione $when',
+    (_, true) => 'mówisz, że jest, od $when',
+    (_, false) => 'kupione $when',
+  };
+}
+
+/// "5 listopada".
+String dayMonthPl(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
 const _months = [
   'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', //

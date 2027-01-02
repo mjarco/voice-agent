@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/home_thing.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/needs_port.dart';
 
@@ -168,6 +169,21 @@ class FakeNeeds implements NeedsPort {
   @override
   Future<void> setLife(String thing, {required int? days}) async =>
       _write('life:$thing:${days ?? 'lasting'}');
+
+  /// What is at home; a write changes only [calls].
+  List<HomeThing> things = const [];
+
+  @override
+  Future<List<HomeThing>> homeThings() async {
+    if (error != null) throw error!;
+    return things;
+  }
+
+  @override
+  Future<void> have(String thing) async => _write('have:$thing');
+
+  @override
+  Future<void> forgetThing(String thing) async => _write('forget:$thing');
 
   static bool _waits(Need n) =>
       n.state == NeedState.proposed || n.place == NeedPlace.background;

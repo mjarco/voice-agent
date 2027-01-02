@@ -1,3 +1,4 @@
+import 'package:pa_core/core/models/home_thing.dart';
 import 'package:pa_core/core/models/needs.dart';
 
 /// The longest need personal-agent keeps, as a shopping item.
@@ -45,6 +46,15 @@ abstract class NeedsPort {
   /// thing lasts ([days] null: it does not get used up).
   Future<void> ranOut(String thing);
   Future<void> setLife(String thing, {required int? days});
+
+  /// Everything believed to be or to have been at home (ADR-CORE-171).
+  Future<List<HomeThing>> homeThings();
+
+  /// The owner has [thing], bought on the list or not.
+  Future<void> have(String thing);
+
+  /// Takes back a thing added by hand.
+  Future<void> forgetThing(String thing);
 }
 
 class NeedsException implements Exception {

@@ -18,6 +18,7 @@ import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/common/store_kinds.dart';
+import 'package:desk_agent/features/shopping/home_things.dart';
 import 'package:desk_agent/features/shopping/shopping_controller.dart';
 import 'package:desk_agent/features/shopping/shopping_providers.dart';
 import 'package:desk_agent/features/common/mentionable.dart';
@@ -58,6 +59,9 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
   final Set<String> _newTypes = {};
   final Set<String> _busyIds = {};
   bool _saving = false;
+
+  /// "W domu" is shown in place of the list.
+  bool _home = false;
 
   /// The chat box keeps its talk when the layout changes (A28 D8).
   final _chatKey = GlobalKey(debugLabel: 'shopping chat');
@@ -264,13 +268,13 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       newLabel: 'Do pola dodawania',
       onNew: _focus.requestFocus,
       onFocusField: _focus.requestFocus,
-      onRefresh: () => _controller.retry(),
+      onRefresh: _refresh,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeader(
             title: 'Zakupy',
-            onRefresh: () => _controller.retry(),
+            onRefresh: _refresh,
             busy: state is ShoppingLoading || (loaded?.reading ?? false),
           ),
           const Divider(height: 1),
@@ -283,7 +287,18 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                   recent:
                       box.maxWidth >= 900 && loaded?.view == ShoppingView.toBuy,
                 ),
-                child: Column(
+                child: _home
+                    ? HomeThingsView(
+                        focusNode: _focus,
+                        views: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _views(null),
+                          ),
+                        ),
+                      )
+                    : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _addField(loaded?.catalogue),
@@ -308,6 +323,39 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
       ),
     );
   }
+
+  void _refresh() {
+    if (_home) {
+      ref.invalidate(homeThingsProvider);
+    } else {
+      _controller.retry();
+    }
+  }
+
+  /// What the section shows; null is "W domu".
+  Widget _views(ShoppingView? shown) => SegmentedButton<ShoppingView?>(
+    showSelectedIcon: false,
+    segments: const [
+      ButtonSegment(
+        value: ShoppingView.toBuy,
+        label: Text('Do kupienia', key: Key('shopping-view-to-buy')),
+      ),
+      ButtonSegment(
+        value: ShoppingView.bought,
+        label: Text('Kupione', key: Key('shopping-view-bought')),
+      ),
+      ButtonSegment(
+        value: null,
+        label: Text('W domu', key: Key('shopping-view-home')),
+      ),
+    ],
+    selected: {shown},
+    onSelectionChanged: (s) {
+      final view = s.first;
+      setState(() => _home = view == null);
+      if (view != null) _controller.selectView(view);
+    },
+  );
 
   /// The chat box and, with [recent], what was bought last under it.
   Widget? _beside({required bool recent}) {
@@ -418,35 +466,7 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
     final filters = state.catalogue.storeTypes.where(
       (t) => !toBuy || t.count > 0 || t.id == state.filter,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SegmentedButton<ShoppingView>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: ShoppingView.toBuy,
-                    label: Text(
-                      'Do kupienia',
-                      key: Key('shopping-view-to-buy'),
-                    ),
-                  ),
-                  ButtonSegment(
-                    value: ShoppingView.bought,
-                    label: Text('Kupione', key: Key('shopping-view-bought')),
-                  ),
-                ],
-                selected: {state.view},
-                onSelectionChanged: (s) => _controller.selectView(s.first),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Wrap(
+    final chips = Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
@@ -470,9 +490,30 @@ class _ShoppingSectionState extends ConsumerState<_ShoppingSection> {
                         onSelected: (_) => _controller.selectFilter(type.id),
                       ),
                   ],
-                ),
-              ),
-            ],
+                );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final views = _views(state.view);
+              // Beside the views the chips need room of their own.
+              return box.maxWidth < MediaQuery.textScalerOf(context).scale(680)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [views, const SizedBox(height: 8), chips],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        views,
+                        const SizedBox(width: 16),
+                        Expanded(child: chips),
+                      ],
+                    );
+            },
           ),
         ),
         Expanded(child: _list(state)),

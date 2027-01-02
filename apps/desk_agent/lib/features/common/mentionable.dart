@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/mention.dart';
 
 import 'package:desk_agent/core/api_client_provider.dart';
-import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:pa_core/core/words/fuzzy_search.dart';
 import 'package:desk_agent/core/mentions/linking_api_client.dart';
 import 'package:pa_core/core/words/mention_words.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';

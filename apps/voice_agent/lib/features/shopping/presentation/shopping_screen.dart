@@ -10,6 +10,7 @@ import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
+import 'package:voice_agent/features/shopping/presentation/home_things.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_notifier.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
 import 'package:voice_agent/core/widgets/mention_text.dart';
@@ -43,6 +44,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   final Set<String> _busyIds = {};
   bool _saving = false;
 
+  /// "At home" is shown in place of the list.
+  bool _home = false;
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +71,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     if (types.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      setState(() => _home = false);
       ref.read(shoppingNotifierProvider.notifier).selectPlace(types);
     });
   }
@@ -183,7 +188,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
         title: const Text('Shopping'),
         actions: const [AppBarActions()],
       ),
-      body: Column(
+      body: _home
+          ? HomeThingsView(views: _views(null))
+          : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildForm(),
@@ -194,6 +201,27 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       ),
     );
   }
+
+  /// What the screen shows; null is "At home".
+  Widget _views(ShoppingView? shown) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+    // A glass segmented control (off-roadmap S3, the theme's).
+    child: SegmentedButton<ShoppingView?>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: ShoppingView.toBuy, label: Text('To buy')),
+        ButtonSegment(value: ShoppingView.bought, label: Text('Bought')),
+        ButtonSegment(value: null, label: Text('At home')),
+      ],
+      selected: {shown},
+      onSelectionChanged: (s) {
+        final view = s.first;
+        setState(() => _home = view == null);
+        if (view == null) return;
+        ref.read(shoppingNotifierProvider.notifier).selectView(view);
+      },
+    ),
+  );
 
   Widget _buildForm() {
     return Padding(
@@ -284,19 +312,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          // A glass segmented control (off-roadmap S3, the theme's).
-          child: SegmentedButton<ShoppingView>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: ShoppingView.toBuy, label: Text('To buy')),
-              ButtonSegment(value: ShoppingView.bought, label: Text('Bought')),
-            ],
-            selected: {state.view},
-            onSelectionChanged: (s) => notifier.selectView(s.first),
-          ),
-        ),
+        _views(state.view),
         _ChipRow(
           children: [
             ChoiceChip(

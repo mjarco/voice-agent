@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
-import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:pa_core/core/words/fuzzy_search.dart';
 import 'package:desk_agent/features/journal/link_picker.dart';
 
 TreeFile _f(String path, [int day = 1]) => (

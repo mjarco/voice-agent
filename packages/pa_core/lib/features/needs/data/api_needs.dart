@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:pa_core/core/models/home_thing.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/core/network/needs_port.dart';
@@ -90,6 +91,22 @@ class ApiNeeds implements NeedsPort {
       '/home/things',
       data: {'thing': thing, if (days == null) 'lasting': true else 'days': days},
     ),
+  );
+
+  @override
+  Future<List<HomeThing>> homeThings() async {
+    final data = _data(await _api.get('/home/things'));
+    if (data is! List) throw NeedsException('Niezrozumiała odpowiedź');
+    return HomeThing.listFrom(data);
+  }
+
+  @override
+  Future<void> have(String thing) async =>
+      _data(await _api.postJson('/home/things', data: {'thing': thing}));
+
+  @override
+  Future<void> forgetThing(String thing) async => _data(
+    await _api.delete('/home/things?thing=${Uri.encodeQueryComponent(thing)}'),
   );
 
   NeedBoard _board(ApiResult result) => _parse(_data(result));

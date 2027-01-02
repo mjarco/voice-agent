@@ -105,6 +105,26 @@ void main() {
     ]);
   });
 
+  test('the list of what is at home and its writes', () async {
+    final client = _Client(
+      const ApiSuccess(
+        body: '{"data":[{"thing":"kabel","answer":"unread","how":"bought",'
+            '"since":"2027-01-01T10:00:00Z"}]}',
+      ),
+    );
+    final api = ApiNeeds(client);
+    final kabel = (await api.homeThings()).single;
+    expect((kabel.name, kabel.home, kabel.byHand), ('kabel', null, false));
+    await api.have('rower');
+    expect(client.sent, {'thing': 'rower'});
+    await api.forgetThing('mleko 2%&co');
+    expect(client.calls, [
+      'GET /home/things',
+      'POST /home/things',
+      'DELETE /home/things?thing=mleko+2%25%26co',
+    ]);
+  });
+
   Matcher throwsNeeds({required bool unsupported}) => throwsA(
     isA<NeedsException>().having(
       (e) => e.unsupported,
