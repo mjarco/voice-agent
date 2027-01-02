@@ -27,6 +27,35 @@ int? fuzzyScore(String query, String text) {
   return score;
 }
 
+/// [all] that answer [query] by [name], the best first and equals in their
+/// order; all of them while nothing is typed. Names that hold the words only
+/// as scattered letters count when no name holds them whole. The one search
+/// of ⌘K and of @.
+List<T> findBest<T>(Iterable<T> all, String query, String Function(T) name) {
+  final words = foldForSearch(query).split(RegExp(r'\s+'))
+    ..removeWhere((w) => w.isEmpty);
+  if (words.isEmpty) return [...all];
+  final whole = <({T thing, int score, int order})>[];
+  final loose = <({T thing, int score, int order})>[];
+  for (final (i, thing) in all.indexed) {
+    final text = name(thing);
+    final score = fuzzyScore(query, text);
+    if (score == null) continue;
+    (words.every(foldForSearch(text).contains) ? whole : loose).add((
+      thing: thing,
+      score: score,
+      order: i,
+    ));
+  }
+  final found = whole.isNotEmpty ? whole : loose;
+  found.sort(
+    (a, b) => a.score != b.score
+        ? b.score.compareTo(a.score)
+        : a.order.compareTo(b.order),
+  );
+  return [for (final f in found) f.thing];
+}
+
 final _wordChar = RegExp('[a-z0-9]');
 
 int? _wordScore(String w, String t) {

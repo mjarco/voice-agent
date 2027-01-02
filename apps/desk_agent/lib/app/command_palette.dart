@@ -4,10 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:pa_core/core/models/matter.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:pa_core/features/files/domain/files_repository.dart';
+
 import 'package:desk_agent/app/desk_keys.dart' show openSettings;
 import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
 import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
@@ -26,8 +31,8 @@ class PaletteEntry {
 
   final String label;
 
-  /// "Tutaj", "Sekcja", "Sprawa", "Przepis", "Ulubione", "Rozmowa"; its key
-  /// may follow ("Tutaj · ⌘N").
+  /// "Tutaj", "Sekcja", "Sprawa", "Zadanie", "Przepis", "Ulubione",
+  /// "Rozmowa", "Plik"; its key may follow ("Tutaj · ⌘N").
   final String kind;
 
   /// Under the label; it is not searched.
@@ -39,22 +44,9 @@ class PaletteEntry {
   final VoidCallback run;
 }
 
-/// The entries whose label holds every word of [query], those starting
-/// with it first; the order of [all] is kept otherwise.
-List<PaletteEntry> filterPalette(List<PaletteEntry> all, String query) {
-  final words = foldForSearch(query).split(RegExp(r'\s+'))
-    ..removeWhere((w) => w.isEmpty);
-  if (words.isEmpty) return all;
-  final hits = [
-    for (final e in all)
-      if (words.every(foldForSearch(e.label).contains)) e,
-  ];
-  final first = words.first;
-  return [
-    ...hits.where((e) => foldForSearch(e.label).startsWith(first)),
-    ...hits.where((e) => !foldForSearch(e.label).startsWith(first)),
-  ];
-}
+/// The entries that answer [query], found as @ finds its things.
+List<PaletteEntry> filterPalette(List<PaletteEntry> all, String query) =>
+    findBest(all, query, (e) => e.label);
 
 /// [entries] with those of a group together, the groups by their first hit,
 /// so the best one stays first.
@@ -88,6 +80,12 @@ List<PaletteEntry> groupPalette(List<PaletteEntry> entries) {
         title: 'Sprawy',
         kind: 'errand',
         icon: Icons.topic_outlined,
+      ),
+      'Zadanie' => (title: 'Zadania', kind: '', icon: Icons.task_alt),
+      'Plik' => (
+        title: 'Pliki',
+        kind: '',
+        icon: Icons.description_outlined,
       ),
       'Przepis' => (
         title: 'Przepisy',
@@ -159,8 +157,8 @@ List<PaletteEntry> pageActions(Route<Object?>? route) {
   return out;
 }
 
-/// ⌘K (A32): one field over the view's actions, the sections, the matters,
-/// the recipes and the conversations; typing narrows, ↑ ↓ move the
+/// ⌘K (A32): one field over the view's actions, the sections, the
+/// conversations and everything @ links to (matters, tasks, recipes, files); typing narrows, ↑ ↓ move the
 /// highlight, Enter does the highlighted one, Esc closes. [here] are the
 /// view's own actions, gathered before the palette covers it.
 void showCommandPalette(WidgetRef ref, {List<PaletteEntry> here = const []}) {
@@ -200,27 +198,57 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   /// already; one not read yet fills in when it comes.
   List<PaletteEntry> _all() {
     void open(PageRequest request) => requestPage(ref, request);
-    final matters = ref.watch(mattersProvider).valueOrNull;
-    final recipes = ref.watch(ownMealsProvider).valueOrNull ?? const [];
+    final read = ref.watch(mattersProvider).valueOrNull;
+    final known = {
+      for (final m in [...?read?.proposed, ...?read?.matters]) m.id: m,
+    };
+    final own = ref.watch(ownMealsProvider).valueOrNull ?? const [];
+    // What @ offers, and what only ⌘K has: proposed and closed matters.
+    final offers = ref.watch(mentionOffersProvider) ?? const <MentionRef>[];
+    Iterable<MentionRef> offered(String kind) =>
+        offers.where((t) => t.kind == kind);
+    MentionRef ofMatter(MatterSummary m) =>
+        MentionRef(MentionRef.matter, m.id, m.title);
+    // Each thing once: the same id is the same thing.
+    final matters = {
+      ...?read?.proposed.map(ofMatter),
+      ...offered(MentionRef.matter),
+      ...?read?.matters.map(ofMatter),
+    };
+    final recipes = {
+      ...offered(MentionRef.recipe),
+      for (final r in own) MentionRef(MentionRef.recipe, r.id, r.name),
+    };
     final talks = ref.watch(conversationsProvider).valueOrNull ?? const [];
     final favourites = ref.watch(fileFavouritesProvider);
+    final starred = {
+      for (final f in favourites)
+        if (!f.isDir) f.path,
+    };
     return [
       ...widget.here,
       for (final s in DeskSection.values)
         PaletteEntry(s.label, 'Sekcja', () => selectSection(ref, s)),
       PaletteEntry('Ustawienia', 'Sekcja', () => openSettings(ref)),
-      if (matters != null)
-        for (final m in [...matters.proposed, ...matters.matters])
-          PaletteEntry(
-            m.path.isEmpty
-                ? m.title
-                : '${m.title} — ${m.path.map((p) => p.title).join(' › ')}',
-            'Sprawa',
-            () => open(MatterPageRequest(m.id)),
-            line: m.waitingFor.isEmpty ? '' : 'czeka na: ${m.waitingFor}',
-          ),
-      for (final r in recipes)
-        PaletteEntry(r.name, 'Przepis', () {
+      for (final t in matters)
+        PaletteEntry(
+          switch (known[t.id]?.path) {
+            null || [] => t.name,
+            final path =>
+              '${t.name} — ${path.map((p) => p.title).join(' › ')}',
+          },
+          'Sprawa',
+          () => openMention(ref, t),
+          line: switch (known[t.id]?.waitingFor) {
+            null || '' => '',
+            final who => 'czeka na: $who',
+          },
+        ),
+      for (final t in offered(MentionRef.commitment))
+        PaletteEntry(t.name, 'Zadanie', () => openMention(ref, t)),
+      for (final t in recipes)
+        PaletteEntry(t.name, 'Przepis', () {
+          final initial = own.where((r) => r.id == t.id).firstOrNull;
           // In Jedzenie, where the recipes live: Back leads to Jedzenie,
           // not to the section the palette was opened over.
           final navigators = ref.read(sectionNavigatorKeysProvider);
@@ -228,8 +256,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             navigators[DeskSection.jedzenie]?.currentState?.push(
               deskPageRoute<void>(
-                RecipePageRequest(r.id, initial: r),
-                (_) => RecipeScreen(id: r.id, initial: r),
+                RecipePageRequest(t.id, initial: initial),
+                (_) => RecipeScreen(id: t.id, initial: initial),
               ),
             );
           });
@@ -249,6 +277,14 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           () => open(ConversationPageRequest(c)),
           line: _day((c.lastEventAt ?? c.createdAt).toLocal()),
         ),
+      for (final t in offered(MentionRef.file))
+        if (!starred.contains(t.id))
+          PaletteEntry(
+            t.name,
+            'Plik',
+            () => openMention(ref, t),
+            line: '/${parentTreePath(t.id)}',
+          ),
     ];
   }
 
@@ -322,7 +358,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                   autofocus: true,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Sekcja, akcja, sprawa, przepis, rozmowa…',
+                    hintText: 'Sekcja, akcja, sprawa, zadanie, przepis, plik…',
                   ),
                   onChanged: (q) => setState(() {
                     _query = q;
