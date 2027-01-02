@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/not_done.dart';
 import 'package:desk_agent/core/shortcuts/page_keys.dart' show SubmitScope;
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/nature.dart';
 import 'package:pa_core/core/models/not_done.dart';
@@ -858,7 +860,7 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
     ],
   ];
 
-  /// What it needs (N2); PA's own triage needs nothing.
+  /// What it needs (N2), PA's own triage nothing; then its links (N5).
   List<Widget> _needs(Routine r) => [
     if (!r.isTriage)
       NeedsPart(
@@ -869,6 +871,11 @@ class RoutineEditorState extends ConsumerState<RoutineEditor> {
         wrap: (part) =>
             Padding(padding: const EdgeInsets.only(top: 16), child: part),
       ),
+    LinksPart(
+      thing: MentionRef(MentionRef.commitment, r.id),
+      wrap: (part) =>
+          Padding(padding: const EdgeInsets.only(top: 16), child: part),
+    ),
   ];
 
   Widget _history(_Detail d) {

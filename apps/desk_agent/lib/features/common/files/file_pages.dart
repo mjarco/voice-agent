@@ -10,6 +10,7 @@ import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
+import 'package:desk_agent/core/mentions/mention_words.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
@@ -22,6 +23,7 @@ import 'package:desk_agent/features/common/files/tree_markdown.dart';
 import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 // ── Opening ────────────────────────────────────────────────────────────────
 
@@ -1127,7 +1129,10 @@ class _FilePageState extends ConsumerState<FilePage> {
     }
     final editor = Padding(
       padding: const EdgeInsets.all(16),
-      child: TextField(
+      child: Mentionable(
+        controller: _text,
+        insert: (t) => mentionInFile(_path, t),
+        child: TextField(
         key: const Key('file-editor'),
         controller: _text,
         autofocus: true,
@@ -1139,7 +1144,7 @@ class _FilePageState extends ConsumerState<FilePage> {
           border: OutlineInputBorder(),
           hintText: 'Markdown…',
         ),
-      ),
+      ),),
     );
     final view = ListView(
       key: const Key('file-preview'),

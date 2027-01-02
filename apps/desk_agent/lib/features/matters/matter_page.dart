@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/models/routine.dart';
 import 'package:pa_core/features/chat_settings/domain/chat_settings_repository.dart';
@@ -15,6 +16,7 @@ import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:pa_core/features/matters/domain/matters_repository.dart';
 
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/needs.dart';
 import 'package:desk_agent/features/common/row_clicks.dart';
 import 'package:desk_agent/features/common/not_done.dart';
@@ -613,6 +615,16 @@ class _MatterPageState extends ConsumerState<MatterPage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
               child: part,
+            ),
+          ),
+        ),
+        LinksPart(
+          thing: MentionRef(MentionRef.matter, _id),
+          wrap: (part) => Card(
+            margin: const EdgeInsets.only(bottom: 16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: SizedBox(width: double.infinity, child: part),
             ),
           ),
         ),
@@ -1707,7 +1719,10 @@ class _MatterPageState extends ConsumerState<MatterPage> {
       key: Key('matter-story-${e?.id ?? 'line-$position'}'),
       dense: true,
       leading: _day(s),
-      title: Text(s.text),
+      title: MentionText(
+        s.text,
+        source: MentionRef(MentionRef.matter, _id),
+      ),
       trailing: e != null && e.removable && e.kind == MatterEntryKind.note
           ? IconButton(
               key: Key('matter-entry-delete-${e.id}'),

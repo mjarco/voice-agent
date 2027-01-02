@@ -6,6 +6,7 @@ import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
 import 'package:desk_agent/features/diet/diet_providers.dart';
 import 'package:desk_agent/core/text_limit.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 import 'package:pa_core/core/models/field_limits.dart';
 import 'package:flutter/services.dart';
 
@@ -284,7 +285,9 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
                   children: [
                     Expanded(
                       flex: 2,
-                      child: TextField(
+                      child: Mentionable(
+                        controller: _ings[i].item,
+                        child: TextField(
                         key: Key('recipe-ing-item-$i'),
                         maxLength: PaLimits.dietIngredient,
                         maxLengthEnforcement: MaxLengthEnforcement.none,
@@ -292,7 +295,7 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
                         buildCounter: nearLimitCounter,
                         controller: _ings[i].item,
                         decoration: const InputDecoration(hintText: 'składnik'),
-                      ),
+                      ),),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -322,7 +325,9 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              TextField(
+              Mentionable(
+                controller: _steps,
+                child: TextField(
                 key: const Key('recipe-steps'),
                 controller: _steps,
                 minLines: 5,
@@ -334,7 +339,7 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
                   border: OutlineInputBorder(),
                   alignLabelWithHint: true,
                 ),
-              ),
+              ),),
             ],
           ),
         ),

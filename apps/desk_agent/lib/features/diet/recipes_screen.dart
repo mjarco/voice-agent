@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/chat_panel.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/recipe_filter.dart';
 
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/diet/diet_days.dart';
 import 'package:desk_agent/features/diet/diet_providers.dart';
@@ -393,12 +395,17 @@ class RecipeScreen extends ConsumerWidget {
                 ],
               ),
             ),
+          LinksPart(
+            thing: MentionRef(MentionRef.recipe, id),
+            wrap: (part) =>
+                Padding(padding: const EdgeInsets.only(top: 20), child: part),
+          ),
           const SizedBox(height: 20),
           Text('Składniki', style: theme.textTheme.titleSmall),
           for (final i in meal.ingredients)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('• ${i.label}'),
+              child: MentionText('• ${i.label}', source: MentionRef(MentionRef.recipe, id)),
             ),
           const SizedBox(height: 20),
           Text('Przygotowanie', style: theme.textTheme.titleSmall),
@@ -415,7 +422,7 @@ class RecipeScreen extends ConsumerWidget {
                 children: [
                   SizedBox(width: 24, child: Text('${i + 1}.')),
                   Expanded(
-                    child: Text(meal.steps[i]
+                    child: MentionText(source: MentionRef(MentionRef.recipe, id), meal.steps[i]
                         .split('\n')
                         .asMap()
                         .entries

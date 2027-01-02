@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
+import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 
 /// A markdown file of the owner's tree, rendered (F5): a relative link opens
@@ -50,6 +51,10 @@ class TreeMarkdown extends ConsumerWidget {
       ),
       onTapLink: (_, href, _) {
         if (href == null) return;
+        if (mentionOfHref(href) case final thing?) {
+          openMention(ref, thing);
+          return;
+        }
         final target = resolveTreeLink(path, href);
         if (target != null) {
           onOpenPath(target);

@@ -5,10 +5,13 @@ import 'package:flutter/widgets.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/agent_action.dart';
 import 'package:pa_core/core/models/conversation.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/subject/utterance_subject.dart';
 import 'package:pa_core/features/chat/domain/chat_repository.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:desk_agent/core/api_client_provider.dart';
+import 'package:desk_agent/core/mentions/linking_api_client.dart';
 import 'package:desk_agent/core/stopped_turn.dart';
 import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
@@ -55,7 +58,11 @@ class ChatSendError extends ChatSendState {
 /// conversation may not exist yet — the first turn of a new session creates
 /// it, and the result names it ([conversationId]).
 class ConversationChatController extends StateNotifier<ChatSendState> {
-  ConversationChatController(this._repository, {required this.onAnswered})
+  ConversationChatController(
+    this._repository, {
+    required this.onAnswered,
+    this.onSaved,
+  })
       : super(const ChatIdle());
 
   final ChatRepository _repository;
@@ -63,6 +70,9 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
   /// Called once a result lands, with the conversation PA answered in (null
   /// when the frame does not name it), so the caller can re-fetch the turns.
   final void Function(String? conversationId) onAnswered;
+
+  /// The owner's message is kept in the conversation: its links may be too.
+  final void Function(String conversationId, String content)? onSaved;
 
   /// The turn last sent; its stream may still run.
   ChatTurn? _turn;
@@ -170,7 +180,10 @@ class ConversationChatController extends StateNotifier<ChatSendState> {
             answered = true;
             _keepActions(event.data);
             final id = _conversationIdOf(event.data);
-            if (id != null) conversationId = id;
+            if (id != null) {
+              conversationId = id;
+              onSaved?.call(id, content);
+            }
             onAnswered(id);
             if (mounted) state = const ChatIdle();
           case 'error':
@@ -279,6 +292,12 @@ final conversationChatControllerProvider = StateNotifierProvider.autoDispose
     .family<ConversationChatController, ChatSendState, String>((ref, key) {
   final controller = ConversationChatController(
     ref.watch(chatRepositoryProvider),
+    onSaved: (id, content) {
+      final api = ref.read(apiClientProvider);
+      if (api is LinkingApiClient) {
+        api.keep(MentionRef(MentionRef.conversation, id), [content]);
+      }
+    },
     onAnswered: (id) {
       final conversation = id ?? key;
       ref.invalidate(conversationEventsProvider(conversation));

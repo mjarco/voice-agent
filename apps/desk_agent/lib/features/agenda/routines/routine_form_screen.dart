@@ -20,6 +20,7 @@ import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/diet/meal_dialogs.dart';
 import 'package:desk_agent/core/nature/nature_providers.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// The form of a new routine or task (A10): every field of the phone's and
 /// the web's form — name; description; recurring / once / some day; the
@@ -375,23 +376,26 @@ class _RoutineFormScreenState extends ConsumerState<RoutineFormScreen> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
-                  key: Key('routine-step-$i'),
+                child: Mentionable(
                   controller: _draft.steps[i].text,
-                  focusNode: _draft.steps[i].focus,
-                  // Enter keeps the cursor for [_nextStep].
-                  onEditingComplete: () {},
-                  onSubmitted: (_) => _nextStep(i),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    hintText: 'Krok ${i + 1}',
-                    helperText: _draft.steps[i].recipeLine,
+                  child: TextField(
+                    key: Key('routine-step-$i'),
+                    controller: _draft.steps[i].text,
+                    focusNode: _draft.steps[i].focus,
+                    // Enter keeps the cursor for [_nextStep].
+                    onEditingComplete: () {},
+                    onSubmitted: (_) => _nextStep(i),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                      hintText: 'Krok ${i + 1}',
+                      helperText: _draft.steps[i].recipeLine,
+                    ),
+                    // The recipe a text names goes when the text does.
+                    onChanged: _draft.steps[i].named == null
+                        ? null
+                        : (_) => setState(() {}),
                   ),
-                  // The recipe a text names goes when the text does.
-                  onChanged: _draft.steps[i].named == null
-                      ? null
-                      : (_) => setState(() {}),
                 ),
               ),
               if (_draft.steps[i].recipeId == null)

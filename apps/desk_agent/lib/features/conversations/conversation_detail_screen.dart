@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/opened.dart';
 import 'package:pa_core/core/openings/opening_watch.dart';
 import 'package:pa_core/core/models/agent_action.dart';
@@ -19,6 +20,7 @@ import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/pin_writer_provider.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';
 import 'package:desk_agent/features/common/meal_action_card.dart';
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/common/section_view.dart';
 import 'package:desk_agent/features/common/shopping_proposal_card.dart';
@@ -28,6 +30,7 @@ import 'package:desk_agent/features/conversations/conversation_draft.dart';
 import 'package:desk_agent/features/conversations/conversation_proposals_controller.dart';
 import 'package:desk_agent/features/conversations/conversations_providers.dart';
 import 'package:desk_agent/features/conversations/pin_message_dialog.dart';
+import 'package:desk_agent/features/common/mentionable.dart';
 
 /// The turns of one conversation, read from personal-agent, with a compose bar
 /// to continue it: the message streams to the agent and the reply lands as a
@@ -790,6 +793,7 @@ class _Turns extends StatelessWidget {
           _Bubble(
             mine: t.role == EventRole.user,
             text: t.content,
+            conversationId: t.conversationId,
             time: _time(t.occurredAt ?? t.receivedAt),
             copyKey: Key('copy-message-${t.eventId}'),
             pin: t.role == EventRole.agent && onPin != null
@@ -869,7 +873,11 @@ class _Bubble extends StatelessWidget {
     this.faded = false,
     this.pin,
     this.copyKey,
+    this.conversationId,
   });
+
+  /// Of the message, whose words may be links (N5).
+  final String? conversationId;
 
   /// The copy button's key, for tests and the a11y tree.
   final Key? copyKey;
@@ -918,7 +926,18 @@ class _Bubble extends StatelessWidget {
               // The mouse selects the message's text; the agent's renders
               // as markdown (A18 D2).
               SelectionArea(
-                child: MessageText(text: text, markdown: !mine, color: onColor),
+                child: mine && conversationId != null
+                    ? MentionText(
+                        text,
+                        source: MentionRef(
+                          MentionRef.conversation,
+                          conversationId!,
+                        ),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: onColor,
+                        ),
+                      )
+                    : MessageText(text: text, markdown: !mine, color: onColor),
               ),
               if (time != null)
                 // The time, then copy (A18 D3) and the agent's pin.
@@ -1050,7 +1069,9 @@ class _Composer extends StatelessWidget {
                         ? KeyEventResult.handled
                         : KeyEventResult.ignored;
                   },
-                  child: TextField(
+                  child: Mentionable(
+                    controller: controller,
+                    child: TextField(
                   key: const Key('conversation-input'),
                   controller: controller,
                   focusNode: focus,
@@ -1066,7 +1087,7 @@ class _Composer extends StatelessWidget {
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
-                ),
+                ),),
                 ),
               ),
             ),

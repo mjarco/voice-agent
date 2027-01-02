@@ -32,6 +32,7 @@ import 'package:desk_agent/core/shortcuts/desk_shortcuts.dart';
 import 'package:desk_agent/core/tabs/saved_tabs.dart';
 import 'package:desk_agent/core/text_size.dart';
 import 'package:desk_agent/features/agenda/agenda_screen.dart';
+import 'package:desk_agent/features/common/mention_text.dart';
 import 'package:desk_agent/features/conversations/conversation_detail_screen.dart';
 import 'package:desk_agent/features/conversations/conversations_screen.dart';
 import 'package:desk_agent/features/diet/diet_screen.dart';
@@ -275,6 +276,7 @@ class HomeShell extends ConsumerWidget {
     // Taken from the container, not the widget's ref: the microtask may
     // run after the shell is gone (A24 D7).
     final container = ProviderScope.containerOf(context, listen: false);
+    listenForLostMentions(ref, context);
     ref.listen<PageRequest?>(pageRequestProvider, (_, request) {
       if (request == null) return;
       _openRequested(ref, request);
