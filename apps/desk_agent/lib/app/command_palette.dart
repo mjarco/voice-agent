@@ -11,7 +11,7 @@ import 'package:pa_core/features/files/domain/files_repository.dart';
 import 'package:desk_agent/app/desk_keys.dart' show openSettings;
 import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/file_favourites.dart';
-import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:pa_core/core/words/fuzzy_search.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/page_request.dart';

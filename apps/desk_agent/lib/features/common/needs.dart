@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/needs_port.dart';
+import 'package:pa_core/core/words/need_words.dart';
 
-import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/needs_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 
@@ -159,21 +159,17 @@ class _NeedsPartState extends ConsumerState<NeedsPart> {
   Widget _framed(Widget part) => widget.wrap?.call(part) ?? part;
 }
 
-/// What a board says in one line; null when it says nothing yet.
-String? needsLine(NeedBoard b) {
-  if (b.ready) return 'masz już wszystko';
-  final parts = [
-    if (b.missing > 0) 'do kupienia ${b.missing}',
-    if (b.waiting > 0) 'do odpowiedzi ${b.waiting}',
-  ];
-  return parts.isEmpty ? null : parts.join(', ');
-}
-
 /// Writes through personal-agent's needs and reads the boards again; false,
 /// said on the screen, when it was refused. The page may close meanwhile.
 Future<bool> writeNeed(
   BuildContext context,
   NeedKey key,
+  Future<void> Function(NeedsPort port) write,
+) => writeHome(context, write);
+
+/// As [writeNeed], about a thing at home.
+Future<bool> writeHome(
+  BuildContext context,
   Future<void> Function(NeedsPort port) write,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -189,7 +185,8 @@ Future<bool> writeNeed(
   container
     // What is at home shows on every board.
     ..invalidate(needBoardProvider)
-    ..invalidate(needBackgroundProvider);
+    ..invalidate(needBackgroundProvider)
+    ..invalidate(homeThingsProvider);
   return ok;
 }
 
@@ -335,7 +332,7 @@ class _NeedRowState extends State<NeedRow> {
           child: Text(
             home.days == null
                 ? 'Nie zużywa się. Zmień…'
-                : 'Starcza na ${_days(home.days!)}. Zmień…',
+                : 'Starcza na ${daysPl(home.days!)}. Zmień…',
           ),
         ),
       ],
@@ -350,10 +347,7 @@ class _NeedRowState extends State<NeedRow> {
   }
 
   Future<void> _life(NeedHome home) async {
-    final life = await showDialog<({int? days})>(
-      context: context,
-      builder: (_) => _LifeDialog(home: home),
-    );
+    final life = await askLife(context, home.thing, known: true, days: home.days);
     if (life == null || life.days == home.days || !mounted) return;
     await _write((port) => port.setLife(home.thing, days: life.days));
   }
@@ -458,45 +452,35 @@ class _NeedRowState extends State<NeedRow> {
   }
 }
 
-String _days(int n) => n == 1 ? '1 dzień' : '$n dni';
-
-/// "może masz: bateria umywalkowa, kupione 5 listopada".
-String homeLine(Need n, NeedHome h) {
-  final since = h.since;
-  final when = since == null ? null : dayMonth(since);
-  final facts = [
-    if (h.thing.toLowerCase() != n.text.toLowerCase()) h.thing,
-    if (when != null)
-      switch ((h.answer, h.said)) {
-        (HomeAnswer.gone, true) => 'ostatnio było $when',
-        (HomeAnswer.gone, false) => 'ostatnio kupione $when',
-        (_, true) => 'mówisz, że jest, od $when',
-        (_, false) => 'kupione $when',
-      },
-    if (h.boughtFor case final what?) 'do: $what',
-  ];
-  final word = switch (h.answer) {
-    HomeAnswer.have => 'masz',
-    HomeAnswer.maybe => 'może masz',
-    HomeAnswer.gone => 'brak',
-  };
-  return facts.isEmpty ? word : '$word: ${facts.join(', ')}';
-}
+/// Asks how long [thing] usually lasts; null when the owner left it, days null
+/// for good. [known] is whether [days] says anything yet.
+Future<({int? days})?> askLife(
+  BuildContext context,
+  String thing, {
+  required bool known,
+  int? days,
+}) => showDialog<({int? days})>(
+  context: context,
+  builder: (_) =>
+      _LifeDialog(thing: thing, days: days, lasting: known && days == null),
+);
 
 /// How long a thing usually lasts, in days or for good.
 class _LifeDialog extends StatefulWidget {
-  const _LifeDialog({required this.home});
+  const _LifeDialog({required this.thing, this.days, this.lasting = false});
 
-  final NeedHome home;
+  final String thing;
+  final int? days;
+  final bool lasting;
 
   @override
   State<_LifeDialog> createState() => _LifeDialogState();
 }
 
 class _LifeDialogState extends State<_LifeDialog> {
-  late bool _lasting = widget.home.days == null;
+  late bool _lasting = widget.lasting;
   late final _text = TextEditingController(
-    text: widget.home.days?.toString() ?? '',
+    text: widget.days?.toString() ?? '',
   );
 
   @override
@@ -516,7 +500,7 @@ class _LifeDialogState extends State<_LifeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Na ile starcza: ${widget.home.thing}'),
+    title: Text('Na ile starcza: ${widget.thing}'),
     content: SizedBox(
       width: 420,
       child: Column(
@@ -631,12 +615,7 @@ class NeedSubjectLink extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final day = subject.day;
-    final name = [
-      subject.name.isEmpty ? 'bez nazwy' : subject.name,
-      if (day != null && day.length == 10)
-        '(${day.substring(8)}.${day.substring(5, 7)})',
-    ].join(' ');
+    final name = needSubjectName(subject);
     return Tooltip(
       message: switch (subject.kind) {
         NeedSubjectKind.commitment => 'Otwórz zadanie',

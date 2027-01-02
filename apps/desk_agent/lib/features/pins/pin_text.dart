@@ -6,7 +6,7 @@ import 'package:pa_core/core/models/pin.dart';
 import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 
-import 'package:desk_agent/core/mentions/mention_words.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/features/common/message_text.dart';
 import 'package:desk_agent/features/pins/pins_providers.dart';

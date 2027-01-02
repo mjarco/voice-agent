@@ -10,6 +10,8 @@ import 'package:voice_agent/features/files/data/file_picking.dart';
 import 'package:voice_agent/features/files/presentation/file_actions.dart';
 import 'package:voice_agent/features/files/presentation/files_providers.dart';
 import 'package:voice_agent/features/files/presentation/tree_markdown.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
 
 /// Opens a path of the tree: a folder as a list, markdown and images in the
 /// app, anything else in another app of the phone. Pushed over the whole app
@@ -453,7 +455,7 @@ class _FileScreenState extends ConsumerState<FileScreen> {
         ),
       );
     }
-    Widget rendered(String text) => ListView(
+    Widget rendered(String text, {bool links = false}) => ListView(
       key: const Key('file-preview'),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
       children: [
@@ -463,9 +465,14 @@ class _FileScreenState extends ConsumerState<FileScreen> {
           text: text,
           onOpenPath: (p) => openTreePath(context, ref, p),
         ),
+        if (links)
+          LinksPart(
+            thing: MentionRef(MentionRef.file, _path),
+            padding: const EdgeInsets.only(top: 24),
+          ),
       ],
     );
-    if (!_editing) return rendered(_saved);
+    if (!_editing) return rendered(_saved, links: true);
     return Column(
       children: [
         Padding(

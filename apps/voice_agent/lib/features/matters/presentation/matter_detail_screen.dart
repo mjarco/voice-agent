@@ -21,6 +21,12 @@ import 'package:voice_agent/features/matters/presentation/matter_dialogs.dart';
 import 'package:voice_agent/features/matters/presentation/matter_tasks_notifier.dart';
 import 'package:voice_agent/features/matters/presentation/matter_tree.dart';
 import 'package:voice_agent/features/matters/presentation/matters_providers.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
+import 'package:pa_core/core/models/needs.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
 
 /// One matter as a place to act from (04 of the discussion
 /// 2026-11-va-meals-dashboard): its state in a sentence, its agenda of tasks
@@ -82,7 +88,18 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
     });
   }
 
+  MentionRef get _ref => MentionRef(MentionRef.matter, widget.matterId);
+
   Future<void> _refresh() => Future.wait([_notifier.refresh(), _tasks.load()]);
+
+  /// Pulled: also what comes from elsewhere, which else follows
+  /// personal-agent's notices.
+  Future<void> _pull() {
+    ref
+      ..invalidate(needBoardProvider)
+      ..invalidate(mentionsProvider);
+    return _refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +148,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
                 child: CircularProgressIndicator(),
               ),
               MatterDetailLoaded(:final detail) => RefreshIndicator(
-                onRefresh: _refresh,
+                onRefresh: _pull,
                 child: _body(detail),
               ),
               MatterDetailError(:final message) => _ErrorState(
@@ -249,6 +266,12 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
               return () => port.undoOnMatter(m.id, id);
             },
           ),
+        if (!proposed)
+          NeedsPart(
+            kind: NeedSubjectKind.matter,
+            id: m.id,
+            live: m.status != MatterStatus.closed,
+          ),
         if (!proposed) ..._agenda(),
         if (detail.miniMatters.isNotEmpty) ...[
           const _Header(text: 'Mini sprawy'),
@@ -275,6 +298,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
             for (final s in story) _storyTile(s),
           ],
         ),
+        LinksPart(thing: _ref),
         if (!proposed && widget.files != null) widget.files!,
         if (pins.isNotEmpty) ...[
           const _Header(text: 'Pinezki'),
@@ -544,7 +568,7 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
           style: theme.textTheme.bodySmall,
         ),
       ),
-      title: Text(s.text),
+      title: c == null ? MentionText(s.text, source: _ref) : Text(s.text),
       subtitle: c == null ? null : ConversationSummaryLine(link: c),
       trailing: c != null
           ? const Icon(Icons.chevron_right)
@@ -641,7 +665,9 @@ class _MatterDetailScreenState extends ConsumerState<MatterDetailScreen> {
       key: Key('matter-field-$key'),
       dense: true,
       title: Text(title),
-      subtitle: Text(value.isEmpty ? '—' : value),
+      subtitle: value.isEmpty
+          ? const Text('—')
+          : MentionText(value, source: _ref),
       trailing: IconButton(
         key: Key('matter-edit-$key'),
         icon: const Icon(Icons.edit_outlined),

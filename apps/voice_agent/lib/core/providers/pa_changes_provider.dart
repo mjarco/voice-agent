@@ -21,6 +21,14 @@ void listenToArea(WidgetRef ref, String area, void Function() read) {
   });
 }
 
+/// Reads a provider again when personal-agent says one of [areas] changed.
+/// What it showed stays until the new answer comes.
+void rereadOnChange(Ref ref, List<String> areas) {
+  ref.listen<PaChange?>(paChangeProvider, (_, change) {
+    if (change != null && areas.any(change.touches)) ref.invalidateSelf();
+  });
+}
+
 /// How the bridge waits; a test shortens it.
 class PaChangesTiming {
   const PaChangesTiming({

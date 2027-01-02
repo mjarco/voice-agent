@@ -8,7 +8,7 @@ import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
-import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:pa_core/core/words/fuzzy_search.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 import 'package:desk_agent/core/tabs/desk_tabs.dart';

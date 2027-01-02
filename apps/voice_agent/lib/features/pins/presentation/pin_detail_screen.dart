@@ -11,6 +11,9 @@ import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:pa_core/features/pins/domain/pins_repository.dart';
 import 'package:pa_core/features/pins/domain/pins_state.dart';
 import 'package:voice_agent/features/pins/presentation/pins_providers.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 
 /// Full verbatim view of a single saved reference (proposal 045).
 /// Renders the markdown body with `flutter_markdown_plus` in the chat's style;
@@ -218,6 +221,9 @@ class _BodyState extends ConsumerState<_Body> {
 
   @override
   Widget build(BuildContext context) {
+    final links = ref.watch(
+      mentionsOfProvider(MentionRef(MentionRef.pin, widget.pin.recordId)),
+    );
     // A table keeps its columns' widths and scrolls sideways, as code does.
     final style = agentMarkdownStyle(Theme.of(context)).copyWith(
       tableColumnWidth: const IntrinsicColumnWidth(),
@@ -231,7 +237,7 @@ class _BodyState extends ConsumerState<_Body> {
     Widget markdown(String text, MarkdownStyleSheet sheet, {Key? key}) =>
         MarkdownBody(
           key: key,
-          data: text,
+          data: markdownWithMentions(text, links),
           selectable: true,
           softLineBreak: true,
           styleSheet: sheet,
@@ -297,6 +303,12 @@ class _BodyState extends ConsumerState<_Body> {
   }
 
   Future<void> _openLink(String? href) async {
+    if (href != null) {
+      if (mentionOfHref(href) case final thing?) {
+        openMention(context, ref, thing);
+        return;
+      }
+    }
     final uri = href == null ? null : Uri.tryParse(href);
     final opened =
         uri != null && await ref.read(linkOpenerProvider).open(uri);

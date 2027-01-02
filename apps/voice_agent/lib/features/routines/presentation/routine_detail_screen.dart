@@ -15,6 +15,12 @@ import 'package:pa_core/features/routines/domain/routine_detail_state.dart';
 import 'package:pa_core/features/routines/domain/routine_schedule.dart';
 import 'package:voice_agent/features/routines/presentation/routine_detail_notifier.dart';
 import 'package:voice_agent/features/routines/presentation/routines_providers.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
+import 'package:pa_core/core/models/needs.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
 
 class RoutineDetailScreen extends ConsumerStatefulWidget {
   const RoutineDetailScreen({super.key, required this.routineId, this.files});
@@ -83,7 +89,12 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     RoutineDetailNotifier notifier,
   ) {
     return RefreshIndicator(
-      onRefresh: notifier.refresh,
+      onRefresh: () {
+        ref
+          ..invalidate(needBoardProvider)
+          ..invalidate(mentionsProvider);
+        return notifier.refresh();
+      },
       child: ListView(
         children: [
           _StatusSection(
@@ -91,7 +102,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
             today: formatRoutineDay(ref.read(routinesClockProvider)()),
           ),
           if (routine.description case final text? when text.isNotEmpty)
-            _DescriptionSection(text: text),
+            _DescriptionSection(routineId: routine.id, text: text),
           // PA's own triage has no kind; an ended one needs none.
           if (!routine.isTriage &&
               !routine.ended &&
@@ -102,6 +113,15 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
               nature: routine.nature,
             ),
           CommitmentProgress(routineId: routine.id, title: routine.name),
+          // PA's own triage needs nothing bought.
+          if (!routine.isTriage)
+            NeedsPart(
+              kind: NeedSubjectKind.commitment,
+              id: routine.id,
+              live:
+                  !routine.ended && routine.status != RoutineStatus.archived,
+            ),
+          LinksPart(thing: MentionRef(MentionRef.commitment, routine.id)),
           if (routine.steps.isNotEmpty) ...[
             const Divider(),
             _StepsSection(routine: routine),
@@ -375,16 +395,19 @@ class _StatusSection extends StatelessWidget {
 
 /// What the owner wants to remember of it; edited in the form.
 class _DescriptionSection extends StatelessWidget {
-  const _DescriptionSection({required this.text});
+  const _DescriptionSection({required this.routineId, required this.text});
+  final String routineId;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: SelectableText(
+      child: MentionText(
         text,
         key: const Key('detail-description'),
+        source: MentionRef(MentionRef.commitment, routineId),
+        selectable: true,
         style: Theme.of(context).textTheme.bodyMedium,
       ),
     );

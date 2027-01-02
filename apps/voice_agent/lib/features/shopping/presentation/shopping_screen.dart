@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +10,17 @@ import 'package:voice_agent/core/widgets/glass.dart';
 import 'package:voice_agent/core/widgets/shopping_proposal_card.dart';
 import 'package:pa_core/features/shopping/domain/shopping_models.dart';
 import 'package:pa_core/features/shopping/domain/shopping_state.dart';
+import 'package:voice_agent/features/shopping/presentation/home_things.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_notifier.dart';
 import 'package:voice_agent/features/shopping/presentation/shopping_providers.dart';
+import 'package:voice_agent/core/widgets/mention_text.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
+import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
+import 'package:pa_core/core/words/need_words.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pa_core/core/models/needs.dart';
 
 class ShoppingScreen extends ConsumerStatefulWidget {
   const ShoppingScreen({super.key, this.placeTypes = const [], this.tap});
@@ -28,10 +39,14 @@ class ShoppingScreen extends ConsumerStatefulWidget {
 
 class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   final _text = TextEditingController();
+  final _homeText = TextEditingController();
   final _focus = FocusNode();
   final Set<String> _newTypes = {};
   final Set<String> _busyIds = {};
   bool _saving = false;
+
+  /// "At home" is shown in place of the list.
+  bool _home = false;
 
   @override
   void initState() {
@@ -57,6 +72,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     if (types.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      setState(() => _home = false);
       ref.read(shoppingNotifierProvider.notifier).selectPlace(types);
     });
   }
@@ -64,6 +80,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   @override
   void dispose() {
     _text.dispose();
+    _homeText.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -113,9 +130,16 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     final result = await showModalBottomSheet<_ItemSheetResult>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ItemSheet(item: item, catalogue: catalogue),
+      builder: (_) => _ItemSheet(
+        item: item,
+        catalogue: catalogue,
+        // The sheet closes first, so Back from the page returns to the list.
+        onSubject: (s) => () => unawaited(context.push(needSubjectRoute(s))),
+        onLink: (t) => () => openMention(context, ref, t),
+      ),
     );
     if (result == null || !mounted) return;
+    result.open?.call();
     if (result.remove) {
       final confirmed = await _confirmRemove(item);
       if (confirmed && mounted) {
@@ -166,7 +190,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
         title: const Text('Shopping'),
         actions: const [AppBarActions()],
       ),
-      body: Column(
+      body: _home
+          ? HomeThingsView(text: _homeText, views: _views(null))
+          : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildForm(),
@@ -177,6 +203,27 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       ),
     );
   }
+
+  /// What the screen shows; null is "At home".
+  Widget _views(ShoppingView? shown) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+    // A glass segmented control (off-roadmap S3, the theme's).
+    child: SegmentedButton<ShoppingView?>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: ShoppingView.toBuy, label: Text('To buy')),
+        ButtonSegment(value: ShoppingView.bought, label: Text('Bought')),
+        ButtonSegment(value: null, label: Text('At home')),
+      ],
+      selected: {shown},
+      onSelectionChanged: (s) {
+        final view = s.first;
+        setState(() => _home = view == null);
+        if (view == null) return;
+        ref.read(shoppingNotifierProvider.notifier).selectView(view);
+      },
+    ),
+  );
 
   Widget _buildForm() {
     return Padding(
@@ -267,19 +314,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          // A glass segmented control (off-roadmap S3, the theme's).
-          child: SegmentedButton<ShoppingView>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: ShoppingView.toBuy, label: Text('To buy')),
-              ButtonSegment(value: ShoppingView.bought, label: Text('Bought')),
-            ],
-            selected: {state.view},
-            onSelectionChanged: (s) => notifier.selectView(s.first),
-          ),
-        ),
+        _views(state.view),
         _ChipRow(
           children: [
             ChoiceChip(
@@ -319,8 +354,16 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     }
     final toBuy = state.view == ShoppingView.toBuy;
     final proposals = toBuy ? state.proposals : <ShoppingProposalRow>[];
+    // In a shop, or under one kind of shop, only what is to be bought there.
+    final background =
+        toBuy && state.filter == null && state.placeTypes.isEmpty;
     return RefreshIndicator(
-      onRefresh: notifier.load,
+      onRefresh: () {
+        ref
+          ..invalidate(needBackgroundProvider)
+          ..invalidate(mentionsProvider);
+        return notifier.load();
+      },
       child: state.items.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -335,6 +378,8 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                     textAlign: TextAlign.center,
                   ),
                 ),
+                if (background) const NeedsBackground(),
+                const SizedBox(height: 120),
               ],
             )
           : ListView(
@@ -350,6 +395,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                       _buildItem(item, state.catalogue, notifier),
                   ],
                 ),
+                if (background) const NeedsBackground(),
               ],
             ),
     );
@@ -390,7 +436,20 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                   : () => _act(item.id, () => notifier.markBought(item.id)),
             ),
       title: Text(item.text),
-      subtitle: _ItemTypes(item: item, catalogue: catalogue),
+      subtitle: item.reasons.isEmpty
+          ? _ItemTypes(item: item, catalogue: catalogue)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ItemTypes(item: item, catalogue: catalogue),
+                Text(
+                  'do: ${item.reasons.map(needSubjectName).join(', ')}',
+                  key: Key('shopping-for-${item.id}'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
       trailing: bought
           ? TextButton(
               key: Key('shopping-restore-${item.id}'),
@@ -481,11 +540,20 @@ class _ItemTypes extends StatelessWidget {
 }
 
 class _ItemSheetResult {
-  const _ItemSheetResult.edit({this.text, this.types}) : remove = false;
+  const _ItemSheetResult.edit({this.text, this.types})
+      : remove = false,
+        open = null;
   const _ItemSheetResult.remove()
       : text = null,
         types = null,
+        open = null,
         remove = true;
+  const _ItemSheetResult.open(VoidCallback this.open, {this.text, this.types})
+      : remove = false;
+
+  /// Opens the page of a linked thing, once the sheet is closed; what was
+  /// corrected before is saved too.
+  final VoidCallback? open;
 
   /// The corrected text, null when it did not change.
   final String? text;
@@ -496,9 +564,17 @@ class _ItemSheetResult {
 }
 
 /// Corrects an item's text and store types; an item to buy can also be
-/// removed here.
+/// removed here. What it is bought for and its links open from here.
 class _ItemSheet extends StatefulWidget {
-  const _ItemSheet({required this.item, required this.catalogue});
+  const _ItemSheet({
+    required this.item,
+    required this.catalogue,
+    required this.onSubject,
+    required this.onLink,
+  });
+
+  final VoidCallback Function(NeedSubject subject) onSubject;
+  final VoidCallback Function(MentionRef target) onLink;
 
   final ShoppingItem item;
   final ShoppingCatalogue catalogue;
@@ -523,24 +599,32 @@ class _ItemSheetState extends State<_ItemSheet> {
     super.dispose();
   }
 
+  bool get _typesChanged =>
+      !(_types.length == widget.item.storeTypes.length &&
+          _types.containsAll(widget.item.storeTypes));
+
+  /// An item without types (still tagging, or never tagged) may have its
+  /// text corrected alone; types, once changed, may not be emptied.
+  bool get _canSave =>
+      _text.text.trim().isNotEmpty && (_types.isNotEmpty || !_typesChanged);
+
+  void _open(VoidCallback open) {
+    final edit = _canSave ? _result() : null;
+    Navigator.of(context).pop(
+      _ItemSheetResult.open(open, text: edit?.text, types: edit?.types),
+    );
+  }
+
   _ItemSheetResult _result() {
     final text = _text.text.trim();
-    final typesChanged = !(_types.length == widget.item.storeTypes.length &&
-        _types.containsAll(widget.item.storeTypes));
     return _ItemSheetResult.edit(
       text: text == widget.item.text ? null : text,
-      types: typesChanged ? _types.toList() : null,
+      types: _typesChanged ? _types.toList() : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // An item without types (still tagging, or never tagged) may have its
-    // text corrected alone; types, once changed, may not be emptied.
-    final typesChanged = !(_types.length == widget.item.storeTypes.length &&
-        _types.containsAll(widget.item.storeTypes));
-    final canSave = _text.text.trim().isNotEmpty &&
-        (_types.isNotEmpty || !typesChanged);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -549,34 +633,69 @@ class _ItemSheetState extends State<_ItemSheet> {
           16,
           16 + MediaQuery.of(context).viewInsets.bottom,
         ),
+        // Save stays in sight; what is above it scrolls.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('shopping-edit-text'),
-              controller: _text,
-              maxLength: 200,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Item',
-                counterText: '',
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Room for the field's floating label.
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('shopping-edit-text'),
+                      controller: _text,
+                      maxLength: 200,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Item',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final type in widget.catalogue.storeTypes)
+                          FilterChip(
+                            key: Key('shopping-edit-type-${type.id}'),
+                            label: Text(type.label),
+                            selected: _types.contains(type.id),
+                            onSelected: (selected) => setState(() {
+                              selected ? _types.add(type.id) : _types.remove(type.id);
+                            }),
+                          ),
+                      ],
+                    ),
+                    if (widget.item.reasons.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final s in widget.item.reasons)
+                              ActionChip(
+                                key: Key('shopping-open-${s.kind.name}-${s.id}'),
+                                label: Text(
+                                  'do: ${needSubjectName(s)}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onPressed: () => _open(widget.onSubject(s)),
+                              ),
+                          ],
+                        ),
+                      ),
+                    LinksPart(
+                      thing: MentionRef(MentionRef.shopping, widget.item.id),
+                      padding: const EdgeInsets.only(top: 12),
+                      onOpen: (t) => _open(widget.onLink(t)),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final type in widget.catalogue.storeTypes)
-                  FilterChip(
-                    key: Key('shopping-edit-type-${type.id}'),
-                    label: Text(type.label),
-                    selected: _types.contains(type.id),
-                    onSelected: (selected) => setState(() {
-                      selected ? _types.add(type.id) : _types.remove(type.id);
-                    }),
-                  ),
-              ],
             ),
             const SizedBox(height: 12),
             Row(
@@ -591,7 +710,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                 const Spacer(),
                 FilledButton(
                   key: const Key('shopping-edit-save'),
-                  onPressed: canSave
+                  onPressed: _canSave
                       ? () => Navigator.of(context).pop(_result())
                       : null,
                   child: const Text('Save'),

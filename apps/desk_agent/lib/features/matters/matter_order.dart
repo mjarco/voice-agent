@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:desk_agent/core/fuzzy_search.dart';
+import 'package:pa_core/core/words/fuzzy_search.dart';
 import 'package:desk_agent/features/common/signals.dart';
 import 'package:desk_agent/features/matters/matter_tree.dart';
 

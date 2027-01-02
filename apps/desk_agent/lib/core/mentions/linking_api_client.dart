@@ -5,7 +5,7 @@ import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/features/mentions/data/api_mentions.dart';
 
-import 'package:desk_agent/core/mentions/mention_words.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 
 /// A link picked with @ in a field, until that field's text is saved.
 class MentionPick {

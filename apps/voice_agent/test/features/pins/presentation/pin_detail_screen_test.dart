@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_core/core/models/mention.dart';
+import 'package:voice_agent/core/providers/mentions_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pa_core/features/pins/domain/pin_lines.dart';
 import 'package:voice_agent/core/links/link_opener.dart';
@@ -513,5 +515,58 @@ void main() {
         expect(find.byKey(const Key('pin-detail-image-fallback')), findsOneWidget);
       });
     });
+  });
+
+  testWidgets('a linked word opens its thing, not a browser', (tester) async {
+    const kitchen = MentionRef(MentionRef.matter, 'm1', 'Kuchnia');
+    final opener = _FakeLinkOpener();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pinsRepositoryProvider.overrideWithValue(
+            _StubRepository()
+              ..pin = PinDetail(
+                recordId: 'abc',
+                pinName: 'Lampa',
+                text: 'Kuchnia',
+                createdAt: DateTime.utc(2026, 6, 15),
+              ),
+          ),
+          linkOpenerProvider.overrideWithValue(opener),
+          readMentionsProvider.overrideWithValue(
+            () async => const [
+              Mention(
+                source: MentionRef(MentionRef.pin, 'abc'),
+                target: kitchen,
+                label: 'Kuchnia',
+                found: ['Kuchnia'],
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const PinDetailScreen(recordId: 'abc'),
+              ),
+              GoRoute(
+                path: '/matter/:id',
+                builder: (_, s) => Scaffold(body: Text('at ${s.uri}')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final markdown = tester.widget<MarkdownBody>(
+      find.byKey(const Key('pin-detail-markdown')),
+    );
+    expect(markdown.data, '[Kuchnia](pa:matter/m1)');
+    markdown.onTapLink!('Kuchnia', 'pa:matter/m1', '');
+    await tester.pumpAndSettle();
+    expect(find.text('at /matter/m1'), findsOneWidget);
   });
 }
