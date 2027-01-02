@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/features/files/domain/files_repository.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 
 import 'package:desk_agent/core/files_provider.dart';
 import 'package:desk_agent/core/mentions/mentions_provider.dart';

@@ -8,7 +8,7 @@ import 'package:pa_core/features/files/domain/file_writes.dart';
 import 'package:desk_agent/config/desk_config_provider.dart';
 import 'package:desk_agent/core/changes/pa_changes_provider.dart';
 import 'package:desk_agent/core/day_words.dart';
-import 'package:desk_agent/core/mentions/mention_words.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 import 'package:desk_agent/core/navigation.dart';
 import 'package:desk_agent/core/panel_sizes.dart';
 import 'package:desk_agent/core/shortcuts/shortcut_scope.dart';

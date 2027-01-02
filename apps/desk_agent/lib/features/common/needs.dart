@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pa_core/core/models/needs.dart';
 import 'package:pa_core/core/network/needs_port.dart';
+import 'package:pa_core/core/words/need_words.dart';
 
-import 'package:desk_agent/core/day_words.dart';
 import 'package:desk_agent/core/needs_provider.dart';
 import 'package:desk_agent/core/page_request.dart';
 
@@ -157,16 +157,6 @@ class _NeedsPartState extends ConsumerState<NeedsPart> {
   }
 
   Widget _framed(Widget part) => widget.wrap?.call(part) ?? part;
-}
-
-/// What a board says in one line; null when it says nothing yet.
-String? needsLine(NeedBoard b) {
-  if (b.ready) return 'masz już wszystko';
-  final parts = [
-    if (b.missing > 0) 'do kupienia ${b.missing}',
-    if (b.waiting > 0) 'do odpowiedzi ${b.waiting}',
-  ];
-  return parts.isEmpty ? null : parts.join(', ');
 }
 
 /// Writes through personal-agent's needs and reads the boards again; false,
@@ -335,7 +325,7 @@ class _NeedRowState extends State<NeedRow> {
           child: Text(
             home.days == null
                 ? 'Nie zużywa się. Zmień…'
-                : 'Starcza na ${_days(home.days!)}. Zmień…',
+                : 'Starcza na ${daysPl(home.days!)}. Zmień…',
           ),
         ),
       ],
@@ -456,31 +446,6 @@ class _NeedRowState extends State<NeedRow> {
       ),
     );
   }
-}
-
-String _days(int n) => n == 1 ? '1 dzień' : '$n dni';
-
-/// "może masz: bateria umywalkowa, kupione 5 listopada".
-String homeLine(Need n, NeedHome h) {
-  final since = h.since;
-  final when = since == null ? null : dayMonth(since);
-  final facts = [
-    if (h.thing.toLowerCase() != n.text.toLowerCase()) h.thing,
-    if (when != null)
-      switch ((h.answer, h.said)) {
-        (HomeAnswer.gone, true) => 'ostatnio było $when',
-        (HomeAnswer.gone, false) => 'ostatnio kupione $when',
-        (_, true) => 'mówisz, że jest, od $when',
-        (_, false) => 'kupione $when',
-      },
-    if (h.boughtFor case final what?) 'do: $what',
-  ];
-  final word = switch (h.answer) {
-    HomeAnswer.have => 'masz',
-    HomeAnswer.maybe => 'może masz',
-    HomeAnswer.gone => 'brak',
-  };
-  return facts.isEmpty ? word : '$word: ${facts.join(', ')}';
 }
 
 /// How long a thing usually lasts, in days or for good.
@@ -631,12 +596,7 @@ class NeedSubjectLink extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final day = subject.day;
-    final name = [
-      subject.name.isEmpty ? 'bez nazwy' : subject.name,
-      if (day != null && day.length == 10)
-        '(${day.substring(8)}.${day.substring(5, 7)})',
-    ].join(' ');
+    final name = needSubjectName(subject);
     return Tooltip(
       message: switch (subject.kind) {
         NeedSubjectKind.commitment => 'Otwórz zadanie',

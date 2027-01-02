@@ -85,3 +85,29 @@ String mentionInFile(String from, MentionRef target) {
       ? '[$label](${relativeTreeLink(from, target.id)})'
       : '[$label](pa:${target.kind}/${target.id})';
 }
+
+/// A file's name without the ending of a note.
+String mentionFileName(String path) {
+  final name = baseTreeName(path);
+  return isMarkdownName(name) ? name.substring(0, name.lastIndexOf('.')) : name;
+}
+
+/// What a kind is called where its name alone would not tell.
+String mentionKindPl(String kind) => switch (kind) {
+  MentionRef.matter => 'Sprawa',
+  MentionRef.commitment => 'Zadanie',
+  MentionRef.recipe => 'Przepis',
+  MentionRef.file => 'Plik',
+  MentionRef.pin => 'Pinezka',
+  MentionRef.shopping => 'Zakupy',
+  MentionRef.conversation => 'Rozmowa',
+  _ => '',
+};
+
+final _href = RegExp(r'^pa:([a-z]+)/([A-Za-z0-9_-]+)$');
+
+/// The thing a markdown link opens, `pa:matter/…`; null for another link.
+MentionRef? mentionOfHref(String href) => switch (_href.firstMatch(href)) {
+  final m? => MentionRef(m[1]!, m[2]!),
+  null => null,
+};

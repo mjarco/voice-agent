@@ -9,8 +9,7 @@ import 'package:pa_core/core/network/api_client.dart';
 import 'package:pa_core/features/mentions/data/api_mentions.dart';
 
 import 'package:desk_agent/core/mentions/linking_api_client.dart';
-import 'package:desk_agent/core/mentions/mention_words.dart';
-import 'package:desk_agent/core/mentions/mentions_provider.dart';
+import 'package:pa_core/core/words/mention_words.dart';
 
 const _kitchen = MentionRef(MentionRef.matter, 'm1', 'Kuchnia');
 const _bigos = MentionRef(MentionRef.recipe, 'r1', 'Bigos');

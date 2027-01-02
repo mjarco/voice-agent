@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_core/core/models/needs.dart';
+import 'package:pa_core/core/words/need_words.dart';
 import 'package:pa_core/core/network/needs_port.dart';
 import 'package:pa_core/testing/fake_needs.dart';
 
