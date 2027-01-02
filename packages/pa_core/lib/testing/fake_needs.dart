@@ -32,6 +32,7 @@ class FakeNeeds implements NeedsPort {
           text: n.text,
           state: n.state,
           front: n.front,
+          home: n.home,
           place: n.state != NeedState.approved
               ? null
               : n.place == NeedPlace.bought
@@ -113,6 +114,7 @@ class FakeNeeds implements NeedsPort {
                   text: text ?? n.text,
                   state: state ?? n.state,
                   front: front ?? n.front,
+                  home: n.home,
                 )
               : n,
       ],
@@ -152,6 +154,20 @@ class FakeNeeds implements NeedsPort {
           ),
     ];
   }
+
+  @override
+  Future<void> settleName(
+    String need,
+    String thing, {
+    required bool same,
+  }) async => _write('settle:$need:$thing:$same');
+
+  @override
+  Future<void> ranOut(String thing) async => _write('ranOut:$thing');
+
+  @override
+  Future<void> setLife(String thing, {required int? days}) async =>
+      _write('life:$thing:${days ?? 'lasting'}');
 
   static bool _waits(Need n) =>
       n.state == NeedState.proposed || n.place == NeedPlace.background;

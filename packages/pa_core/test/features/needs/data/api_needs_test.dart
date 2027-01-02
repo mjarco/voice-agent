@@ -63,6 +63,48 @@ void main() {
     ]);
   });
 
+  test('reads what is known of having a thing, and corrects it', () async {
+    final client = _Client(
+      const ApiSuccess(
+        body:
+            '{"data":{"subject":{"kind":"meal","id":"e1","name":"P"},"needs":['
+            '{"id":"a","text":"mleko","state":"proposed","home":{"answer":'
+            '"maybe","thing":"mleko 2%","how":"bought","since":'
+            '"2026-12-28T10:00:00Z","lasting":false,"days":30,"doubt":true}},'
+            '{"id":"b","text":"sól","state":"proposed","home":{"answer":"have",'
+            '"thing":"sól","how":"said","lasting":true}},'
+            '{"id":"c","text":"ser","state":"proposed","home":{"answer":"new",'
+            '"thing":"ser"}},{"id":"d","text":"kran","state":"proposed"}]}}',
+      ),
+    );
+    final api = ApiNeeds(client);
+    final needs = (await api.of(NeedSubjectKind.meal, 'e1')).needs;
+    final milk = needs[0].home!;
+    expect(
+      (milk.answer, milk.thing, milk.days, milk.doubt, milk.said),
+      (HomeAnswer.maybe, 'mleko 2%', 30, true, false),
+    );
+    expect(milk.since!.toUtc(), DateTime.utc(2026, 12, 28, 10));
+    expect((needs[1].home!.said, needs[1].home!.days), (true, null));
+    expect([needs[2].home, needs[3].home], [null, null]);
+
+    client.result = const ApiSuccess(body: '{"data":[]}');
+    await api.settleName('kran', 'bateria', same: false);
+    expect(client.sent, {'need': 'kran', 'thing': 'bateria', 'same': false});
+    await api.ranOut('mleko 2%');
+    expect(client.sent, {'thing': 'mleko 2%', 'ran_out': true});
+    await api.setLife('mleko 2%', days: 20);
+    expect(client.sent, {'thing': 'mleko 2%', 'days': 20});
+    await api.setLife('kran', days: null);
+    expect(client.sent, {'thing': 'kran', 'lasting': true});
+    expect(client.calls.skip(1), [
+      'PUT /home/names',
+      'PATCH /home/things',
+      'PATCH /home/things',
+      'PATCH /home/things',
+    ]);
+  });
+
   Matcher throwsNeeds({required bool unsupported}) => throwsA(
     isA<NeedsException>().having(
       (e) => e.unsupported,

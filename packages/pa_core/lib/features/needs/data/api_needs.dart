@@ -66,6 +66,32 @@ class ApiNeeds implements NeedsPort {
     return [for (final e in data) _parse(e)];
   }
 
+  @override
+  Future<void> settleName(
+    String need,
+    String thing, {
+    required bool same,
+  }) async => _data(
+    await _api.request(
+      'PUT',
+      '/home/names',
+      data: {'need': need, 'thing': thing, 'same': same},
+    ),
+  );
+
+  @override
+  Future<void> ranOut(String thing) async => _data(
+    await _api.patch('/home/things', data: {'thing': thing, 'ran_out': true}),
+  );
+
+  @override
+  Future<void> setLife(String thing, {required int? days}) async => _data(
+    await _api.patch(
+      '/home/things',
+      data: {'thing': thing, if (days == null) 'lasting': true else 'days': days},
+    ),
+  );
+
   NeedBoard _board(ApiResult result) => _parse(_data(result));
 
   static NeedBoard _parse(Object? data) {

@@ -219,4 +219,100 @@ void main() {
     expect(find.text('Kup'), findsNothing);
     expect(find.byKey(const Key('needs-add')), findsNothing);
   });
+
+  Need home(HomeAnswer answer, {bool doubt = false, String? boughtFor}) => Need(
+    id: 'a',
+    text: 'kran',
+    state: NeedState.proposed,
+    home: NeedHome(
+      answer: answer,
+      thing: 'bateria',
+      since: DateTime(2026, 11, 5),
+      doubt: doubt,
+      boughtFor: boughtFor,
+      days: 30,
+    ),
+  );
+
+  test('the line of what is at home', () {
+    String line(NeedHome h) =>
+        homeLine(Need(id: 'a', text: 'Kran', state: NeedState.proposed), h);
+    final at = DateTime(2026, 12, 28);
+    for (final (h, want) in [
+      (
+        NeedHome(answer: HomeAnswer.have, thing: 'kran', since: at),
+        'masz: kupione 28 grudnia',
+      ),
+      (
+        NeedHome(answer: HomeAnswer.have, thing: 'kran', since: at, said: true),
+        'masz: mówisz, że jest, od 28 grudnia',
+      ),
+      (
+        NeedHome(
+          answer: HomeAnswer.maybe,
+          thing: 'bateria',
+          since: at,
+          boughtFor: 'Łazienka',
+        ),
+        'może masz: bateria, kupione 28 grudnia, do: Łazienka',
+      ),
+      (
+        NeedHome(answer: HomeAnswer.gone, thing: 'kran', since: at),
+        'brak: ostatnio kupione 28 grudnia',
+      ),
+      (const NeedHome(answer: HomeAnswer.gone, thing: 'kran'), 'brak'),
+    ]) {
+      expect(line(h), want);
+    }
+  });
+
+  testWidgets('a doubt about a name is settled from its menu', (t) async {
+    final port = FakeNeeds([
+      _board(needs: [home(HomeAnswer.maybe, doubt: true)]),
+    ]);
+    await _show(t, port);
+    expect(find.text('może masz: bateria, kupione 5 listopada'), findsOneWidget);
+    for (final (item, call) in [
+      ('Tak, to jest to', 'settle:kran:bateria:true'),
+      ('To co innego', 'settle:kran:bateria:false'),
+      ('Już nie mam', 'ranOut:bateria'),
+    ]) {
+      await t.tap(find.byKey(const Key('need-home-a')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(item));
+      await t.pumpAndSettle();
+      expect(port.calls.last, call);
+    }
+  });
+
+  testWidgets('how long a thing lasts is corrected in days or for good', (
+    t,
+  ) async {
+    final port = FakeNeeds([
+      _board(needs: [home(HomeAnswer.gone)]),
+    ]);
+    await _show(t, port);
+    Future<void> open() async {
+      await t.tap(find.byKey(const Key('need-home-a')));
+      await t.pumpAndSettle();
+      expect(find.text('Już nie mam'), findsNothing);
+      await t.tap(find.text('Starcza na 30 dni. Zmień…'));
+      await t.pumpAndSettle();
+    }
+
+    await open();
+    await t.enterText(find.byKey(const Key('life-days')), '0');
+    await t.tap(find.byKey(const Key('life-save')));
+    await t.pumpAndSettle();
+    expect(port.calls, isEmpty);
+    await t.enterText(find.byKey(const Key('life-days')), '60');
+    await t.tap(find.byKey(const Key('life-save')));
+    await t.pumpAndSettle();
+    await open();
+    await t.tap(find.byKey(const Key('life-lasting')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('life-save')));
+    await t.pumpAndSettle();
+    expect(port.calls, ['life:bateria:60', 'life:bateria:lasting']);
+  });
 }
