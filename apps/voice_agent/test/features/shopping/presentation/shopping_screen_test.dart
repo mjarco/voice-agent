@@ -547,6 +547,32 @@ void main() {
       }
     });
 
+    testWidgets('with the keyboard open Save stays above it, and a link '
+        'keeps the correction', (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = await pump(tester);
+      await tester.tap(find.byKey(const Key('shopping-item-i1')));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.enterText(
+        find.byKey(const Key('shopping-edit-text')),
+        'lampa LED do Kuchni',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('shopping-edit-save'))).bottom,
+        lessThanOrEqualTo(420),
+      );
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('do: Wymienić kran'));
+      await tester.pumpAndSettle();
+      expect(find.text('at /routine/r1'), findsOneWidget);
+      expect(repo.editCalls, 1);
+    });
+
     testWidgets('the background waits under the whole list, not under one '
         'kind of shop', (tester) async {
       await pump(tester);

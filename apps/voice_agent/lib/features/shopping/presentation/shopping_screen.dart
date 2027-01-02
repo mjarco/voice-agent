@@ -132,9 +132,8 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       ),
     );
     if (result == null || !mounted) return;
-    if (result.open case final open?) {
-      open();
-    } else if (result.remove) {
+    result.open?.call();
+    if (result.remove) {
       final confirmed = await _confirmRemove(item);
       if (confirmed && mounted) {
         await _act(item.id, () => notifier.remove(item.id));
@@ -531,12 +530,11 @@ class _ItemSheetResult {
         types = null,
         open = null,
         remove = true;
-  const _ItemSheetResult.open(VoidCallback this.open)
-      : text = null,
-        types = null,
-        remove = false;
+  const _ItemSheetResult.open(VoidCallback this.open, {this.text, this.types})
+      : remove = false;
 
-  /// Opens the page of a linked thing, once the sheet is closed.
+  /// Opens the page of a linked thing, once the sheet is closed; what was
+  /// corrected before is saved too.
   final VoidCallback? open;
 
   /// The corrected text, null when it did not change.
@@ -583,24 +581,32 @@ class _ItemSheetState extends State<_ItemSheet> {
     super.dispose();
   }
 
+  bool get _typesChanged =>
+      !(_types.length == widget.item.storeTypes.length &&
+          _types.containsAll(widget.item.storeTypes));
+
+  /// An item without types (still tagging, or never tagged) may have its
+  /// text corrected alone; types, once changed, may not be emptied.
+  bool get _canSave =>
+      _text.text.trim().isNotEmpty && (_types.isNotEmpty || !_typesChanged);
+
+  void _open(VoidCallback open) {
+    final edit = _canSave ? _result() : null;
+    Navigator.of(context).pop(
+      _ItemSheetResult.open(open, text: edit?.text, types: edit?.types),
+    );
+  }
+
   _ItemSheetResult _result() {
     final text = _text.text.trim();
-    final typesChanged = !(_types.length == widget.item.storeTypes.length &&
-        _types.containsAll(widget.item.storeTypes));
     return _ItemSheetResult.edit(
       text: text == widget.item.text ? null : text,
-      types: typesChanged ? _types.toList() : null,
+      types: _typesChanged ? _types.toList() : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // An item without types (still tagging, or never tagged) may have its
-    // text corrected alone; types, once changed, may not be emptied.
-    final typesChanged = !(_types.length == widget.item.storeTypes.length &&
-        _types.containsAll(widget.item.storeTypes));
-    final canSave = _text.text.trim().isNotEmpty &&
-        (_types.isNotEmpty || !typesChanged);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -609,61 +615,69 @@ class _ItemSheetState extends State<_ItemSheet> {
           16,
           16 + MediaQuery.of(context).viewInsets.bottom,
         ),
+        // Save stays in sight; what is above it scrolls.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('shopping-edit-text'),
-              controller: _text,
-              maxLength: 200,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Item',
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final type in widget.catalogue.storeTypes)
-                  FilterChip(
-                    key: Key('shopping-edit-type-${type.id}'),
-                    label: Text(type.label),
-                    selected: _types.contains(type.id),
-                    onSelected: (selected) => setState(() {
-                      selected ? _types.add(type.id) : _types.remove(type.id);
-                    }),
-                  ),
-              ],
-            ),
-            if (widget.item.reasons.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Wrap(
-                  spacing: 8,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final s in widget.item.reasons)
-                      ActionChip(
-                        key: Key('shopping-open-${s.kind.name}-${s.id}'),
-                        label: Text(
-                          'do: ${needSubjectName(s)}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onPressed: () => Navigator.of(
-                          context,
-                        ).pop(_ItemSheetResult.open(widget.onSubject(s))),
+                    // Room for the field's floating label.
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('shopping-edit-text'),
+                      controller: _text,
+                      maxLength: 200,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Item',
+                        counterText: '',
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final type in widget.catalogue.storeTypes)
+                          FilterChip(
+                            key: Key('shopping-edit-type-${type.id}'),
+                            label: Text(type.label),
+                            selected: _types.contains(type.id),
+                            onSelected: (selected) => setState(() {
+                              selected ? _types.add(type.id) : _types.remove(type.id);
+                            }),
+                          ),
+                      ],
+                    ),
+                    if (widget.item.reasons.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final s in widget.item.reasons)
+                              ActionChip(
+                                key: Key('shopping-open-${s.kind.name}-${s.id}'),
+                                label: Text(
+                                  'do: ${needSubjectName(s)}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onPressed: () => _open(widget.onSubject(s)),
+                              ),
+                          ],
+                        ),
+                      ),
+                    LinksPart(
+                      thing: MentionRef(MentionRef.shopping, widget.item.id),
+                      padding: const EdgeInsets.only(top: 12),
+                      onOpen: (t) => _open(widget.onLink(t)),
+                    ),
                   ],
                 ),
               ),
-            LinksPart(
-              thing: MentionRef(MentionRef.shopping, widget.item.id),
-              padding: const EdgeInsets.only(top: 12),
-              onOpen: (t) => Navigator.of(
-                context,
-              ).pop(_ItemSheetResult.open(widget.onLink(t))),
             ),
             const SizedBox(height: 12),
             Row(
@@ -678,7 +692,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                 const Spacer(),
                 FilledButton(
                   key: const Key('shopping-edit-save'),
-                  onPressed: canSave
+                  onPressed: _canSave
                       ? () => Navigator.of(context).pop(_result())
                       : null,
                   child: const Text('Save'),

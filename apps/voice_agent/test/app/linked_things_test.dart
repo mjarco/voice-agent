@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pa_core/core/models/matter.dart';
 import 'package:pa_core/core/models/mention.dart';
 import 'package:pa_core/core/models/needs.dart';
+import 'package:pa_core/core/network/needs_port.dart';
 import 'package:pa_core/features/diet/domain/diet_models.dart';
 import 'package:pa_core/features/diet/domain/diet_repository.dart';
 import 'package:pa_core/testing/fake_files_repository.dart';
@@ -12,6 +13,7 @@ import 'package:pa_core/testing/fake_needs.dart';
 import 'package:pa_core/testing/fake_routines_repository.dart';
 import 'package:voice_agent/core/providers/mentions_provider.dart';
 import 'package:voice_agent/core/providers/needs_provider.dart';
+import 'package:voice_agent/core/widgets/needs.dart';
 import 'package:voice_agent/features/diet/presentation/diet_days.dart';
 import 'package:voice_agent/features/diet/presentation/diet_providers.dart';
 import 'package:voice_agent/features/diet/presentation/menu_screen.dart';
@@ -223,4 +225,81 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('at /diet/own-meals/b'), findsOneWidget);
   });
+
+  testWidgets('in the sheet of a planned meal a refusal is said, and the '
+      'field stays above the keyboard', (t) async {
+    t.view.physicalSize = const Size(360, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final needs = FakeNeeds([
+      NeedBoard(
+        subject: const NeedSubject(
+          kind: NeedSubjectKind.meal,
+          id: 'e1',
+          name: 'Bigos',
+        ),
+        needs: [
+          for (var i = 0; i < 8; i++)
+            Need(id: 'n$i', text: 'rzecz $i', state: NeedState.proposed),
+        ],
+      ),
+    ])..failNext = NeedsException('brak sieci');
+    await _pump(t, const MenuScreen(), [
+      dietRepositoryProvider.overrideWithValue(_Diet()),
+      needsPortProvider.overrideWithValue(needs),
+    ]);
+    await t.tap(find.text('Bigos'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('need-approved-n0')));
+    await t.pumpAndSettle();
+    expect(find.text('Nie zapisano: brak sieci').hitTestable(), findsOneWidget);
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+
+    final field = find.byKey(const Key('needs-add'));
+    await t.ensureVisible(field);
+    await t.pumpAndSettle();
+    await t.tap(field);
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await t.pumpAndSettle();
+    await t.enterText(field, 'musztarda');
+    await t.pumpAndSettle();
+    expect(t.getRect(field).bottom, lessThanOrEqualTo(420));
+  });
+
+  testWidgets('scrolled away, the needs keep their place and what was typed', (
+    t,
+  ) async {
+    final needs = _needs(NeedSubjectKind.matter, 'm1');
+    await _pump(t, const _LongPage(), [
+      needsPortProvider.overrideWithValue(needs),
+    ]);
+    await t.enterText(find.byKey(const Key('needs-add')), 'klucz');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    final list = find.byType(Scrollable).first;
+    final position = t.state<ScrollableState>(list).position;
+    position.jumpTo(3000);
+    await t.pumpAndSettle();
+    expect(find.text('40'), findsOneWidget);
+    position.jumpTo(0);
+    // At once, with no reading in between.
+    await t.pump();
+    expect(find.text('kapusta'), findsOneWidget);
+    expect(find.text('klucz'), findsOneWidget);
+  });
+}
+
+class _LongPage extends StatelessWidget {
+  const _LongPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: ListView(
+      children: [
+        const NeedsPart(kind: NeedSubjectKind.matter, id: 'm1'),
+        for (var i = 0; i < 60; i++) SizedBox(height: 80, child: Text('$i')),
+      ],
+    ),
+  );
 }

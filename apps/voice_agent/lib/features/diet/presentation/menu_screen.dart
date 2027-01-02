@@ -190,30 +190,35 @@ class _EntrySheet extends StatelessWidget {
   final DietMenuEntry entry;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.only(bottom: 16 + MediaQuery.viewInsetsOf(context).bottom),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(entry.name, style: Theme.of(context).textTheme.titleMedium),
-        ),
-        NeedsPart(kind: NeedSubjectKind.meal, id: entry.id),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('menu-entry-remove'),
-              onPressed: () => Navigator.pop(context, true),
-              icon: const Icon(Icons.event_busy_outlined),
-              label: const Text('Zdejmij z jadłospisu'),
+  Widget build(BuildContext context) => Padding(
+    // Around the scrolling, so the field being typed in stays above the
+    // keyboard.
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(entry.name, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          NeedsPart(kind: NeedSubjectKind.meal, id: entry.id),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('menu-entry-remove'),
+                onPressed: () => Navigator.pop(context, true),
+                icon: const Icon(Icons.event_busy_outlined),
+                label: const Text('Zdejmij z jadłospisu'),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

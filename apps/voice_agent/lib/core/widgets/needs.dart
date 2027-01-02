@@ -19,6 +19,10 @@ Future<bool> writeNeed(
   Future<void> Function(NeedsPort port) write,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // Over a sheet the screen's message would stand behind it.
+  final sheet = ModalRoute.of(context) is PopupRoute
+      ? Navigator.of(context)
+      : null;
   final container = ProviderScope.containerOf(context, listen: false);
   final port = container.read(needsPortProvider);
   if (port == null) return false;
@@ -27,9 +31,27 @@ Future<bool> writeNeed(
     await write(port);
   } on Object catch (e) {
     ok = false;
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Nie zapisano: $e')));
+    final said = Text('Nie zapisano: $e');
+    if (sheet != null && sheet.mounted) {
+      unawaited(
+        showDialog<void>(
+          context: sheet.context,
+          builder: (c) => AlertDialog(
+            content: said,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(c).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: said));
+    }
   }
   // Also after a refusal: what is shown may be out of date.
   container
@@ -69,7 +91,13 @@ class NeedsPart extends ConsumerStatefulWidget {
   ConsumerState<NeedsPart> createState() => _NeedsPartState();
 }
 
-class _NeedsPartState extends ConsumerState<NeedsPart> {
+class _NeedsPartState extends ConsumerState<NeedsPart>
+    with AutomaticKeepAliveClientMixin {
+  /// Scrolled away it stays: read again from nothing it would push the page
+  /// under the finger, and lose what was typed.
+  @override
+  bool get wantKeepAlive => true;
+
   final _text = TextEditingController();
   final _focus = FocusNode();
   bool _turnedDown = false;
@@ -102,6 +130,7 @@ class _NeedsPartState extends ConsumerState<NeedsPart> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final read = ref.watch(needBoardProvider(_key));
     final board = read.valueOrNull;
     if (board == null) {
@@ -316,10 +345,7 @@ class _NeedRowState extends State<NeedRow> {
             ),
           ),
         if (home.answer != HomeAnswer.gone)
-          _item(
-            'Już nie mam',
-            () => _write((port) => port.ranOut(home.thing)),
-          ),
+          _item('Już nie mam', () => _write((port) => port.ranOut(home.thing))),
         _item(
           home.days == null
               ? 'Nie zużywa się. Zmień…'
