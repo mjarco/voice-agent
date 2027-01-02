@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -293,6 +294,58 @@ void main() {
         ..saved(first)
         ..wrote(item, '');
       expect(picked.take(['Kuchnia']).single.target, _kitchen);
+    });
+
+    test('the last line taken out, and put back', () {
+      final (_, _, picked) = _client();
+      final f = field();
+      picked
+        ..add(f, 'Kuchnia', _kitchen, 'a\nKuchnia')
+        ..wrote(f, 'a')
+        ..wrote(f, 'ab');
+      expect(picked.take(['ab']), isEmpty);
+      picked.wrote(f, 'ab\nKuchnia');
+      expect(picked.take(['ab\nKuchnia']), hasLength(1));
+    });
+
+    test('no order of edits breaks it, and words still there are kept', () {
+      final random = Random(7);
+      const parts = ['a', 'Kuchnia', 'do Kuchnia', 'do Kuchni', '', '- b'];
+      for (var run = 0; run < 2000; run++) {
+        final (_, _, picked) = _client();
+        final fields = [field(), field()];
+        String text() => [
+          for (var i = random.nextInt(4); i >= 0; i--)
+            parts[random.nextInt(parts.length)],
+        ].join('\n');
+        var back = <MentionPick>[];
+        for (var step = 0; step < 12; step++) {
+          final f = fields[random.nextInt(2)];
+          final t = text();
+          switch (random.nextInt(6)) {
+            case 0:
+              picked.add(f, 'Kuchnia', _kitchen, t);
+            case 1:
+              picked.left(f);
+            case 2:
+              picked.shown(f, t, draft: random.nextBool());
+            case 3:
+              back = picked.take([t]);
+            case 4:
+              picked.putBack(back);
+            default:
+              picked.wrote(f, t);
+          }
+        }
+        final f = field();
+        picked
+          ..add(f, 'Kuchnia', _kitchen, 'x$run Kuchnia')
+          ..wrote(f, '${text()}\nx$run Kuchnia');
+        expect(
+          picked.take(['x$run Kuchnia']).map((p) => p.target),
+          contains(_kitchen),
+        );
+      }
     });
 
     test('a message given back late keeps its links', () {

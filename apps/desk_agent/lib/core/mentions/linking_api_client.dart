@@ -15,7 +15,8 @@ class MentionPick {
   final String label;
   final MentionRef target;
 
-  /// Of the field's lines, the one it was put in, as since edited.
+  /// Of the field's lines, the one it was put in, as since edited; -1 when
+  /// it was taken out.
   int _line;
 
   /// The line as it was taken to be saved.
@@ -39,7 +40,7 @@ class _Field {
   /// Set once it is gone or emptied: how long its save may still come.
   DateTime? until;
 
-  String line(int i) => i < lines.length ? _bare(lines[i]) : '';
+  String line(int i) => i >= 0 && i < lines.length ? _bare(lines[i]) : '';
   bool has(String bare) => lines.any((l) => _bare(l) == bare);
 }
 
@@ -121,15 +122,18 @@ class PickedMentions {
       head++;
     }
     var at = p._line;
-    if (at >= head) {
-      // Counted from the end when the edit was above it.
-      final back = old.length - at;
-      final same = back <= now.length && old[at] == now[now.length - back];
-      if (same) at = now.length - back;
+    // Counted from the end when the edit was above it.
+    final fromEnd = at - old.length + now.length;
+    if (at >= head &&
+        at < old.length &&
+        fromEnd >= 0 &&
+        old[at] == now[fromEnd]) {
+      at = fromEnd;
     }
-    if (at < now.length && standsIn(now[at], p.label)) return at;
+    if (at >= 0 && at < now.length && standsIn(now[at], p.label)) return at;
     final moved = now.indexWhere((l) => standsIn(l, p.label));
-    return moved < 0 ? at : moved;
+    if (moved >= 0) return moved;
+    return at < now.length ? at : -1; // its line is gone
   }
 
   /// The field is shown no more.
